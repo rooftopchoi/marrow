@@ -1,6 +1,7 @@
 extends Node
 ## Dev tool. Plays by itself for balance logs and screenshots.
-##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--gear=N]
+##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--depth=N] [--gear=N]
+##   --gear=N opens N chests of that depth first and spends the loot sensibly
 ##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,crowd,boss,edge --tag=x   same seed, foes and frames every run
 var shots := 0.0
 var secs := 60.0
@@ -8,6 +9,7 @@ var room := 0
 var tag := "s"
 var gal := false
 var gear := 0
+var depth := 1
 var t := 0.0
 var st := 0.0
 var n := 0
@@ -35,6 +37,7 @@ func _ready() -> void:
 		elif a.begins_with("--room="): room = v.to_int()
 		elif a.begins_with("--tag="): tag = v
 		elif a.begins_with("--gear="): gear = v.to_int()
+		elif a.begins_with("--depth="): depth = v.to_int()
 		elif a == "--gallery": gal = true
 		elif a.begins_with("--stage="):
 			stage = v.split(",")
@@ -67,16 +70,16 @@ func _process(dt: float) -> void:
 				m.gallery(true)
 			else:
 				m.start_run()
-				jump = room > 0 or gear > 0
+				jump = room > 0 or gear > 0 or depth > 1
 		return
 	if jump and m.state == 1 and m.fade_to == 0:
 		jump = false
-		for i in maxi(gear, room):
-			m.room_i = mini(i, 2)
-			m._offer()
-			G.hud.pick_t = 1
-			m.fade_to = 0
-			m.pick(0)
+		G.bag.deepest = depth
+		m.depth = depth
+		for i in gear:
+			G.bag.gain(Items.roll_chest(depth, G.bag.rng, {}, G.bag.dry))
+			Shopper.spend(G.bag)
+		G.hero.hp = G.hero.max_hp
 		m.fade_to = 0.0
 		m.fade_cb = Callable()
 		m.enter(room)
@@ -94,8 +97,6 @@ func _process(dt: float) -> void:
 						b.cd = 6.0
 						if l[i] == "sanctuary": b._sanctuary()
 						else: b._ai_boss(0.0, l[i]))
-		if "--pick" in OS.get_cmdline_user_args():
-			m.after(1.0, m._offer)
 		return
 	if gal:
 		if shots > 0 and m.state == 5 and t > 4 + m.gal * 3.0 and m.gal < 4:
@@ -104,10 +105,8 @@ func _process(dt: float) -> void:
 	if m.state == 3:
 		_end("DIED")
 		return
-	if m.state == 2 and G.hud.pick_t > (1.2 if shots > 0 else 0.4):
-		print("picked %s  atk %d  t=%d" % [m.cards[0].id, G.hero.atk, m.clock])
-		m.pick(0)
-		if m.room_i == 2: _end("CLEARED DEPTH")
+	if m.depth > depth:
+		_end("CLEARED DEPTH")
 		return
 	if m.state != 1: return
 	if "--mech" in OS.get_cmdline_user_args():
@@ -286,6 +285,6 @@ func _stage() -> void:
 func _end(s: String) -> void:
 	var m = G.main
 	ms.sort()
-	print("RESULT %s room %d wave %d t=%d hp %d/%d flasks %d counters %d best %d back%% %d kills %d fps_avg %.0f fps_1pct %.0f" % [s, m.room_i, m.wave_i, m.clock, G.hero.hp, G.hero.max_hp, G.hero.flasks, m.counters, m.best, m.backs / maxf(m.total, 1) * 100, m.kills, ms.size() / maxf(ms.reduce(func(a, b): return a + b, 0.0), 0.01), 1.0 / maxf(ms[int(ms.size() * 0.99)] if ms.size() else 1.0, 0.001)])
+	print("RESULT %s depth %d room %d wave %d t=%d atk %d hp %d/%d flasks %d counters %d best %d back%% %d kills %d fps_avg %.0f fps_1pct %.0f" % [s, depth, m.room_i, m.wave_i, m.clock, G.hero.atk, G.hero.hp, G.hero.max_hp, G.hero.flasks, m.counters, m.best, m.backs / maxf(m.total, 1) * 100, m.kills, ms.size() / maxf(ms.reduce(func(a, b): return a + b, 0.0), 0.01), 1.0 / maxf(ms[int(ms.size() * 0.99)] if ms.size() else 1.0, 0.001)])
 	print("hitches ", worst.slice(0, 24))
 	get_tree().quit()

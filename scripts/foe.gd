@@ -230,6 +230,7 @@ func _break() -> void:
 	G.main.hitstop(0.12)
 	G.main.split(0.7)
 	if boss:
+		G.main.staggers += 1
 		G.main.slow(0.4)
 
 func _die(away: Vector3, w: float) -> void:

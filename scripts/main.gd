@@ -1,5 +1,5 @@
 extends Node3D
-enum St {TITLE, PLAY, PICK, DEAD, WIN, GALLERY}
+enum St {TITLE, PLAY, PICK, DEAD, WIN, GALLERY}   # PICK is unused; the numbers are read elsewhere
 const DIR := Vector3(0.5255, 0.669, 0.5255)
 const VIEW := 8.6
 ## Each room: name, subtitle, theme, seed, waves of [kind, count]
@@ -8,18 +8,10 @@ const ROOMS := [
 	{name = "THE TALLOW MARKET", sub = "II. EVERYTHING HERE WAS SOMEONE", theme = "street", seed = 1, waves = [[["thug", 10], ["gunner", 3]], [["brute", 2], ["thug", 6]], [["thug", 12], ["gunner", 4], ["brute", 1]]]},
 	{name = "CATHEDRAL OF RUST", sub = "III. HE STILL RINGS FOR THE DEAD", theme = "chapel", seed = 2, waves = [[["boss", 1]]]},
 ]
-const GEAR := [
-	{id = "teeth", name = "EXECUTIONER'S TEETH", slot = "BLADE", txt = "ATTACK +30%"},
-	{id = "spine", name = "COWARD'S SPINE", slot = "RELIC", txt = "BACK ATTACK DAMAGE +45%"},
-	{id = "bell", name = "BELL-METAL FIST", slot = "GAUNTLET", txt = "STAGGER +60%"},
-	{id = "eye", name = "THE WIDOW'S EYE", slot = "RELIC", txt = "CRIT CHANCE +18%"},
-	{id = "marrow", name = "HOT MARROW", slot = "RELIC", txt = "HEAVY CRITS EXPLODE"},
-	{id = "heart", name = "TALLOW HEART", slot = "ARMOUR", txt = "HEALTH +450, HITS HEAL YOU"},
-	{id = "clock", name = "DROWNED CLOCK", slot = "RELIC", txt = "COOLDOWNS -25%"},
-	{id = "twin", name = "TWIN SINS", slot = "BLADE", txt = "Q STRIKES TWICE"},
-	{id = "nail", name = "NAIL OF THE FIRST SAINT", slot = "BLADE", txt = "CRIT DAMAGE +70%"},
-]
-const RAR := [["RARE", Color("4a8cff"), 1.12], ["EPIC", Color("ab74dc"), 1.20], ["LEGENDARY", Color("fb9a24"), 1.32]]
+const RAR := Items.RAR       # hud reads this
+const SAVE := "user://save.json"
+const GROW := 1.8            # enemy health per depth
+const ROOM_K := [1.0, 1.35, 0.45]   # and per room; the hero no longer grows inside a dungeon
 const CAST := [
 	["hero", "THE GUTTERSAINT", "CANONISED BY MISTAKE. ARMED ON PURPOSE.", "hero_idle"],
 	["thug", "GUTTERLING", "HUNGER WITH A NAILED CLUB", "thug_idle"],
@@ -61,7 +53,11 @@ var total := 0.0
 var backs := 0.0
 var kills := 0
 var counters := 0
-var cards: Array = []
+var staggers := 0            # boss only
+var hits := 0                # times the hero was hurt
+var flasks := 0              # flasks drunk
+var mark := {}               # the counters above as they stood when this dungeon began
+var dun_best := 0.0
 var post: ShaderMaterial
 var fl := 0.0
 var fl_col := Color.WHITE
@@ -79,6 +75,8 @@ func _ready() -> void:
 	randomize()
 	G.main = self
 	G.foes = []
+	# bots get a bag of their own and never touch the player's save
+	G.bag = Bag.new("" if Array(OS.get_cmdline_user_args()).any(func(a): return a.begins_with("--bot")) else SAVE)
 	Px.build()
 	Art.build()
 	env = Environment.new()
@@ -189,6 +187,10 @@ func start_run() -> void:
 	backs = 0
 	best = 0
 	kills = 0
+	counters = 0
+	staggers = 0
+	hits = 0
+	flasks = 0
 	clock = 0
 	goto(func() -> void:
 		var h := Hero.new()
@@ -199,12 +201,24 @@ func start_run() -> void:
 
 func enter(i: int) -> void:
 	load_room(i)
+	if i == 0:
+		dun_best = 0
+		for k in ["counters", "staggers", "hits", "flasks", "kills", "clock", "total", "backs"]:
+			mark[k] = get(k)
 	state = St.PLAY
 	G.hud.announce(ROOMS[i].name, ROOMS[i].sub)
 	G.sfx.play("bell", -8.0)
 
 func power() -> float:
-	return pow(3.2, depth - 1) * [1.0, 1.7, 1.0][room_i]
+	return pow(GROW, depth - 1) * ROOM_K[room_i]
+
+## How this dungeon was fought. Chase items ask about these; see Items.DEEDS.
+func deeds() -> Dictionary:
+	var d := {"best": dun_best, "time": clock - mark.get("clock", 0.0)}
+	for k in ["counters", "staggers", "hits", "flasks", "kills"]:
+		d[k] = get(k) - mark.get(k, 0)
+	d.back_pct = (backs - mark.get("backs", 0.0)) / maxf(total - mark.get("total", 0.0), 1.0) * 100.0
+	return d
 
 func _spawn_wave() -> void:
 	var w: Array = ROOMS[room_i].waves[wave_i]
@@ -276,57 +290,25 @@ func boss_down(e: Foe) -> void:
 	after(2.6, func() -> void:
 		G.hud.announce("THE BELL IS SILENT", "SPOILS OF THE SEXTON")
 		G.sfx.play("level", -2.0))
-	after(4.8, func() -> void: _offer(true))
+	var how := deeds()
+	after(4.8, func() -> void:
+		G.bag.gain(Items.roll_chest(depth, G.bag.rng, how, G.bag.dry))
+		G.bag.unlock(depth + 1)
+		advance())
 
-func _offer(boss := false) -> void:
-	state = St.PICK
-	cards.clear()
-	var pool := GEAR.filter(func(g): return not (g.id in ["marrow", "twin", "clock"] and G.hero.gear.any(func(x): return x.id == g.id)))
-	pool.shuffle()
-	for i in 3:
-		var g: Dictionary = pool[i].duplicate()
-		g.r = 2 if boss else (1 if randf() < 0.35 + 0.15 * room_i else 0)
-		if randf() < 0.12:
-			g.r = 2
-		g.atk = G.hero.atk * (RAR[g.r][2] * (1.0 + 0.25 * room_i) - 1.0) * randf_range(0.95, 1.1)
-		g.ilv = int(8 + g.r * 7 + depth * 6)
-		cards.append(g)
-	G.hud.pick_t = 0.0
-	G.sfx.play("level", -6.0)
-
-func pick(i: int) -> void:
-	if state != St.PICK or i >= cards.size() or fade_to > 0 or G.hud.pick_t < 0.3:
+## On to the next room, or down a depth after the last one. A breather heals a little.
+func advance() -> void:
+	if fade_to > 0 or state != St.PLAY:
 		return
-	var g: Dictionary = cards[i]
-	var h: Hero = G.hero
-	h.atk += g.atk
-	h.ilv += g.ilv
-	h.gear.append(g)
-	match g.id:
-		"teeth": h.atk *= 1.3
-		"spine": h.back += 0.45
-		"bell": h.stag_mul += 0.6
-		"eye": h.crit += 0.18
-		"marrow": h.marrow = true
-		"heart":
-			h.max_hp += 450
-			h.leech += 0.04
-		"clock": h.cdr *= 0.75
-		"twin": h.twin = true
-		"nail": h.crit_dmg += 0.7
-	h.hp = minf(h.max_hp, h.hp + h.max_hp * 0.35)
-	h.flasks = mini(3, h.flasks + 1)
-	G.sfx.play("clang", -3.0)
-	G.sfx.play("level", -4.0)
-	G.hud.picked = i
-	var n := room_i + 1
 	goto(func() -> void:
-		G.hud.picked = -1
-		if n >= ROOMS.size():
+		var h: Hero = G.hero
+		h.hp = minf(h.max_hp, h.hp + h.max_hp * 0.35)
+		h.flasks = mini(3, h.flasks + 1)
+		if room_i + 1 >= ROOMS.size():
 			depth += 1
 			enter(0)
 		else:
-			enter(n))
+			enter(room_i + 1))
 
 func fallen() -> void:
 	state = St.DEAD
@@ -393,6 +375,7 @@ func tally(a: float, back: bool) -> void:
 	combo_t = 2.2
 	total += a
 	best = maxf(best, a)
+	dun_best = maxf(dun_best, a)
 	if back:
 		backs += a
 
@@ -427,10 +410,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 						start_run()
 			St.GALLERY:
 				_show(gal + (1 if ev.button_index == MOUSE_BUTTON_LEFT else -1))
-			St.PICK:
-				var i: int = G.hud.card_at(ev.position)
-				if i >= 0 and ev.button_index == MOUSE_BUTTON_LEFT:
-					pick(i)
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		_key(ev.physical_keycode)
 
@@ -453,9 +432,6 @@ func _key(k: int) -> void:
 				_show(gal - 1)
 			elif k in [KEY_ESCAPE, KEY_ENTER, KEY_G]:
 				gallery(false)
-		St.PICK:
-			if k in [KEY_1, KEY_2, KEY_3]:
-				pick(k - KEY_1)
 		St.DEAD:
 			if k in [KEY_ENTER, KEY_SPACE] and G.hud.end_t > 1.2:
 				start_run()
@@ -555,7 +531,7 @@ func _process(dt: float) -> void:
 						between = 1.1
 						_spawn_wave()
 					elif ROOMS[room_i].theme != "chapel":
-						_offer()
+						advance()
 		St.GALLERY:
 			gal_t += dt
 			gal_rig.rotation.y += dt * 0.38

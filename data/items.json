@@ -1,0 +1,38 @@
+{
+	"version": 1,
+	"items": [
+		{"id": "iron", "name": "GALLOWS IRON", "kind": "material", "rarity": "common", "txt": "STILL WARM FROM THE LAST NECK", "source": "both", "chest": {"chance": 1.0, "min": 4, "max": 8}},
+		{"id": "tallow", "name": "RENDERED TALLOW", "kind": "material", "rarity": "rare", "txt": "DO NOT ASK FROM WHOM", "source": "both", "chest": {"chance": 0.7, "min": 1, "max": 3}},
+		{"id": "ash", "name": "SAINT'S ASH", "kind": "material", "rarity": "epic", "txt": "WHAT IS LEFT OF THE LAST ONE", "source": "both", "chest": {"chance": 0.35, "min": 1, "max": 1}},
+		{"id": "weeping_stone", "name": "WEEPING STONE", "kind": "stone", "rarity": "epic", "txt": "SETS A BLADE GRIEVING", "source": "chest", "odds_add": 0.0, "chest": {"chance": 0.5, "min": 1, "max": 1}},
+		{"id": "mover", "name": "GRAVEDIGGER'S KNOT", "kind": "stone", "rarity": "epic", "txt": "MOVES AN ENCHANT TO ANOTHER BLADE", "source": "chest", "action": "move", "chest": {"chance": 0.1, "min": 1, "max": 1}},
+		{"id": "clapper", "name": "CLAPPER OF THE BELL", "kind": "chase", "rarity": "legendary", "txt": "IT ONLY RINGS FOR THE BRAVE", "source": "deed", "deed": {"stat": "counters", "min": 3, "txt": "COUNTER 3 TIMES"}},
+
+		{"id": "cleaver", "name": "RUSTED CLEAVER", "kind": "gear", "slot": "blade", "rarity": "common", "txt": "IT CAME WITH THE JOB", "effects": {}, "source": "chest"},
+		{"id": "nail", "name": "NAIL OF THE FIRST SAINT", "kind": "gear", "slot": "blade", "rarity": "rare", "txt": "PULLED OUT. PUT TO USE", "effects": {"crit_dmg": 0.25}, "source": "chest"},
+		{"id": "teeth", "name": "EXECUTIONER'S TEETH", "kind": "gear", "slot": "blade", "rarity": "epic", "txt": "IT BITES ON THE WAY OUT TOO", "effects": {"atk": 0.10, "crit": 0.04}, "source": "both", "recipe": {"iron": 40, "tallow": 8, "ash": 3}},
+		{"id": "twin", "name": "TWIN SINS", "kind": "gear", "slot": "blade", "rarity": "legendary", "txt": "Q STRIKES TWICE", "effects": {"twin": 1}, "source": "chest"},
+
+		{"id": "sackhood", "name": "HANGMAN'S SACK", "kind": "gear", "slot": "helm", "rarity": "common", "txt": "ONE CAREFUL OWNER", "effects": {}, "source": "chest"},
+		{"id": "eye", "name": "THE WIDOW'S EYE", "kind": "gear", "slot": "helm", "rarity": "rare", "txt": "SHE SEES THE SOFT PARTS", "effects": {"crit": 0.08}, "source": "both", "recipe": {"iron": 25, "tallow": 4}},
+		{"id": "clock", "name": "DROWNED CLOCK", "kind": "gear", "slot": "helm", "rarity": "epic", "txt": "IT RUNS FAST NOW", "effects": {"cooldown": 0.12}, "source": "chest"},
+
+		{"id": "apron", "name": "BUTCHER'S APRON", "kind": "gear", "slot": "armour", "rarity": "common", "txt": "WIPES CLEAN", "effects": {}, "source": "chest"},
+		{"id": "heart", "name": "TALLOW HEART", "kind": "gear", "slot": "armour", "rarity": "epic", "txt": "EVERY HIT FEEDS IT", "effects": {"leech": 0.03, "hp": 0.08}, "source": "chest"},
+		{"id": "marrow", "name": "HOT MARROW", "kind": "gear", "slot": "armour", "rarity": "legendary", "txt": "HEAVY CRITS EXPLODE", "effects": {"marrow": 1}, "source": "both", "recipe": {"iron": 40, "tallow": 10, "clapper": 1}},
+
+		{"id": "wraps", "name": "GRAVE WRAPS", "kind": "gear", "slot": "gauntlets", "rarity": "common", "txt": "BORROWED FROM A NEIGHBOUR", "effects": {}, "source": "chest"},
+		{"id": "bell", "name": "BELL-METAL FIST", "kind": "gear", "slot": "gauntlets", "rarity": "rare", "txt": "RINGS WHEN IT LANDS", "effects": {"stagger": 0.25}, "source": "both", "recipe": {"iron": 25, "tallow": 4}},
+
+		{"id": "clogs", "name": "PAUPER'S CLOGS", "kind": "gear", "slot": "boots", "rarity": "common", "txt": "BETTER THAN COBBLES", "effects": {}, "source": "chest"},
+		{"id": "spine", "name": "COWARD'S SPINE", "kind": "gear", "slot": "boots", "rarity": "rare", "txt": "ALWAYS FIND THE BACK", "effects": {"back": 0.20, "move": 0.04}, "source": "chest"}
+	],
+	"tables": {
+		"start": ["cleaver", "apron"],
+		"chest": {"pieces": [2, 3], "stone_dry_max": 1, "deeds": true, "rarity": {"common": 48, "rare": 34, "epic": 14, "legendary": 4}},
+		"salvage": {"common": {"iron": 4}, "rare": {"iron": 6, "tallow": 2}, "epic": {"iron": 8, "tallow": 4, "ash": 1}, "legendary": {"iron": 10, "tallow": 6, "ash": 3}},
+		"salvage_slot": {},
+		"level_up": {"step": 5, "cost": {"common": {"iron": 6}, "rare": {"iron": 8, "tallow": 1}, "epic": {"iron": 10, "tallow": 2}, "legendary": {"iron": 12, "tallow": 3, "ash": 1}}},
+		"enchant": {"odds": [1.0, 1.0, 0.75, 0.55, 0.40], "bonus": [0.06, 0.12, 0.20, 0.30, 0.45], "fail_add": 0.15}
+	}
+}

@@ -1,0 +1,245 @@
+class_name Items
+## Item data and all gear maths. Knows nothing about the scene, so tests can run it alone.
+## The list itself lives in data/items.json. A piece of gear the player owns is a small
+## dictionary: {uid, base, r, lv, roll, plus, fails}; everything else is looked up from its base id.
+const PATH := "res://data/items.json"
+const SLOTS := ["blade", "helm", "armour", "gauntlets", "boots"]
+const RARITY := ["common", "rare", "epic", "legendary"]
+## Name, colour, and how much more the piece's main stat is worth.
+const RAR := [["COMMON", Color("b9bfd0"), 1.0], ["RARE", Color("4a8cff"), 1.10], ["EPIC", Color("ab74dc"), 1.22], ["LEGENDARY", Color("fb9a24"), 1.36]]
+const KINDS := ["material", "stone", "chase", "gear"]   # all but gear are kept as counts
+const SOURCES := ["chest", "forge", "salvage", "both", "deed"]
+## What a chase item's deed may ask for; Main.deeds() supplies the numbers.
+const DEEDS := ["counters", "staggers", "back_pct", "hits", "flasks", "time", "best", "kills"]
+const MAX_PLUS := 5
+# main stat by slot, before rarity, roll and level
+const MAIN := {"blade": ["atk", 600.0], "gauntlets": ["atk", 250.0], "armour": ["hp", 350.0], "helm": ["hp", 150.0], "boots": ["hp", 100.0]}
+const BASE_ATK := 400.0
+const BASE_HP := 850.0
+# levels: depth 1 drops 100 and up, every depth adds LV_DEPTH
+const LV_START := 100
+const LV_DEPTH := 20
+const LV_SPREAD := 8
+const ATK_GROW := 1.8        # main attack stat per depth of levels
+const HP_GROW := 1.25
+const ROLL := 0.08           # best and worst rolls, either side of 1
+const FLOOR := -0.5          # the most any effect can be dragged down
+## Every effect an item may carry: [label, what the hero has without gear, cap on the gear bonus].
+const EFFECTS := {
+	"atk": ["ATTACK", 0.0, 9.0], "hp": ["HEALTH", 0.0, 9.0],
+	"crit": ["CRIT CHANCE", 0.20, 0.55], "crit_dmg": ["CRIT DAMAGE", 2.0, 9.0], "back": ["BACK ATTACK", 1.45, 9.0],
+	"stagger": ["STAGGER", 1.0, 9.0], "cooldown": ["COOLDOWNS", 0.0, 0.40], "leech": ["LIFE PER HIT", 0.0, 0.10],
+	"armour": ["DAMAGE TAKEN", 0.0, 0.50], "wrath": ["WRATH GAIN", 1.0, 9.0], "move": ["RUN SPEED", 1.0, 0.25],
+	"dash": ["DASH RECHARGE", 0.0, 0.40], "flask": ["FLASK HEALING", 1.0, 9.0], "twin": ["Q STRIKES TWICE", 0.0, 1.0], "marrow": ["HEAVY CRITS EXPLODE", 0.0, 1.0],
+}
+
+static var defs := {}        # id -> definition
+static var tables := {}
+static var problems: PackedStringArray = []
+
+# ------------------------------------------------------------------ data file
+static func ready() -> void:
+	if defs.is_empty():
+		load_data(PATH)
+
+static func load_data(path: String) -> bool:
+	var v: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not v is Dictionary:
+		problems = ["%s is missing or is not valid JSON" % path]
+		push_error(problems[0])
+		return false
+	use(v)
+	for p in problems:
+		push_error("items: " + p)
+	return problems.is_empty()
+
+## Installs a parsed item file. Broken entries are reported and left out.
+static func use(d: Dictionary) -> void:
+	defs = {}
+	problems = []
+	tables = d.get("tables", {})
+	for it: Variant in d.get("items", []):
+		if not it is Dictionary:
+			problems.append("an entry is not an object")
+			continue
+		var bad := _check_item(it)
+		if defs.has(it.get("id", "")):
+			bad.append("the id is used twice")
+		if bad.is_empty():
+			var e: Dictionary = it.duplicate(true)
+			e.r = RARITY.find(e.rarity)
+			defs[e.id] = e
+		for b in bad:
+			problems.append("%s: %s" % [it.get("id", "?"), b])
+	_check_tables()
+
+static func _check_item(it: Dictionary) -> PackedStringArray:
+	var bad: PackedStringArray = []
+	for k in ["id", "name", "kind", "rarity"]:
+		if not it.get(k) is String or it[k] == "":
+			bad.append("%s is missing" % k)
+	if bad.size():
+		return bad
+	if not it.kind in KINDS: bad.append("unknown kind '%s'" % it.kind)
+	if not it.rarity in RARITY: bad.append("unknown rarity '%s'" % it.rarity)
+	if not it.get("source", "chest") in SOURCES: bad.append("unknown source '%s'" % it.source)
+	for k in ["name", "txt"]:
+		for ch: String in str(it.get(k, "")).to_upper():
+			if ch != " " and not Px.KEYS.contains(ch):
+				bad.append("%s uses '%s', which the font does not have" % [k, ch])
+	if it.kind == "gear":
+		if not it.get("slot", "") in SLOTS: bad.append("unknown slot '%s'" % it.get("slot", ""))
+		var fx: Variant = it.get("effects", {})
+		if not fx is Dictionary:
+			bad.append("effects is not an object")
+		else:
+			for k in fx:
+				if not EFFECTS.has(k): bad.append("unknown effect '%s'" % k)
+				elif not (fx[k] is float or fx[k] is int): bad.append("effect '%s' is not a number" % k)
+	if it.has("deed"):
+		var q: Variant = it.deed
+		if not q is Dictionary or not q.get("stat", "") in DEEDS or not (q.has("min") or q.has("max")):
+			bad.append("the deed needs a known stat and a min or max")
+	return bad
+
+static func _check_tables() -> void:
+	for k in ["chest", "salvage", "level_up", "enchant"]:
+		if not tables.get(k) is Dictionary:
+			problems.append("table '%s' is missing" % k)
+			tables[k] = {}
+	var costs := {}
+	for id in defs:
+		if defs[id].has("recipe"):
+			costs["recipe of " + id] = defs[id].recipe
+	for t in [["salvage", tables.salvage], ["level_up", tables.level_up.get("cost", {})], ["salvage_slot", tables.get("salvage_slot", {})]]:
+		for k in t[1]:
+			costs["%s %s" % [t[0], k]] = t[1][k]
+	for k in costs:
+		for m in costs[k]:
+			if not defs.has(m) or defs[m].kind == "gear":
+				problems.append("%s uses unknown material '%s'" % [k, m])
+	if tables.enchant.get("odds", []).size() < MAX_PLUS or tables.enchant.get("bonus", []).size() < MAX_PLUS:
+		problems.append("enchant needs %d odds and %d bonuses" % [MAX_PLUS, MAX_PLUS])
+	for s in SLOTS:
+		if of_kind("gear").filter(func(e): return e.slot == s and drops(e, 1)).is_empty():
+			problems.append("no %s can drop at depth 1" % s)
+
+static func of_kind(kind: String) -> Array:
+	return defs.values().filter(func(e): return e.kind == kind)
+
+static func drops(e: Dictionary, depth: int) -> bool:
+	return e.get("source", "chest") in ["chest", "both"] and int(e.get("min_depth", 1)) <= depth
+
+# ------------------------------------------------------------------ one piece of gear
+static func make(id: String, lv: int, roll := 0.5, plus := 0) -> Dictionary:
+	return {uid = 0, base = id, r = defs[id].r, lv = lv, roll = roll, plus = plus, fails = 0}
+
+static func def(it: Dictionary) -> Dictionary:
+	return defs[it.base]
+
+static func title(it: Dictionary) -> String:
+	return def(it).name + (" +%d" % it.plus if it.plus > 0 else "")
+
+static func bonus(plus: int) -> float:
+	return float(tables.enchant.bonus[plus - 1]) if plus > 0 else 0.0
+
+## The attack or health printed on the piece.
+static func main_value(it: Dictionary) -> float:
+	var m: Array = MAIN[def(it).slot]
+	var g := ATK_GROW if m[0] == "atk" else HP_GROW
+	return roundf(m[1] * RAR[it.r][2] * lerpf(1.0 - ROLL, 1.0 + ROLL, it.roll) * pow(g, float(it.lv - LV_START) / LV_DEPTH) * (1.0 + bonus(it.plus)))
+
+## Highest level a drop can have at this depth; also the ceiling for raising levels.
+static func top_level(depth: int) -> int:
+	return LV_START + (depth - 1) * LV_DEPTH + LV_SPREAD + (RARITY.size() - 1) * 2
+
+## Hero stats for a set of worn pieces. The only place gear turns into numbers.
+static func stats(worn: Array) -> Dictionary:
+	var s := {"atk": BASE_ATK, "hp": BASE_HP, "ilv": 0.0}
+	var sum := {}
+	for it: Dictionary in worn:
+		s[MAIN[def(it).slot][0]] += main_value(it)
+		s.ilv += float(it.lv) / SLOTS.size()
+		var fx: Dictionary = def(it).get("effects", {})
+		for k in fx:
+			sum[k] = sum.get(k, 0.0) + float(fx[k])
+	for k in EFFECTS:
+		var b := clampf(sum.get(k, 0.0), FLOOR, EFFECTS[k][2])
+		if k in ["atk", "hp"]:
+			s[k] = roundf(s[k] * (1.0 + b))
+		else:
+			s[k] = maxf(EFFECTS[k][1] + b, FLOOR if k in ["cooldown", "armour", "dash"] else 0.0)
+	s.ilv = int(s.ilv)
+	return s
+
+# ------------------------------------------------------------------ chests and costs
+static func _weighted(rng: RandomNumberGenerator, list: Array, w: Callable) -> Variant:
+	var sum := 0.0
+	for e in list: sum += w.call(e)
+	var x := rng.randf() * sum
+	for e in list:
+		x -= w.call(e)
+		if x <= 0: return e
+	return list.back()
+
+static func roll_gear(depth: int, rng: RandomNumberGenerator, not_slots := []) -> Dictionary:
+	var pool := of_kind("gear").filter(func(e): return drops(e, depth))
+	var fresh := pool.filter(func(e): return not e.slot in not_slots)
+	if fresh.size(): pool = fresh
+	var odds: Dictionary = tables.chest.get("rarity", {"common": 1})
+	var tiers := RARITY.filter(func(r): return pool.any(func(e): return e.rarity == r) and float(odds.get(r, 0)) > 0)
+	if tiers.is_empty():
+		tiers = [pool[0].rarity]
+	var tier: String = _weighted(rng, tiers, func(r): return float(odds.get(r, 1)))
+	var e: Dictionary = _weighted(rng, pool.filter(func(q): return q.rarity == tier), func(q): return float(q.get("weight", 1.0)))
+	return make(e.id, LV_START + (depth - 1) * LV_DEPTH + rng.randi_range(0, LV_SPREAD) + e.r * 2, rng.randf())
+
+## What a dungeon chest holds: {gear: [pieces], mats: {id: count}, deed: id or ""}.
+## done holds this dungeon's deed numbers; dry is how many chests in a row had no stone.
+static func roll_chest(depth: int, rng: RandomNumberGenerator, done := {}, dry := 0) -> Dictionary:
+	var out := {gear = [], mats = {}, deed = ""}
+	var n: Array = tables.chest.get("pieces", [2, 3])
+	for i in rng.randi_range(int(n[0]), int(n[1])):
+		out.gear.append(roll_gear(depth, rng, out.gear.map(func(g): return def(g).slot)))
+	for e: Dictionary in defs.values():
+		var c: Dictionary = e.get("chest", {})
+		if e.kind != "gear" and c.size() and int(c.get("min_depth", 1)) <= depth and rng.randf() < float(c.get("chance", 0)):
+			out.mats[e.id] = rng.randi_range(int(c.get("min", 1)), int(c.get("max", 1)))
+	if not has_stone(out.mats) and dry >= int(tables.chest.get("stone_dry_max", 9999)):
+		var s := of_kind("stone").filter(func(e): return usable(e) and e.get("chest", {}).size())
+		if s.size():
+			out.mats[_weighted(rng, s, func(e): return float(e.chest.get("chance", 0))).id] = 1
+	if tables.chest.get("deeds", false):
+		var met := of_kind("chase").filter(func(e): return e.has("deed") and deed_met(e.deed, done))
+		if met.size():
+			out.deed = met[rng.randi() % met.size()].id
+			out.mats[out.deed] = out.mats.get(out.deed, 0) + 1
+	return out
+
+static func deed_met(q: Dictionary, done: Dictionary) -> bool:
+	return done.has(q.stat) and done[q.stat] >= float(q.get("min", -INF)) and done[q.stat] <= float(q.get("max", INF))
+
+## Stones that raise a blade. Others carry an "action" of their own.
+static func usable(e: Dictionary) -> bool:
+	return e.kind == "stone" and e.get("action", "enchant") == "enchant"
+
+static func has_stone(m: Dictionary) -> bool:
+	return m.keys().any(func(id): return defs.has(id) and usable(defs[id]))
+
+static func salvage_yield(it: Dictionary) -> Dictionary:
+	var out := {}
+	for t: Dictionary in [tables.salvage.get(def(it).rarity, {}), tables.get("salvage_slot", {}).get(def(it).slot, {})]:
+		for m in t:
+			out[m] = out.get(m, 0) + int(t[m])
+	return out
+
+static func level_cost(it: Dictionary) -> Dictionary:
+	return tables.level_up.get("cost", {}).get(def(it).rarity, {})
+
+static func level_step() -> int:
+	return int(tables.level_up.get("step", 5))
+
+static func odds(it: Dictionary, stone: String) -> float:
+	if it.plus >= MAX_PLUS or not usable(defs[stone]):
+		return 0.0
+	return clampf(float(tables.enchant.odds[it.plus]) + float(defs[stone].get("odds_add", 0.0)) + it.get("fails", 0) * float(tables.enchant.get("fail_add", 0.0)), 0.0, 1.0)
