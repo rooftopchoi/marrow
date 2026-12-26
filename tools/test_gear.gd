@@ -202,6 +202,37 @@ func _chest() -> void:
 		if not Items.deed_met(q, hit) or Items.deed_met(q, miss) or Items.deed_met(q, {}): bad.append(e.id)
 		if Items.tables.chest.get("deeds", false) and Items.roll_chest(1, rng, hit).deed == "": bad.append(e.id + " (no drop)")
 	ok("deeds are met only when they should be", bad.is_empty(), ", ".join(bad))
+	var all := {}
+	var own := {}
+	for e: Dictionary in Items.of_kind("chase").filter(func(q): return q.has("deed")):
+		all[e.deed.stat] = clampf(all.get(e.deed.stat, 0), e.deed.get("min", -INF), e.deed.get("max", INF))
+	var paid := 0
+	var can := Items.of_kind("chase").filter(func(e): return e.has("deed") and Items.deed_met(e.deed, all)).size()
+	for i in can:
+		var got: String = Items.roll_chest(1, rng, all, 0, func(id): return not own.has(id)).deed
+		if got != "" and not own.has(got): paid += 1
+		own[got] = 1
+	ok("deeds pay out what the player lacks first", paid == can or not Items.tables.chest.get("deeds", false), "%d of %d" % [paid, can])
+	var early := 0
+	for i in 500:
+		for id in Items.roll_chest(1, rng, {}, 9).mats:
+			if int(Items.defs[id].get("chest", {}).get("min_depth", 1)) > 1: early += 1
+	var leak := 0
+	for i in 2000:
+		var c := Items.roll_chest(1, rng, all, 9, Callable(), false)
+		if c.mats.size() or c.deed != "" or c.gear.size() != int(Items.tables.chest.get("shallow_pieces", 1)): leak += 1
+	ok("a shallow chest holds its one piece and nothing else", leak == 0)
+	var b := _bag()
+	b.deepest = 4
+	ok("the two deepest dungeons pay in full", b.pays(4) and b.pays(3) and not b.pays(2))
+	b.dry = 1
+	b.gain(b.open_chest(1))
+	ok("a shallow chest does not count as a dry one", b.dry == 1)
+	for e: Dictionary in Items.of_kind("chase").slice(0, 1):
+		var had := b.lacks(e.id)
+		_give(b, Items.of_kind("gear").filter(func(q): return q.get("recipe", {}).has(e.id))[0].id)
+		ok("owning the forged legendary counts as having its chase item", had and not b.lacks(e.id))
+	ok("nothing drops above its depth, even after a dry chest", early == 0)
 
 func _saves() -> void:
 	for f in [TMP, TMP + ".tmp"]:

@@ -1,7 +1,9 @@
 extends Node
 ## Dev tool. Plays by itself for balance logs and screenshots.
 ##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--depth=N] [--gear=N]
-##   --gear=N opens N chests of that depth first and spends the loot sensibly
+##   --panel=BAG|FORGE|DUNGEON [--worn] opens the character panel, --chest skips to the chest, --ui tests the panel, --rules the item rules
+##   --wear=ID,ID puts on exactly those pieces at the depth's level
+##   --gear=N opens N chests of every depth above first and spends the loot sensibly
 ##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,crowd,boss,edge --tag=x   same seed, foes and frames every run
 var shots := 0.0
 var secs := 60.0
@@ -10,6 +12,7 @@ var tag := "s"
 var gal := false
 var gear := 0
 var depth := 1
+var linger := 0.0 # --chest: seconds to stand by the open chest
 var t := 0.0
 var st := 0.0
 var n := 0
@@ -47,6 +50,7 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	var m = G.main
 	var r := minf(dt / maxf(Engine.time_scale, 0.01), 0.1)
+	if G.panel.open: r = 1.0 / 60.0 # the panel stops the game clock, not the bot's
 	t += r
 	st += r
 	if t > 3:
@@ -70,15 +74,25 @@ func _process(dt: float) -> void:
 				m.gallery(true)
 			else:
 				m.start_run()
-				jump = room > 0 or gear > 0 or depth > 1
+				jump = room > 0 or gear > 0 or depth > 1 or Array(OS.get_cmdline_user_args()).any(func(a): return a.begins_with("--wear="))
 		return
 	if jump and m.state == 1 and m.fade_to == 0:
 		jump = false
 		G.bag.deepest = depth
 		m.depth = depth
-		for i in gear:
-			G.bag.gain(Items.roll_chest(depth, G.bag.rng, {}, G.bag.dry))
-			Shopper.spend(G.bag)
+		for d in range(1, maxi(2, depth)): # the chests a player would have opened on the way here
+			G.bag.deepest = mini(d + 1, depth)
+			for i in gear:
+				G.bag.gain(G.bag.open_chest(d))
+				Shopper.spend(G.bag)
+		for a in OS.get_cmdline_user_args(): # --wear=teeth,eye[,...] : exactly this outfit, at this depth's level
+			if a.begins_with("--wear="):
+				G.bag.worn.clear()
+				for id in a.get_slice("=", 1).split(","):
+					var it := Items.make(id, Items.LV_START + (depth - 1) * Items.LV_DEPTH + 4)
+					G.bag._own(it)
+					G.bag.worn[Items.def(it).slot] = it
+				G.bag.changed.emit()
 		G.hero.hp = G.hero.max_hp
 		m.fade_to = 0.0
 		m.fade_cb = Callable()
@@ -87,6 +101,17 @@ func _process(dt: float) -> void:
 			G.hero.wrath = 100
 		if "--check" in OS.get_cmdline_user_args():
 			m.after(5.5, func() -> void: G.foes[0].hp = G.foes[0].max_hp * 0.5)
+		if "--chest" in OS.get_cmdline_user_args(): # skip the fight and go straight to the loot
+			linger = 12.0
+			m.wave_i = 99
+			m.after(1.0, func() -> void: m.drop_chest(Vector3(-0.5, 0, 2.5), G.bag.open_chest(m.depth, {"counters": 3, "staggers": 2})))
+		for a in OS.get_cmdline_user_args(): # --panel=BAG|FORGE|DUNGEON : a full bag, panel open, for screenshots
+			if a.begins_with("--panel="):
+				Samples.fill(G.bag)
+				G.panel.show_up()
+				G.panel.tab = a.get_slice("=", 1)
+				G.panel.pick = G.bag.weapon() if "--worn" in OS.get_cmdline_user_args() else G.panel._bag_list()[1]
+				G.panel.plan = G.panel._recipes()[-1].id if G.panel.tab == "FORGE" and G.panel._recipes().size() else ""
 		for a in OS.get_cmdline_user_args(): # --force=sanctuary,bluesweep,litany : stage boss attacks on a timer
 			if a.begins_with("--force="):
 				var l := a.get_slice("=", 1).split(",")
@@ -105,7 +130,7 @@ func _process(dt: float) -> void:
 	if m.state == 3:
 		_end("DIED")
 		return
-	if m.depth > depth:
+	if m.depth > depth and not "--ui" in OS.get_cmdline_user_args():
 		_end("CLEARED DEPTH")
 		return
 	if m.state != 1: return
@@ -114,6 +139,12 @@ func _process(dt: float) -> void:
 			testing = true
 			_mech()
 		return
+	for q in ["panel", "rules"]: # --ui and --rules hand over to a test
+		if ("--ui" if q == "panel" else "--rules") in OS.get_cmdline_user_args():
+			if not jump and not testing and m.fade <= 0:
+				testing = true
+				add_child(load("res://tools/test_%s.gd" % q).new())
+			return
 	if stage.size():
 		if not jump and not testing and m.fade <= 0:
 			testing = true
@@ -142,7 +173,13 @@ func _process(dt: float) -> void:
 			m.aim = h.position + (h.position - e.position).normalized() * (5 if e.act != "toll" else -5) + Fx.rdir()
 			h.dash(m.aim)
 			return
-	if best == null: return
+	if best == null:
+		if m.chest and m.chest.ready_to_open():
+			if m.chest.in_reach(): m.chest.open()
+			else: h.move_to(m.chest.position)
+		elif m.chest and m.chest.way != Vector3.INF and m.chest.t > linger:
+			h.move_to(m.chest.way)
+		return
 	m.aim = best.position
 	if h.hp < h.max_hp * 0.4 and h.flasks > 0: h.flask()
 	elif h.wrath >= 100: h.cast("V", m.aim)

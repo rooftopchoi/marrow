@@ -9,6 +9,7 @@ var items: Array = []        # gear not worn
 var worn := {}               # slot -> gear
 var mats := {}               # material or stone id -> count
 var deepest := 1             # deepest dungeon unlocked
+var start := 1               # depth the next run begins at
 var dry := 0                 # chests in a row without an enchant stone
 var next_uid := 1
 var rng := RandomNumberGenerator.new()
@@ -25,6 +26,7 @@ func _fresh() -> void:
 	worn = {}
 	mats = {}
 	deepest = 1
+	start = 1
 	dry = 0
 	for id: String in Items.tables.get("start", ["cleaver", "apron"]):
 		if Items.defs.has(id):
@@ -101,13 +103,30 @@ func gain(loot: Dictionary) -> void:
 		_own(it)
 		items.append(it)
 	_add(loot.mats)
-	dry = 0 if Items.has_stone(loot.mats) else dry + 1
+	if loot.get("full", true):
+		dry = 0 if Items.has_stone(loot.mats) else dry + 1
 	_touch()
 
 func unlock(depth: int) -> void:
 	if depth > deepest:
 		deepest = depth
+		start = depth
 		_touch()
+
+func set_start(depth: int) -> void:
+	start = clampi(depth, 1, deepest)
+	_touch()
+
+## Dungeons well above the deepest one are shallow: their chests hold next to nothing.
+func pays(depth: int) -> bool:
+	return depth >= deepest - int(Items.tables.chest.get("full_within", 9999))
+
+## No copy of this chase item, nor of what it forges.
+func lacks(id: String) -> bool:
+	return count(id) == 0 and not (items + worn.values()).any(func(it): return Items.def(it).get("recipe", {}).has(id))
+
+func open_chest(depth: int, done := {}) -> Dictionary:
+	return Items.roll_chest(depth, rng, done, dry, lacks, pays(depth))
 
 # ------------------------------------------------------------------ crafting
 func count(id: String) -> int:
@@ -193,7 +212,7 @@ func save() -> void:
 	if f == null:
 		push_warning("could not write the save: %s" % error_string(FileAccess.get_open_error()))
 		return
-	f.store_string(JSON.stringify({version = VERSION, deepest = deepest, dry = dry, mats = mats, items = items, worn = worn}, "\t"))
+	f.store_string(JSON.stringify({version = VERSION, deepest = deepest, start = start, dry = dry, mats = mats, items = items, worn = worn}, "\t"))
 	var ok := f.get_error() == OK
 	f.close()
 	if ok: # the old save is replaced only by a complete new one
@@ -221,6 +240,7 @@ func _dict(v: Variant) -> Dictionary:
 
 func _read(d: Dictionary) -> void:
 	deepest = clampi(int(_num(d, "deepest", 1)), 1, 999)
+	start = clampi(int(_num(d, "start", deepest)), 1, deepest)
 	dry = clampi(int(_num(d, "dry", 0)), 0, 999)
 	var m := _dict(d.get("mats"))
 	for id in m:

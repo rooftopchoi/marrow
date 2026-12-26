@@ -7,6 +7,15 @@ static func worth(s: Dictionary) -> float:
 	return dps * pow(s.hp / maxf(0.3, 1.0 - s.armour), 0.35) * (1.0 + s.leech * 2.0) * (1.0 + (s.stagger - 1.0) * 0.2)
 
 static func dress(b: Bag) -> void:
+	for it: Dictionary in b.items.duplicate(): # carry the enchant over to a better blade
+		if Items.def(it).slot == "blade" and b.has(it) and b.weapon_plus() > it.plus:
+			var as_if := it.duplicate()
+			as_if.plus = b.weapon_plus()
+			if worth(b.stats_with(as_if)) > worth(b.stats()) * 1.1:
+				for s: Dictionary in Items.of_kind("stone"):
+					if b.move_enchant(it, s.id):
+						b.equip(it)
+						break
 	var again := true
 	while again:
 		again = false

@@ -56,8 +56,11 @@ var counters := 0
 var staggers := 0            # boss only
 var hits := 0                # times the hero was hurt
 var flasks := 0              # flasks drunk
+var rite_kills := 0          # foes that died to LAST RITES
+var dodges := 0              # hits a dash carried the hero through
 var mark := {}               # the counters above as they stood when this dungeon began
 var dun_best := 0.0
+var chest: Chest             # stands in the last room once the boss is dead
 var post: ShaderMaterial
 var fl := 0.0
 var fl_col := Color.WHITE
@@ -135,6 +138,13 @@ func _ready() -> void:
 			2:
 				G.hud = Hud.new()
 				l.add_child(G.hud)
+	var over := CanvasLayer.new()
+	over.layer = 3
+	add_child(over)
+	G.spoils = Spoils.new()
+	over.add_child(G.spoils)
+	G.panel = CharPanel.new()
+	over.add_child(G.panel)
 	G.hero = Hero.new()
 	add_child(G.hero)
 	load_room(0)
@@ -157,6 +167,10 @@ func load_room(i: int) -> void:
 		b[0].queue_free()
 	bullets.clear()
 	timers.clear()
+	if chest:
+		chest.queue_free()
+		chest = null
+	G.spoils.loot_t = 99.0
 	G.fx.clear()
 	if G.room:
 		G.room.queue_free()
@@ -182,7 +196,7 @@ func goto(cb: Callable) -> void:
 		fade_cb = cb
 
 func start_run() -> void:
-	depth = 1
+	depth = G.bag.start
 	total = 0
 	backs = 0
 	best = 0
@@ -191,6 +205,8 @@ func start_run() -> void:
 	staggers = 0
 	hits = 0
 	flasks = 0
+	rite_kills = 0
+	dodges = 0
 	clock = 0
 	goto(func() -> void:
 		var h := Hero.new()
@@ -203,7 +219,7 @@ func enter(i: int) -> void:
 	load_room(i)
 	if i == 0:
 		dun_best = 0
-		for k in ["counters", "staggers", "hits", "flasks", "kills", "clock", "total", "backs"]:
+		for k in ["counters", "staggers", "hits", "flasks", "rite_kills", "dodges", "kills", "clock", "total", "backs"]:
 			mark[k] = get(k)
 	state = St.PLAY
 	G.hud.announce(ROOMS[i].name, ROOMS[i].sub)
@@ -215,7 +231,7 @@ func power() -> float:
 ## How this dungeon was fought. Chase items ask about these; see Items.DEEDS.
 func deeds() -> Dictionary:
 	var d := {"best": dun_best, "time": clock - mark.get("clock", 0.0)}
-	for k in ["counters", "staggers", "hits", "flasks", "kills"]:
+	for k in ["counters", "staggers", "hits", "flasks", "rite_kills", "dodges", "kills"]:
 		d[k] = get(k) - mark.get(k, 0)
 	d.back_pct = (backs - mark.get("backs", 0.0)) / maxf(total - mark.get("total", 0.0), 1.0) * 100.0
 	return d
@@ -290,11 +306,18 @@ func boss_down(e: Foe) -> void:
 	after(2.6, func() -> void:
 		G.hud.announce("THE BELL IS SILENT", "SPOILS OF THE SEXTON")
 		G.sfx.play("level", -2.0))
-	var how := deeds()
-	after(4.8, func() -> void:
-		G.bag.gain(Items.roll_chest(depth, G.bag.rng, how, G.bag.dry))
-		G.bag.unlock(depth + 1)
-		advance())
+	var loot: Dictionary = G.bag.open_chest(depth, deeds()) # decided before the next depth unlocks
+	G.bag.unlock(depth + 1)
+	var at := e.position
+	after(2.3, func() -> void: drop_chest(at, loot))
+
+func drop_chest(p: Vector3, loot: Dictionary) -> void:
+	p = Vector3(clampf(p.x, -5.0, 5.0), 0, clampf(p.z, -5.0, 5.0))
+	if p.distance_to(G.flat(G.hero.position)) < 1.6: # not on anyone's head
+		p += (p - G.flat(G.hero.position) + Vector3(0.01, 0, 0)).normalized() * 1.6
+	chest = Chest.new()
+	add_child(chest)
+	chest.setup(p, loot)
 
 ## On to the next room, or down a depth after the last one. A breather heals a little.
 func advance() -> void:
@@ -419,6 +442,13 @@ func _key(k: int) -> void:
 	if k == KEY_F11:
 		var w := get_window()
 		w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+	if G.panel.open:
+		if k in [KEY_I, KEY_C, KEY_ESCAPE]:
+			G.panel.close()
+		return
+	if k in [KEY_I, KEY_C] and state in [St.TITLE, St.PLAY, St.DEAD] and not paused and fade_to == 0:
+		G.panel.show_up()
+		return
 	match state:
 		St.TITLE:
 			if k in [KEY_ENTER, KEY_SPACE]:
@@ -478,7 +508,13 @@ func _held() -> void:
 	elif Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		G.hero.move_to(aim)
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		G.hero.attack(aim)
+		if chest and chest.pointed_at(aim):
+			if chest.in_reach():
+				chest.open()
+			else:
+				G.hero.move_to(chest.position)
+		else:
+			G.hero.attack(aim)
 
 # ------------------------------------------------------------------ frame
 func _process(dt: float) -> void:
@@ -490,7 +526,7 @@ func _process(dt: float) -> void:
 	stop_t = maxf(0, stop_t - rdt)
 	slow_t = maxf(0, slow_t - rdt)
 	var ts := 1.0
-	if paused:
+	if paused or G.panel.open:
 		ts = 0.0
 	elif stop_t > 0:
 		ts = 0.04
@@ -522,7 +558,7 @@ func _process(dt: float) -> void:
 		St.PLAY:
 			clock += dt
 			wave_t += dt
-			if not paused:
+			if not paused and not G.panel.open:
 				_held()
 			if G.foes.is_empty() and timers_quiet():
 				between -= dt
@@ -550,7 +586,7 @@ func _process(dt: float) -> void:
 	post.set_shader_parameter("hurt", maxf(hurt, 0.4 if G.hero.hp < G.hero.max_hp * 0.25 and state == St.PLAY else 0.0))
 	post.set_shader_parameter("split", splt)
 	post.set_shader_parameter("ink", 1.0 if ink_t > 0 else 0.0)
-	post.set_shader_parameter("dark", maxf(maxf(dark * 0.7, 0.75 if state == St.PICK or paused else 0.0), 0.6 if state == St.DEAD else 0.0))
+	post.set_shader_parameter("dark", maxf(maxf(dark * 0.7, 0.75 if paused or G.panel.open else 0.0), 0.6 if state == St.DEAD else 0.0))
 
 func _bullets(dt: float) -> void:
 	for i in range(bullets.size() - 1, -1, -1):
@@ -605,3 +641,4 @@ func _camera(rdt: float) -> void:
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+	G.bag = null

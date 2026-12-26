@@ -139,6 +139,10 @@ func hurt(a: float, o := {}) -> void:
 	var from: Vector3 = o.get("from", G.hero.position)
 	var away := G.flat(position - from).normalized()
 	var is_back := away.dot(fwd()) > 0.45
+	var rules: Dictionary = G.hero.rules
+	if G.hero.owed > 0 and not o.get("burn", false) and not o.get("proc", false):
+		G.hero.owed = 0.0
+		is_back = true
 	var w: float = o.get("w", 0.3)
 	var head_on := is_frontal()
 	var countered: bool = o.get("counter", false) and blue and head_on
@@ -146,7 +150,9 @@ func hurt(a: float, o := {}) -> void:
 		G.nums.word(position + Vector3(0, tall + 0.4, 0), "ONLY FROM THE FRONT", 0, 0.7, 0.9)
 		G.sfx.play("deny", -6.0)
 	var crit: bool = randf() < G.hero.crit + (0.10 if is_back else 0.0) or countered
-	a *= randf_range(0.9, 1.1) * (G.hero.crit_dmg if crit else 1.0) * (G.hero.back if is_back else 1.0) * (1.6 if broken > 0 else 1.0)
+	a *= randf_range(0.9, 1.1) * (G.hero.crit_dmg if crit else 1.0) * (G.hero.back if is_back else 1.0) * (1.6 * (1.0 + rules.kneel_dmg) if broken > 0 else 1.0)
+	if hp < max_hp * 0.25:
+		a *= 1.0 + rules.execute
 	if countered:
 		a *= 2.5
 	hp -= a
@@ -211,7 +217,8 @@ func _countered() -> void:
 	G.main.hitstop(0.16)
 	G.main.slow(0.35)
 	G.main.shake(0.8)
-	broken = 2.6 if boss else 2.2
+	broken = (2.6 if boss else 2.2) * (1.0 + G.hero.rules.counter_time)
+	G.hero.wrath = minf(100.0, G.hero.wrath + G.hero.rules.counter_wrath)
 	rig.play("kneel")
 
 func _break() -> void:
@@ -221,6 +228,10 @@ func _break() -> void:
 	if check >= 0:
 		check = -1.0
 		broken = 6.0
+	if G.hero.rules.stagger_reset > 0:
+		for k in ["Q", "W", "E", "R"]:
+			G.hero.cds[k] = 0.0
+			G.hero.pop[k] = 1.0
 	rig.play("kneel")
 	G.nums.word(position + Vector3(0, tall + 0.5, 0), "STAGGERED!", 1, 1.4 if boss else 1.0, 1.4)
 	G.fx.ring(position, Color(1.3, 0.9, 0.3), radius * 5.0, 0.5)
@@ -236,6 +247,8 @@ func _break() -> void:
 func _die(away: Vector3, w: float) -> void:
 	_cancel()
 	dead = true
+	if G.hero.rites_t > 0:
+		G.main.rite_kills += 1
 	G.main.killed(self)
 	if facing:
 		facing.visible = false

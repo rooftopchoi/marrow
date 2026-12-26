@@ -22,7 +22,7 @@ func _init() -> void:
 				r[3] += b.weapon_plus() / float(n)
 				r[4] += s.ilv / float(n)
 				r[5].append(s.atk * (1.0 + s.crit * (s.crit_dmg - 1.0)) / 1200.0 / pow(grow, d - 1))
-				b.gain(Items.roll_chest(d, b.rng, {}, b.dry))
+				b.gain(b.open_chest(d))
 				Shopper.spend(b)
 				i += 1
 	print("enemy health x%.2f per depth, %d clear(s) of each depth" % [grow, per])

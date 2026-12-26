@@ -10,7 +10,7 @@ const RAR := [["COMMON", Color("b9bfd0"), 1.0], ["RARE", Color("4a8cff"), 1.10],
 const KINDS := ["material", "stone", "chase", "gear"]   # all but gear are kept as counts
 const SOURCES := ["chest", "forge", "salvage", "both", "deed"]
 ## What a chase item's deed may ask for; Main.deeds() supplies the numbers.
-const DEEDS := ["counters", "staggers", "back_pct", "hits", "flasks", "time", "best", "kills"]
+const DEEDS := ["counters", "staggers", "back_pct", "hits", "flasks", "time", "best", "kills", "rite_kills", "dodges"]
 const MAX_PLUS := 5
 # main stat by slot, before rarity, roll and level
 const MAIN := {"blade": ["atk", 600.0], "gauntlets": ["atk", 250.0], "armour": ["hp", 350.0], "helm": ["hp", 150.0], "boots": ["hp", 100.0]}
@@ -31,6 +31,9 @@ const EFFECTS := {
 	"stagger": ["STAGGER", 1.0, 9.0], "cooldown": ["COOLDOWNS", 0.0, 0.40], "leech": ["LIFE PER HIT", 0.0, 0.10],
 	"armour": ["DAMAGE TAKEN", 0.0, 0.50], "wrath": ["WRATH GAIN", 1.0, 9.0], "move": ["RUN SPEED", 1.0, 0.25],
 	"dash": ["DASH RECHARGE", 0.0, 0.40], "flask": ["FLASK HEALING", 1.0, 9.0], "twin": ["Q STRIKES TWICE", 0.0, 1.0], "marrow": ["HEAVY CRITS EXPLODE", 0.0, 1.0],
+	# rules: the item's own "rule" line explains them
+	"execute": ["", 0.0, 1.0], "last_stand": ["", 0.0, 1.0], "stagger_reset": ["", 0.0, 1.0], "counter_wrath": ["", 0.0, 100.0],
+	"counter_time": ["", 0.0, 2.0], "kneel_dmg": ["", 0.0, 1.0], "dash_burn": ["", 0.0, 5.0], "dash_extra": ["", 0.0, 2.0], "dash_back": ["", 0.0, 1.0],
 }
 
 static var defs := {}        # id -> definition
@@ -83,7 +86,7 @@ static func _check_item(it: Dictionary) -> PackedStringArray:
 	if not it.kind in KINDS: bad.append("unknown kind '%s'" % it.kind)
 	if not it.rarity in RARITY: bad.append("unknown rarity '%s'" % it.rarity)
 	if not it.get("source", "chest") in SOURCES: bad.append("unknown source '%s'" % it.source)
-	for k in ["name", "txt"]:
+	for k in ["name", "txt", "rule"]:
 		for ch: String in str(it.get(k, "")).to_upper():
 			if ch != " " and not Px.KEYS.contains(ch):
 				bad.append("%s uses '%s', which the font does not have" % [k, ch])
@@ -95,6 +98,7 @@ static func _check_item(it: Dictionary) -> PackedStringArray:
 		else:
 			for k in fx:
 				if not EFFECTS.has(k): bad.append("unknown effect '%s'" % k)
+				elif EFFECTS[k][0] == "" and it.get("rule", "") == "": bad.append("effect '%s' needs a rule line" % k)
 				elif not (fx[k] is float or fx[k] is int): bad.append("effect '%s' is not a number" % k)
 	if it.has("deed"):
 		var q: Variant = it.deed
@@ -172,6 +176,46 @@ static func stats(worn: Array) -> Dictionary:
 	s.ilv = int(s.ilv)
 	return s
 
+# ------------------------------------------------------------------ words for the panel
+const LESS := ["cooldown", "armour", "dash"]   # these are printed as reductions
+
+static func is_rule(k: String) -> bool:
+	return EFFECTS[k][0] == ""
+
+static func label(k: String) -> String:
+	return EFFECTS[k][0]
+
+## A total, as in "CRIT CHANCE 28%".
+static func show_stat(k: String, v: float) -> String:
+	if k in ["atk", "hp"]:
+		return G.commas(int(v))
+	if k in ["twin", "marrow"]:
+		return "YES" if v > 0 else "NO"
+	if k == "leech":
+		return "%.1f%%" % (v * 10.0)
+	return ("-" if k in LESS and v > 0 else "+" if k in LESS and v < 0 else "") + "%d%%" % roundi(absf(v) * 100.0)
+
+## A change, as in "+8%". v is always "more of the good thing" when positive.
+static func show_change(k: String, v: float) -> String:
+	if k in ["atk", "hp"] and absf(v) >= 1.5:
+		return ("+" if v > 0 else "-") + G.commas(int(absf(v)))
+	if k in ["twin", "marrow"]:
+		return "GAINED" if v > 0 else "LOST"
+	var s := "+" if (v > 0) != (k in LESS) else "-"
+	return s + ("%.1f%%" % (absf(v) * 10.0) if k == "leech" else "%d%%" % roundi(absf(v) * 100.0))
+
+static func show_effect(k: String, v: float) -> String:
+	return label(k) if k in ["twin", "marrow"] else "%s %s" % [show_change(k, v), label(k)]
+
+## Stats that differ: [[key, difference]], attack and health first.
+static func diff(now: Dictionary, then: Dictionary) -> Array:
+	var out := []
+	for k in EFFECTS.keys().filter(func(q): return not is_rule(q)):
+		var d: float = then[k] - now[k]
+		if absf(d) >= (1.0 if k in ["atk", "hp"] else 0.0005):
+			out.append([k, d])
+	return out
+
 # ------------------------------------------------------------------ chests and costs
 static func _weighted(rng: RandomNumberGenerator, list: Array, w: Callable) -> Variant:
 	var sum := 0.0
@@ -195,22 +239,31 @@ static func roll_gear(depth: int, rng: RandomNumberGenerator, not_slots := []) -
 	return make(e.id, LV_START + (depth - 1) * LV_DEPTH + rng.randi_range(0, LV_SPREAD) + e.r * 2, rng.randf())
 
 ## What a dungeon chest holds: {gear: [pieces], mats: {id: count}, deed: id or ""}.
-## done holds this dungeon's deed numbers; dry is how many chests in a row had no stone.
-static func roll_chest(depth: int, rng: RandomNumberGenerator, done := {}, dry := 0) -> Dictionary:
-	var out := {gear = [], mats = {}, deed = ""}
+## done holds this dungeon's deed numbers, dry is how many chests in a row had no stone,
+## lacks says which chase items the player could still use: a deed pays those out first.
+## full is false in a shallow dungeon, well above the player's deepest: a little gear, nothing else.
+static func roll_chest(depth: int, rng: RandomNumberGenerator, done := {}, dry := 0, lacks := Callable(), full := true) -> Dictionary:
+	var out := {gear = [], mats = {}, deed = "", full = full}
 	var n: Array = tables.chest.get("pieces", [2, 3])
+	if not full:
+		n = [tables.chest.get("shallow_pieces", 1), tables.chest.get("shallow_pieces", 1)]
 	for i in rng.randi_range(int(n[0]), int(n[1])):
 		out.gear.append(roll_gear(depth, rng, out.gear.map(func(g): return def(g).slot)))
+	if not full:
+		return out
 	for e: Dictionary in defs.values():
 		var c: Dictionary = e.get("chest", {})
 		if e.kind != "gear" and c.size() and int(c.get("min_depth", 1)) <= depth and rng.randf() < float(c.get("chance", 0)):
 			out.mats[e.id] = rng.randi_range(int(c.get("min", 1)), int(c.get("max", 1)))
 	if not has_stone(out.mats) and dry >= int(tables.chest.get("stone_dry_max", 9999)):
-		var s := of_kind("stone").filter(func(e): return usable(e) and e.get("chest", {}).size())
+		var s := of_kind("stone").filter(func(e): return usable(e) and e.get("chest", {}).size() and int(e.chest.get("min_depth", 1)) <= depth)
 		if s.size():
 			out.mats[_weighted(rng, s, func(e): return float(e.chest.get("chance", 0))).id] = 1
 	if tables.chest.get("deeds", false):
 		var met := of_kind("chase").filter(func(e): return e.has("deed") and deed_met(e.deed, done))
+		var lacking := met.filter(func(e): return not lacks.is_valid() or lacks.call(e.id))
+		if lacking.size():
+			met = lacking
 		if met.size():
 			out.deed = met[rng.randi() % met.size()].id
 			out.mats[out.deed] = out.mats.get(out.deed, 0) + 1

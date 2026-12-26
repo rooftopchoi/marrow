@@ -33,6 +33,9 @@ var dash_wait := 1.7        # seconds to win back a dash
 var flask_mul := 1.0
 var marrow := false
 var twin := false
+var rules := {}             # the rarer effects, see Items.EFFECTS
+var dash_max := 2
+var owed := 0.0             # THE SHADOW'S DEBT: time left to collect
 var ilv := 100
 var gear: Array = []        # worn pieces
 
@@ -49,6 +52,9 @@ var dashes := 2
 var dash_cd := 0.0
 var dash_t := 0.0
 var dash_again := false
+var dash_safe := 0.0        # the part of invuln that a dash paid for
+var dodge_wait := 0.0
+var rites_t := 0.0          # LAST RITES is doing the killing
 var spin_t := 0.0
 var spin_tick := 0.0
 var buf := ""
@@ -111,6 +117,11 @@ func recalc() -> void:
 	flask_mul = s.flask
 	twin = s.twin > 0
 	marrow = s.marrow > 0
+	rules = s
+	dash_max = 2 + int(s.dash_extra)
+	dashes = mini(dashes, dash_max)
+	if dashes < dash_max and dash_cd <= 0:
+		dash_cd = dash_wait
 
 func fwd() -> Vector3:
 	return G.dir_of(yaw)
@@ -133,6 +144,8 @@ func can_act() -> bool:
 	return not dead and lock <= 0 and spin_t <= 0
 
 func _hit(list: Array, mult: float, o := {}) -> int:
+	if hp < max_hp * 0.35:
+		mult *= 1.0 + rules.last_stand
 	for e in list:
 		e.hurt(atk * mult, o)
 	if list.size():
@@ -213,7 +226,9 @@ func cast(k: String, at: Vector3) -> void:
 		"W": _grave()
 		"E": _rebuke()
 		"R": _requiem()
-		"V": _rites(at)
+		"V":
+			rites_t = 2.1 # its last blow lands at 1.95
+			_rites(at)
 
 func dash(at: Vector3) -> void:
 	if dead or dashes <= 0:
@@ -230,10 +245,23 @@ func dash(at: Vector3) -> void:
 	lock = 0.0
 	moving = false
 	invuln = maxf(invuln, 0.34)
+	dash_safe = 0.34
 	lunge(fwd(), 23.0, 0.19)
 	rig.play("dash")
 	G.sfx.play("dash", -8.0)
 	G.fx.dust(position, 5, 0.6)
+	if rules.dash_back > 0:
+		owed = 1.5
+	if rules.dash_burn > 0:
+		_burn(position)
+
+## CINDER STEPS: whatever the dash passed through catches fire.
+func _burn(a: Vector3) -> void:
+	for i in 4:
+		G.main.after(0.04 + i * 0.045, func() -> void: G.fx.fire(position + Vector3(0, 0.2, 0), Color(0.9, 0.28, 0.04), 3, 0.7, 0.5, 1.2))
+	G.main.after(0.20, func() -> void:
+		var b := position
+		_hit(G.foes.filter(func(e): return not e.dead and Geometry3D.get_closest_point_to_segment(G.flat(e.position), a, b).distance_to(G.flat(e.position)) < 0.9 + e.radius), rules.dash_burn, {w = 0.3, stag = 2.0, kb = 0.5, from = a, burn = true}))
 
 func flask() -> void:
 	if not can_act() or flasks <= 0 or hp >= max_hp:
@@ -412,6 +440,9 @@ func _rites(at: Vector3) -> void:
 
 func wound(a: float, from: Vector3) -> bool:
 	if invuln > 0 or dead:
+		if dash_safe > 0 and dodge_wait <= 0 and not dead:
+			dodge_wait = 0.4
+			G.main.dodges += 1
 		return false
 	a *= taken
 	hp -= a
@@ -446,6 +477,10 @@ func _process(dt: float) -> void:
 		pop[k] = maxf(0, pop[k] - dt * 3.0)
 	lock = maxf(0, lock - dt)
 	invuln = maxf(0, invuln - dt)
+	dash_safe = maxf(0, dash_safe - dt)
+	dodge_wait = maxf(0, dodge_wait - dt)
+	rites_t = maxf(0, rites_t - dt)
+	owed = maxf(0, owed - dt)
 	combo_t = maxf(0, combo_t - dt)
 	buf_t = maxf(0, buf_t - dt)
 	flash = maxf(0, flash - dt * 7)
@@ -457,8 +492,8 @@ func _process(dt: float) -> void:
 	if dash_cd > 0:
 		dash_cd -= dt
 		if dash_cd <= 0:
-			dashes = mini(2, dashes + 1)
-			dash_cd = dash_wait if dashes < 2 else 0.0
+			dashes = mini(dash_max, dashes + 1)
+			dash_cd = dash_wait if dashes < dash_max else 0.0
 	if buf != "" and buf_t > 0 and can_act():
 		var k := buf
 		buf = ""
