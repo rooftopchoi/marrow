@@ -1,7 +1,8 @@
 extends Node3D
 enum St {TITLE, PLAY, PICK, DEAD, WIN, GALLERY}
-const DIR := Vector3(0.5255, 0.669, 0.5255)
-const VIEW := 8.6
+const PITCH := 48.0          # camera elevation in play; portraits (title, gallery) sit lower
+const PITCH_LOW := 42.0
+const VIEW := 10.0           # metres of height on screen at zoom 1
 ## Each room: name, subtitle, theme, seed, waves of [kind, count]
 const ROOMS := [
 	{name = "GALLOWS ROW", sub = "I. WHERE THE CITY HANGS ITS SAINTS", theme = "street", seed = 0, waves = [[["thug", 7]], [["thug", 8], ["gunner", 3]], [["thug", 8], ["gunner", 2], ["brute", 1]]]},
@@ -597,20 +598,24 @@ func _camera(rdt: float) -> void:
 	match state:
 		St.TITLE:
 			want = Vector3(-3.6 + sin(tt * 0.2) * 0.25, 0, -4.4 + cos(tt * 0.17) * 0.25)
-			z = 0.78
+			z = 0.67
 		St.GALLERY:
 			want = Vector3(0, 0, 0)
-			z = 0.80 if gal == 4 else 0.45
+			z = 0.69 if gal == 4 else 0.39
 		_:
 			want = G.hero.position + (aim - G.hero.position).limit_length(8) * 0.14
 			if hold_t > 0:
 				want = hold_at
-				z = 0.86
+				z = 0.76
 			for e in G.foes:
 				if e.boss:
 					want = want.lerp(e.position + Vector3(-0.9, 0, -0.9), 0.45)
-					z = 1.28 if hold_t <= 0 else 0.86
+					z = 1.20 if hold_t <= 0 else 0.76
 			want = Vector3(clampf(want.x, -6.4, 5.8), 0, clampf(want.z, -6.4, 5.8))
+			# never let the hero sink behind the skill bar, even in the front corner
+			var low: float = (G.hero.position.x + G.hero.position.z - want.x - want.z) * 0.5 - 0.25 * VIEW * z / (sqrt(2.0) * sin(deg_to_rad(PITCH)))
+			if hold_t <= 0 and low > 0:
+				want += Vector3(low, 0, low)
 	focus = focus.lerp(want, 1.0 - exp(-rdt * 5.5))
 	zoom = lerpf(zoom, z, 1.0 - exp(-rdt * 3.5))
 	if absf(zoom - z) < 0.003:
@@ -620,7 +625,8 @@ func _camera(rdt: float) -> void:
 	var h := get_viewport().get_visible_rect().size.y
 	var px := G.cam.size / maxf(h, 1)
 	var at := focus + Vector3(0, 0.35 if state != St.GALLERY else (1.8 if gal == 4 else 0.75), 0)
-	G.cam.basis = Basis.looking_at(-DIR, Vector3.UP)
+	var el := deg_to_rad(PITCH_LOW if state in [St.TITLE, St.GALLERY] else PITCH)
+	G.cam.basis = Basis.looking_at(-Vector3(cos(el) * sqrt(0.5), sin(el), cos(el) * sqrt(0.5)), Vector3.UP)
 	# snap to whole texels so static art never shimmers
 	var b := G.cam.basis
 	var x := roundf(at.dot(b.x) / px + sin(tt * 71.0) * 9.0 * s) * px
