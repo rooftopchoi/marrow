@@ -47,6 +47,7 @@ var dash_again := false
 var spin_t := 0.0
 var spin_tick := 0.0
 var saw: MeshInstance3D       # the disc of Engine Requiem
+var look := 0                 # see arm()
 var bite := 0.0               # flares the disc when it cuts something
 var buf := ""
 var buf_t := 0.0
@@ -82,6 +83,22 @@ func _ready() -> void:
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+## Which blade he carries, by enchant level: 0-2, 3-4, 5.
+func arm(plus: int) -> void:
+	var l := 2 if plus >= 5 else (1 if plus >= 3 else 0)
+	if l > look and is_inside_tree() and G.fx:
+		G.fx.star(rig.j["w"].global_position, HOT, 1.2)
+	look = l
+	rig.j["w"].mesh = Art.blade(l)
+
+## Heat rising off a +3 or +5 blade: a few embers, never a cloud.
+func _smoulder(dt: float) -> void:
+	if look == 0 or not visible or randf() > dt * [0.0, 5.0, 14.0][look]:
+		return
+	var w: Transform3D = rig.j["w"].global_transform
+	G.fx._emit(G.fx.spk, w * Vector3(0, 0.05, randf_range(-1.9, -0.7)), Vector3(randf_range(-0.3, 0.3), randf_range(0.8, 1.8), randf_range(-0.3, 0.3)),
+		Color(1.3, 0.55, 0.12) if look == 1 else Color(1.4, 1.0, 0.5), 0.05, 0.02, 0.7, 0.8, -0.5)
 
 func fwd() -> Vector3:
 	return G.dir_of(yaw)
@@ -418,6 +435,7 @@ func wound(a: float, from: Vector3) -> bool:
 	return true
 
 func _process(dt: float) -> void:
+	_smoulder(dt)
 	for k in cds:
 		var b: float = cds[k]
 		cds[k] = maxf(0, b - dt)

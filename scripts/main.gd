@@ -169,6 +169,7 @@ func _ready() -> void:
 			add_child(bot)
 			break
 
+## The 3D world renders at RES lines whatever the window size; the window only decides how sharp the UI is.
 func _fit() -> void:
 	get_viewport().scaling_3d_scale = clampf(RES[res_i] / maxf(get_window().size.y, 1), 0.25, 1.0)
 
@@ -195,6 +196,7 @@ func _pace(rdt: float) -> void:
 		pace_n = 0
 		pace_late = 0
 
+# ------------------------------------------------------------------ rooms & flow
 func load_room(i: int) -> void:
 	room_i = i
 	for e in G.foes:

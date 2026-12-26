@@ -299,28 +299,74 @@ static func hero() -> Dictionary:
 		k.mat(IRON, 0.9, 0.3).box(Vector3(0, -0.41, -0.26), Vector3(0.22, 0.12, 0.09), 0.03)
 		d.sr = k.mesh(toon)
 		d.sl = d.sr
-		# --- MERCY, the engine-cleaver
-		k = Kit.new()
-		k.mat(LEATHER, 0, 0.8).at(Vector3.ZERO, Vector3(-90, 0, 0)).cyl(0.045, -0.34, 0.24, 7, 0.01)
-		k.home().mat(RUST, 0.7, 0.5).box(Vector3(0, 0.0, 0.36), Vector3(0.11, 0.13, 0.09), 0.03)
+		d.w = blade(0)
+		d.dims = {hip = 0.92, spine = 0.66, sh = 0.46, up = 0.36, fore = 0.42, thigh = 0.44, legx = 0.17, sy = 0.50}
+		return d)
+
+## MERCY, the engine-cleaver. look 0: as found. 1 (from +3): nailed, bound in brass, edge running hot.
+## 2 (+5): canonised. The slab has split into two prongs round a molten heart, inside a halo of nails.
+static func blade(look: int) -> Mesh:
+	return _once("blade%d" % look, func() -> Mesh:
+		var k := Kit.new()
+		var hot := EMBER if look < 2 else Color(1.0, 0.74, 0.34)
+		var trim := [RUST, GOLD, GOLD][look] as Color
+		k.mat(LEATHER if look < 2 else RED, 0, 0.8).at(Vector3.ZERO, Vector3(-90, 0, 0)).cyl(0.045, -0.34, 0.24, 7, 0.01)
+		k.home().mat(trim, 0.7, 0.5).box(Vector3(0, 0.0, 0.36), Vector3(0.11, 0.13, 0.09), 0.03)
 		k.mat(BLACK, 0.8, 0.4).box(Vector3(0, 0.02, -0.38), Vector3(0.24, 0.40, 0.32), 0.06)          # engine block
-		k.mat(IRON, 0.9, 0.3)
+		k.mat(IRON if look < 2 else GOLD, 0.9, 0.3)
 		for i in 4:
 			k.box(Vector3(0, 0.16 - i * 0.075, -0.38), Vector3(0.28, 0.03, 0.27), 0.01)              # cooling fins
 		for s: float in [-1.0, 1.0]:
-			k.mat(RUST, 0.8, 0.4).tube([Vector3(s * 0.10, 0.10, -0.32), Vector3(s * 0.17, 0.26, -0.22), Vector3(s * 0.17, 0.34, 0.02)], [0.045, 0.045, 0.055], 6)
-		k.mat(EMBER, 0, 0.3, 0.9).box(Vector3(0, 0.02, -0.55), Vector3(0.10, 0.28, 0.04), 0.01)
-		k.mat(IRON, 0.95, 0.22).box(Vector3(0, 0.03, -1.20), Vector3(0.07, 0.36, 1.28), 0.03)         # slab blade
-		k.mat(BLACK, 0.8, 0.4).box(Vector3(0, 0.10, -1.14), Vector3(0.10, 0.10, 1.10), 0.03)
-		k.mat(IRON, 0.95, 0.22).poly([Vector3(0.035, 0.21, -1.84), Vector3(0.035, -0.15, -1.84), Vector3(0.0, 0.16, -2.18)], Vector3(1, 0, -0.2), IRON)
-		k.poly([Vector3(-0.035, 0.21, -1.84), Vector3(-0.035, -0.15, -1.84), Vector3(0.0, 0.16, -2.18)], Vector3(-1, 0, -0.2), IRON)
-		for i in 11:                                                                                  # chain teeth
-			var z := -0.64 - i * 0.115
-			k.mat(BONE if i % 3 else RUST, 0.6, 0.4).horn(Vector3(0, -0.13, z), Vector3(0, -0.20, z - 0.01), Vector3(0, -0.265, z - 0.08), 0.045, 4, 2)
-		k.mat(EMBER, 0, 0.3, 0.7).box(Vector3(0, 0.10, -1.14), Vector3(0.112, 0.03, 0.90), 0.0)
-		d.w = k.mesh(toon)
-		d.dims = {hip = 0.92, spine = 0.66, sh = 0.46, up = 0.36, fore = 0.42, thigh = 0.44, legx = 0.17, sy = 0.50}
-		return d)
+			k.mat(trim, 0.8, 0.4).tube([Vector3(s * 0.10, 0.10, -0.32), Vector3(s * 0.17, 0.26, -0.22), Vector3(s * 0.17, 0.34, 0.02)], [0.045, 0.045, 0.055], 6)
+		k.mat(hot, 0, 0.3, 0.9).box(Vector3(0, 0.02, -0.55), Vector3(0.10, 0.28, 0.04), 0.01)
+		if look < 2:
+			var tall := 0.36 + 0.08 * look
+			k.mat(IRON, 0.95, 0.22).box(Vector3(0, 0.03, -1.20), Vector3(0.07, tall, 1.28), 0.03)     # slab blade
+			k.mat(BLACK, 0.8, 0.4).box(Vector3(0, 0.10, -1.14), Vector3(0.10, 0.10, 1.10), 0.03)
+			var up := 0.03 + tall * 0.5
+			for x: float in [-1.0, 1.0]:
+				k.mat(IRON, 0.95, 0.22).poly([Vector3(0.035 * x, up, -1.84), Vector3(0.035 * x, up - tall, -1.84), Vector3(0.0, 0.16 + 0.10 * look, -2.18 - 0.14 * look)], Vector3(x, 0, -0.2), IRON)
+			for i in 11:                                                                              # chain teeth
+				var z := -0.64 - i * 0.115
+				k.mat(BONE if i % 3 else RUST, 0.6, 0.4).horn(Vector3(0, -0.13 - 0.04 * look, z), Vector3(0, -0.20 - 0.04 * look, z - 0.01), Vector3(0, -0.265 - 0.07 * look, z - 0.08), 0.045, 4, 2)
+			k.mat(hot, 0, 0.3, 0.7 + 0.2 * look).box(Vector3(0, 0.10, -1.14), Vector3(0.112, 0.03 + 0.02 * look, 0.90), 0.0)
+			if look == 1:
+				k.box(Vector3(0, -0.155, -1.22), Vector3(0.078, 0.05, 1.20), 0.0)                     # the edge runs hot
+				k.mat(GOLD, 0.8, 0.35)
+				for z: float in [-0.72, -1.12, -1.52]:
+					k.box(Vector3(0, 0.03, z), Vector3(0.115, 0.47, 0.055), 0.015)
+				k.mat(IRON, 0.9, 0.3)
+				for z: float in [-0.72, -1.12, -1.52]:                                                # and out of both sides, seen from above
+					for x: float in [-1.0, 1.0]:
+						k.horn(Vector3(0.03 * x, 0.08, z), Vector3(0.14 * x, 0.08, z), Vector3(0.27 * x, 0.08, z + 0.09), 0.05, 5, 3)
+				for i in 5:                                                                           # nails through the spine
+					var z := -0.78 - i * 0.24
+					k.horn(Vector3(0, 0.22, z), Vector3(0, 0.36, z - 0.02), Vector3(0, 0.50 - i * 0.02, z + 0.12), 0.045, 5, 3)
+		else:
+			for p: Array in [[0.20, 0.17, 1.55, 0.14], [-0.10, 0.15, 1.20, -0.10]]:                   # the two prongs
+				var y: float = p[0]
+				var l: float = p[2]
+				k.mat(IRON.lightened(0.18), 0.95, 0.2).box(Vector3(0, y, -0.56 - l * 0.5), Vector3(0.075, p[1], l), 0.03)
+				for x: float in [-1.0, 1.0]:
+					k.poly([Vector3(0.037 * x, y + p[1] * 0.5, -0.56 - l), Vector3(0.037 * x, y - p[1] * 0.5, -0.56 - l), Vector3(0, y + p[3], -1.02 - l)], Vector3(x, 0, -0.2), IRON.lightened(0.18))
+				k.mat(GOLD, 0.8, 0.3).box(Vector3(0, y + 0.085 * signf(p[3]), -0.52 - l * 0.5), Vector3(0.088, 0.03, l * 0.96), 0.01)
+			k.mat(Color(1.0, 0.50, 0.14), 0, 0.3, 0.85).box(Vector3(0, 0.045, -1.10), Vector3(0.05, 0.16, 1.05), 0.0, Vector2(0.7, 1.0)) # molten heart
+			for i in 6:                                                                               # it drips between the prongs
+				k.horn(Vector3(0, 0.05, -1.55 - i * 0.02), Vector3(0, 0.05, -1.72), Vector3(0, 0.03 + 0.02 * (i % 3), -1.95), 0.05, 4, 2)
+			for i in 9:
+				var z := -0.70 - i * 0.125
+				k.mat(hot if i % 2 else BONE, 0.3, 0.4, 0.8 if i % 2 else 0.0).horn(Vector3(0, -0.16, z), Vector3(0, -0.25, z - 0.01), Vector3(0, -0.36, z - 0.11), 0.05, 4, 2)
+			var ring := []
+			var rr := []
+			for i in 21:
+				ring.append(Vector3(cos(i * TAU / 20) * 0.36, 0.04 + sin(i * TAU / 20) * 0.36, -0.62))
+				rr.append(0.028)
+			k.mat(hot, 0.2, 0.3, 0.85).tube(ring, rr, 5)                                               # halo
+			for i in 10:
+				var d := Vector3(cos(i * TAU / 10), sin(i * TAU / 10), 0)
+				var o := Vector3(0, 0.04, -0.62) + d * 0.35
+				k.mat(IRON, 0.9, 0.3).horn(o, o + d * 0.10, o + d * (0.28 if i % 2 else 0.19) + Vector3(0, 0, 0.07), 0.034, 5, 2)
+		return k.mesh(toon))
 
 # ================================================================== the congregation
 static func foe(kind: String) -> Dictionary:

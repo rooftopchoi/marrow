@@ -1,7 +1,7 @@
 extends Node
 ## Dev tool. Plays by itself for balance logs and screenshots.
 ##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--gear=N]
-##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,crowd,boss,edge,ui,num --tag=x   same seed, foes and frames every run
+##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,crowd,boss,edge,ui,num,arms --tag=x   same seed, foes and frames every run
 var shots := 0.0
 var secs := 60.0
 var room := 0
@@ -261,6 +261,26 @@ func _stage() -> void:
 	for s in stage:
 		if s == "ui":
 			await _ui()
+			continue
+		if s == "arms": # the three looks of the weapon: in play, then up close in the gallery
+			for close in [false, true]:
+				if close:
+					m.gallery(true)
+					while not is_instance_valid(m.gal_rig): await get_tree().process_frame
+				for i in 3:
+					if close: m.gal_rig.j["w"].mesh = Art.blade(i)
+					else: h.arm([0, 3, 5][i])
+					await _wait(50)
+					get_viewport().get_texture().get_image().save_png("res://shots/%s_arms%d.png" % [tag, i + (4 if close else 1)])
+			m.gal_rig.visible = false
+			for i in 3: # side by side, broad side to the camera
+				var mi := MeshInstance3D.new()
+				mi.mesh = Art.blade(i)
+				mi.basis = Basis(G.cam.global_basis.z, G.cam.global_basis.y, -G.cam.global_basis.x)
+				mi.position = G.cam.global_basis.y * (1.95 - i * 1.05) - G.cam.global_basis.x * 1.0 + G.cam.global_basis.z * 6.0
+				m.add_child(mi)
+			await _wait(10)
+			get_viewport().get_texture().get_image().save_png("res://shots/%s_arms7.png" % tag)
 			continue
 		if s == "edge": # hero in each corner of the room, to check what the camera shows past the walls
 			for i in 4:

@@ -31,6 +31,7 @@ const PLAIN_MAX := 6          # plain numbers on screen at once
 const SPOT := 3               # how many big totals keep their full size
 const CAP := [8.0, 13.5, 14.5, 21.0]
 var list: Array[Num] = []
+var top := 12.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -123,31 +124,44 @@ func _process(dt: float) -> void:
 	_spread()
 	queue_redraw()
 
-## Where a number sits on screen: always inside it, below the boss bar and its COUNTER NOW.
+## Where a number sits on screen: always inside it, and below the boss bar and its COUNTER NOW if there is one.
 func _at(n: Num) -> Vector2:
 	var h := n.size * n.show
 	var w := Ink.width(n.s, h)
 	var p: Vector2 = G.cam.unproject_position(n.pos) + n.off
-	return Vector2(clampf(p.x, w * 0.5 + 6, size.x - w * 0.5 - 6), clampf(p.y, 64.0 + h * 0.6, size.y - 76))
+	return Vector2(clampf(p.x, w * 0.5 + 6, size.x - w * 0.5 - 6), clampf(p.y, top + h * 0.6, size.y - 76))
 
-## Neighbouring totals push each other apart vertically instead of piling up.
+## Height including the kick it is going through right now, and half the width that goes with it.
+func _high(n: Num) -> float:
+	return n.size * n.show * (1.0 + clampf(n.sc, 0.0, 0.5))
+
+func _wide(n: Num) -> float:
+	return Ink.width(n.s, _high(n)) * 0.5 + _high(n) * 0.25
+
+## Numbers that would overlap are stacked: from the bottom up, then back down from the top edge of the screen.
 func _spread() -> void:
-	var at := []
+	top = 64.0 if G.foes.any(func(e): return e.boss) else 12.0
+	var at := {}
 	for n in list:
-		at.append(_at(n))
-	for i in list.size():
-		for k in i:
-			var a := list[i]
-			var b := list[k]
-			var d: Vector2 = at[i] - at[k]
-			var gap := (a.size * a.show + b.size * b.show) * 0.62
-			if absf(d.y) < gap and absf(d.x) < (Ink.width(a.s, a.size * a.show) + Ink.width(b.s, b.size * b.show)) * 0.5:
-				var up := i if d.y < 0 or (d.y == 0 and i > k) else k
-				var step := minf((gap - absf(d.y)) * 0.35, 2.5)
-				if at[up].y > 66.0 + list[up].size * list[up].show * 0.6:
-					list[up].off.y -= step
-				else: # no room above: the lower one gives way
-					list[k if up == i else i].off.y += step
+		at[n] = _at(n)
+	var order := list.duplicate()
+	order.sort_custom(func(a, b): return at[a].y > at[b].y)
+	var y := {}
+	for up: bool in [true, false]:
+		for i in order.size():
+			var n: Num = order[i]
+			var to: float = y.get(n, at[n].y)
+			if not up:
+				to = maxf(to, top + _high(n) * 0.6)
+			for k in i:
+				var o: Num = order[k]
+				if absf(at[n].x - at[o].x) < _wide(n) + _wide(o):
+					var gap := (_high(n) + _high(o)) * 0.60
+					to = minf(to, y[o] - gap) if up else maxf(to, y[o] + gap)
+			y[n] = to
+		order.reverse()
+	for n in list: # a fresh number takes its place at once, settled ones slide there
+		n.off.y += (y[n] - at[n].y) * (1.0 if n.age < 0.12 else 0.35)
 
 static func slam(t: float, big: float) -> float:
 	if t < 0: return 0.0
