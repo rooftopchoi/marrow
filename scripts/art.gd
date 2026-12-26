@@ -1,0 +1,551 @@
+class_name Art
+## Every texture and model, built in code. Characters are sets of rigid parts for Rig.
+const N := 256
+const IRON := Color(0.40, 0.42, 0.50)
+const BLACK := Color(0.17, 0.17, 0.23)
+const LEATHER := Color(0.30, 0.17, 0.12)
+const SKIN := Color(0.74, 0.50, 0.37)
+const BONE := Color(0.84, 0.77, 0.60)
+const RED := Color(0.60, 0.07, 0.09)
+const CLOTH := Color(0.20, 0.16, 0.22)
+const RUST := Color(0.52, 0.27, 0.14)
+const GOLD := Color(0.78, 0.57, 0.22)
+const EMBER := Color(1.0, 0.50, 0.12)
+
+static var noise: ImageTexture
+static var cobble: ImageTexture
+static var flags: ImageTexture
+static var brick: ImageTexture
+static var toon: ShaderMaterial
+static var cache := {}
+
+static func _n(freq: float, sd: int, oct := 4) -> PackedByteArray:
+	var f := FastNoiseLite.new()
+	f.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	f.frequency = freq
+	f.seed = sd
+	f.fractal_octaves = oct
+	var im := f.get_seamless_image(N, N)
+	im.convert(Image.FORMAT_L8)
+	return im.get_data()
+
+static func _tex(d: PackedByteArray, fmt: int) -> ImageTexture:
+	return ImageTexture.create_from_image(Image.create_from_data(N, N, false, fmt as Image.Format, d))
+
+## Masonry painter: rows of blocks with baked top-left light, chips, cracks and moss.
+static func _blocks(rowh: int, wmin: int, wmax: int, ramp: Array, gap: Color, sd: int, nz: PackedByteArray, crack: float, moss: Color) -> ImageTexture:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = sd
+	var im := Image.create_empty(N, N, false, Image.FORMAT_RGB8)
+	im.fill(gap)
+	var y := 0
+	while y < N:
+		var h := mini(rowh, N - y)
+		var x0 := rng.randi_range(0, wmax)
+		var x := 0
+		while x < N:
+			var w := rng.randi_range(wmin, wmax)
+			if N - x - w < wmin:
+				w = N - x
+			var t := rng.randi_range(0, ramp.size() - 1)
+			var c: Color = ramp[t]
+			if rng.randf() < 0.05:
+				c = c * 0.45
+			for j in range(1, h):
+				for i in range(1, w):
+					if (i == 1 or i == w - 1) and (j == 1 or j == h - 1):
+						continue
+					var px := (x + i + x0) % N
+					var k: int = nz[(y + j) * N + px]
+					var m := 1.0
+					if j == 1 or i == 1:
+						m = 1.42
+					elif j == h - 1 or i == w - 1:
+						m = 0.60
+					elif k < 88:
+						m = 0.80
+					elif k > 170:
+						m = 1.16
+					if absf(k - 128.0) < crack:
+						m = 0.42
+					var o := c * m
+					if k > 176 and j > h - 5:
+						o = moss
+					im.set_pixel(px, y + j, Color(o.r, o.g, o.b))
+			x += w
+		y += rowh
+	return ImageTexture.create_from_image(im)
+
+static func build() -> void:
+	if toon:
+		return
+	var g := _n(0.022, 3, 5)
+	noise = _tex(g, Image.FORMAT_L8)
+	var fine := _n(0.05, 8, 4)
+	cobble = _blocks(9, 10, 17, [Color(0.25, 0.235, 0.29), Color(0.30, 0.28, 0.33), Color(0.21, 0.20, 0.26), Color(0.28, 0.24, 0.26)], Color(0.07, 0.06, 0.09), 5, fine, 0.0, Color(0.13, 0.17, 0.13))
+	flags = _blocks(32, 32, 48, [Color(0.31, 0.29, 0.33), Color(0.22, 0.20, 0.25), Color(0.27, 0.24, 0.26), Color(0.19, 0.17, 0.22)], Color(0.06, 0.05, 0.08), 9, g, 1.6, Color(0.20, 0.13, 0.11))
+	brick = _blocks(8, 13, 17, [Color(0.36, 0.23, 0.23), Color(0.30, 0.20, 0.22), Color(0.40, 0.26, 0.23), Color(0.25, 0.18, 0.21)], Color(0.09, 0.07, 0.10), 2, fine, 0.0, Color(0.16, 0.20, 0.16))
+	toon = ShaderMaterial.new()
+	toon.shader = load("res://shaders/toon.gdshader")
+	toon.set_shader_parameter("grime", noise)
+
+static func env(tex: Texture2D, wet := 0.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/env.gdshader")
+	m.set_shader_parameter("tex", tex)
+	m.set_shader_parameter("grime", noise)
+	m.set_shader_parameter("wet", wet)
+	return m
+
+static func _once(key: String, f: Callable) -> Variant:
+	if not cache.has(key):
+		cache[key] = f.call()
+	return cache[key]
+
+static func _strap(k: Kit, a: Vector3, b: Vector3, c: Vector3, w := 0.05) -> void:
+	k.tube([a, b, c], [w, w, w], 4)
+
+static func _wraps(k: Kit, r: float, y0: float, y1: float, n: int) -> void:
+	for i in n:
+		var y := lerpf(y0, y1, float(i) / n)
+		k.at(Vector3(0, y, 0), Vector3(10 if i % 2 else -10, 0, 0)).lathe([Vector2(r, -0.03), Vector2(r + 0.022, -0.015), Vector2(r + 0.022, 0.02), Vector2(r, 0.035)], 8)
+	k.home()
+
+# ================================================================== the Guttersaint
+static func hero() -> Dictionary:
+	return _once("hero", func() -> Dictionary:
+		var d := {}
+		# --- hips: belt, skull buckle, torn tabard, chain
+		var k := Kit.new()
+		k.mat(CLOTH, 0.0, 0.9).box(Vector3(0, 0.0, 0), Vector3(0.46, 0.26, 0.34), 0.07)
+		k.mat(LEATHER, 0.1, 0.7).box(Vector3(0, 0.12, 0), Vector3(0.54, 0.12, 0.40), 0.04)
+		k.mat(BONE, 0, 0.6).blob(Vector3(0, 0.12, -0.23), Vector3(0.09, 0.085, 0.07), 8, 6)
+		k.mat(Color(0.02, 0.02, 0.03), 0, 1)
+		for s: float in [-1.0, 1.0]:
+			k.box(Vector3(s * 0.035, 0.125, -0.295), Vector3(0.035, 0.04, 0.03), 0.0)
+			k.mat(LEATHER, 0.1, 0.7).box(Vector3(s * 0.27, 0.03, -0.05), Vector3(0.13, 0.17, 0.18), 0.04)
+			k.mat(IRON, 0.8, 0.4).box(Vector3(s * 0.33, 0.05, -0.05), Vector3(0.03, 0.06, 0.06), 0.01)
+			k.mat(Color(0.02, 0.02, 0.03), 0, 1)
+		k.mat(RED, 0, 0.9).at(Vector3(0, -0.20, -0.21), Vector3(-6, 0, 0)).box(Vector3.ZERO, Vector3(0.24, 0.52, 0.03), 0.01, Vector2(0.9, 1))
+		k.at(Vector3(0.05, -0.50, -0.24), Vector3(-10, 0, 12)).box(Vector3.ZERO, Vector3(0.10, 0.16, 0.025), 0.01)
+		k.at(Vector3(-0.12, -0.20, 0.21), Vector3(10, 0, 4)).box(Vector3.ZERO, Vector3(0.22, 0.56, 0.03), 0.01)
+		k.at(Vector3(0.13, -0.15, 0.21), Vector3(12, 0, -6)).box(Vector3.ZERO, Vector3(0.20, 0.44, 0.03), 0.01)
+		k.home()
+		d.hips = k.mesh(toon)
+		# --- torso: slab chest, bandolier, fur collar, halo of rusted nails
+		k = Kit.new()
+		k.mat(CLOTH, 0, 0.9).box(Vector3(0, 0.12, 0), Vector3(0.44, 0.28, 0.32), 0.08)
+		k.mat(BLACK, 0.7, 0.4).box(Vector3(0, 0.40, -0.01), Vector3(0.72, 0.42, 0.46), 0.11, Vector2(1.06, 0.95))
+		k.mat(IRON, 0.9, 0.3).box(Vector3(-0.15, 0.42, -0.23), Vector3(0.27, 0.28, 0.08), 0.05, Vector2(1.1, 1))
+		k.box(Vector3(0.16, 0.42, -0.23), Vector3(0.27, 0.28, 0.08), 0.05, Vector2(1.1, 1))
+		k.mat(BLACK, 0.7, 0.4)
+		for i in 3:
+			k.box(Vector3(0, 0.22 - i * 0.075, -0.17), Vector3(0.36 - i * 0.03, 0.06, 0.06), 0.02)
+		k.mat(LEATHER, 0, 0.8)
+		_strap(k, Vector3(-0.36, 0.60, -0.12), Vector3(0.0, 0.36, -0.31), Vector3(0.30, 0.08, -0.17), 0.055)
+		k.mat(GOLD, 0.9, 0.3)
+		for i in 7:
+			var f := i / 6.0
+			var p := Vector3(-0.32, 0.58, -0.17).lerp(Vector3(0.0, 0.36, -0.36), f * 2.0) if f < 0.5 else Vector3(0.0, 0.36, -0.36).lerp(Vector3(0.28, 0.10, -0.22), f * 2.0 - 1.0)
+			k.at(p, Vector3(0, 0, 38)).cyl(0.026, -0.07, 0.06, 6, 0.01)
+		k.home().mat(Color(0.34, 0.25, 0.20), 0, 1)
+		for i in 11:
+			var a := TAU * i / 11.0
+			var p := Vector3(sin(a) * 0.29, 0.62, cos(a) * 0.23)
+			k.blob(p, Vector3(0.11, 0.09, 0.11), 7, 5)
+			k.horn(p, p * 1.12 + Vector3(0, -0.02, 0), p * 1.32 + Vector3(0, -0.20, 0), 0.06, 4, 2)
+		# right shoulder: strapped rag; left: spiked iron pauldron
+		k.mat(LEATHER, 0, 0.8).blob(Vector3(0.44, 0.52, 0), Vector3(0.19, 0.16, 0.20), 9, 6, -0.1)
+		k.mat(IRON, 0.9, 0.3)
+		for i in 3:
+			k.blob(Vector3(-0.46 - i * 0.035, 0.58 - i * 0.085, 0), Vector3(0.25 - i * 0.012, 0.20, 0.28 - i * 0.02), 10, 6, 0.05)
+		for z: float in [-0.13, 0.0, 0.13]:
+			k.mat(RUST, 0.5, 0.6).horn(Vector3(-0.52, 0.72, z), Vector3(-0.60, 0.84, z), Vector3(-0.74, 0.97, z * 1.6), 0.055, 5, 3)
+		# halo
+		k.mat(RUST, 0.6, 0.5).at(Vector3(0, 1.02, 0.20), Vector3(82, 0, 0)).lathe([Vector2(0.29, -0.02), Vector2(0.335, -0.02), Vector2(0.335, 0.02), Vector2(0.29, 0.02), Vector2(0.29, -0.02)], 16)
+		k.home()
+		for i in 11:
+			if i == 3 or i == 7:
+				continue
+			var a := TAU * i / 11.0
+			var o := Vector3(sin(a), cos(a), -0.12 * cos(a))
+			var q := Vector3(0, 1.02, 0.20)
+			k.mat(RUST if i % 2 else IRON, 0.7, 0.5).horn(q + o * 0.32, q + o * 0.40, q + o * (0.58 if i % 2 else 0.47), 0.034, 4, 2)
+		k.mat(IRON, 0.8, 0.4).tube([Vector3(0, 0.55, 0.22), Vector3(0, 0.74, 0.25)], [0.035, 0.025], 5)
+		d.torso = k.mesh(toon)
+		# --- head: executioner bucket helm with a burning cross slit
+		k = Kit.new()
+		k.mat(LEATHER, 0, 0.9).cyl(0.13, -0.06, 0.08, 8, 0.02)
+		k.mat(IRON, 0.95, 0.25).lathe([Vector2(0.17, 0.0), Vector2(0.215, 0.05), Vector2(0.225, 0.27), Vector2(0.19, 0.39), Vector2(0.09, 0.45), Vector2(0, 0.46)], 10)
+		k.mat(BLACK, 0.8, 0.4).box(Vector3(0, 0.22, -0.20), Vector3(0.07, 0.40, 0.09), 0.02)
+		k.box(Vector3(0, 0.25, -0.18), Vector3(0.36, 0.10, 0.10), 0.03)
+		k.mat(EMBER, 0, 0.3, 1.0).box(Vector3(0, 0.25, -0.232), Vector3(0.28, 0.038, 0.03), 0.0)
+		k.box(Vector3(0, 0.17, -0.245), Vector3(0.034, 0.20, 0.03), 0.0)
+		k.mat(GOLD, 0.9, 0.3).lathe([Vector2(0.218, 0.03), Vector2(0.236, 0.035), Vector2(0.236, 0.07), Vector2(0.222, 0.075)], 10)
+		k.mat(IRON, 0.9, 0.3).box(Vector3(0, 0.42, 0.0), Vector3(0.045, 0.12, 0.40), 0.02)
+		d.head = k.mesh(toon)
+		# --- right arm: bare muscle and bandage
+		k = Kit.new()
+		k.mat(SKIN, 0, 0.7).blob(Vector3(0, -0.02, 0), Vector3(0.14, 0.14, 0.14), 9, 6)
+		k.tube([Vector3(0, 0, 0), Vector3(0, -0.16, -0.01), Vector3(0, -0.36, 0)], [0.12, 0.135, 0.09], 8)
+		k.mat(IRON, 0.6, 0.5)
+		k.at(Vector3(0, -0.24, 0)).lathe([Vector2(0.115, -0.03), Vector2(0.135, -0.03), Vector2(0.135, 0.03), Vector2(0.115, 0.03)], 8)
+		d.ar = k.mesh(toon)
+		k = Kit.new()
+		k.mat(SKIN, 0, 0.7).tube([Vector3(0, 0, 0), Vector3(0, -0.12, 0), Vector3(0, -0.34, 0)], [0.10, 0.125, 0.085], 8)
+		k.mat(BONE, 0, 0.9)
+		_wraps(k, 0.11, -0.10, -0.32, 5)
+		k.mat(LEATHER, 0, 0.8).box(Vector3(0, -0.41, 0), Vector3(0.17, 0.17, 0.19), 0.05)
+		k.mat(IRON, 0.9, 0.3).box(Vector3(0, -0.45, -0.09), Vector3(0.17, 0.07, 0.05), 0.02)
+		d.fr = k.mesh(toon)
+		# --- left arm: oversized iron gauntlet
+		k = Kit.new()
+		k.mat(CLOTH, 0, 0.9).tube([Vector3(0, 0, 0), Vector3(0, -0.18, 0), Vector3(0, -0.36, 0)], [0.12, 0.12, 0.10], 8)
+		k.mat(BLACK, 0.8, 0.4).box(Vector3(-0.03, -0.18, 0), Vector3(0.22, 0.22, 0.24), 0.06)
+		d.al = k.mesh(toon)
+		k = Kit.new()
+		k.mat(IRON, 0.95, 0.28).lathe([Vector2(0.0, 0.06), Vector2(0.17, 0.04), Vector2(0.19, -0.04), Vector2(0.14, -0.30), Vector2(0.0, -0.32)], 9)
+		k.mat(GOLD, 0.9, 0.3).lathe([Vector2(0.17, 0.05), Vector2(0.205, 0.03), Vector2(0.205, -0.03), Vector2(0.18, -0.05)], 9)
+		k.mat(BLACK, 0.8, 0.4).box(Vector3(0, -0.42, -0.01), Vector3(0.25, 0.24, 0.27), 0.06)
+		k.mat(IRON, 0.95, 0.28)
+		for i in 4:
+			k.box(Vector3(-0.09 + i * 0.06, -0.53, -0.08), Vector3(0.052, 0.12, 0.15), 0.02)
+			k.mat(RUST, 0.6, 0.5).horn(Vector3(-0.09 + i * 0.06, -0.48, -0.14), Vector3(-0.09 + i * 0.06, -0.50, -0.20), Vector3(-0.09 + i * 0.06, -0.52, -0.27), 0.03, 4, 2)
+			k.mat(IRON, 0.95, 0.28)
+		k.mat(EMBER, 0, 0.3, 0.9).box(Vector3(-0.15, -0.14, 0), Vector3(0.05, 0.16, 0.05), 0.01)
+		d.fl = k.mesh(toon)
+		# --- legs
+		k = Kit.new()
+		k.mat(CLOTH, 0, 0.9).tube([Vector3(0, 0.02, 0), Vector3(0, -0.2, -0.01), Vector3(0, -0.44, 0)], [0.17, 0.165, 0.12], 8)
+		k.mat(LEATHER, 0, 0.8).box(Vector3(0, -0.26, 0), Vector3(0.31, 0.06, 0.33), 0.02)
+		d.lr = k.mesh(toon)
+		k.mat(IRON, 0.9, 0.3).box(Vector3(-0.10, -0.15, -0.03), Vector3(0.12, 0.28, 0.28), 0.05)
+		d.ll = k.mesh(toon)
+		k = Kit.new()
+		k.mat(LEATHER, 0, 0.8).tube([Vector3(0, 0, 0), Vector3(0, -0.2, 0.02), Vector3(0, -0.42, 0)], [0.12, 0.14, 0.12], 8)
+		k.mat(IRON, 0.9, 0.3).box(Vector3(0, 0.0, -0.12), Vector3(0.18, 0.17, 0.10), 0.05)
+		k.box(Vector3(0, -0.21, -0.12), Vector3(0.19, 0.28, 0.08), 0.04, Vector2(1.1, 1))
+		k.mat(BLACK, 0.3, 0.6).box(Vector3(0, -0.41, -0.07), Vector3(0.25, 0.16, 0.44), 0.05, Vector2(0.85, 0.8))
+		k.mat(IRON, 0.9, 0.3).box(Vector3(0, -0.41, -0.26), Vector3(0.22, 0.12, 0.09), 0.03)
+		d.sr = k.mesh(toon)
+		d.sl = d.sr
+		# --- MERCY, the engine-cleaver
+		k = Kit.new()
+		k.mat(LEATHER, 0, 0.8).at(Vector3.ZERO, Vector3(-90, 0, 0)).cyl(0.045, -0.34, 0.24, 7, 0.01)
+		k.home().mat(RUST, 0.7, 0.5).box(Vector3(0, 0.0, 0.36), Vector3(0.11, 0.13, 0.09), 0.03)
+		k.mat(BLACK, 0.8, 0.4).box(Vector3(0, 0.02, -0.38), Vector3(0.24, 0.40, 0.32), 0.06)          # engine block
+		k.mat(IRON, 0.9, 0.3)
+		for i in 4:
+			k.box(Vector3(0, 0.16 - i * 0.075, -0.38), Vector3(0.28, 0.03, 0.27), 0.01)              # cooling fins
+		for s: float in [-1.0, 1.0]:
+			k.mat(RUST, 0.8, 0.4).tube([Vector3(s * 0.10, 0.10, -0.32), Vector3(s * 0.17, 0.26, -0.22), Vector3(s * 0.17, 0.34, 0.02)], [0.045, 0.045, 0.055], 6)
+		k.mat(EMBER, 0, 0.3, 0.9).box(Vector3(0, 0.02, -0.55), Vector3(0.10, 0.28, 0.04), 0.01)
+		k.mat(IRON, 0.95, 0.22).box(Vector3(0, 0.03, -1.20), Vector3(0.07, 0.36, 1.28), 0.03)         # slab blade
+		k.mat(BLACK, 0.8, 0.4).box(Vector3(0, 0.10, -1.14), Vector3(0.10, 0.10, 1.10), 0.03)
+		k.mat(IRON, 0.95, 0.22).poly([Vector3(0.035, 0.21, -1.84), Vector3(0.035, -0.15, -1.84), Vector3(0.0, 0.16, -2.18)], Vector3(1, 0, -0.2), IRON)
+		k.poly([Vector3(-0.035, 0.21, -1.84), Vector3(-0.035, -0.15, -1.84), Vector3(0.0, 0.16, -2.18)], Vector3(-1, 0, -0.2), IRON)
+		for i in 11:                                                                                  # chain teeth
+			var z := -0.64 - i * 0.115
+			k.mat(BONE if i % 3 else RUST, 0.6, 0.4).horn(Vector3(0, -0.13, z), Vector3(0, -0.20, z - 0.01), Vector3(0, -0.265, z - 0.08), 0.045, 4, 2)
+		k.mat(EMBER, 0, 0.3, 0.7).box(Vector3(0, 0.10, -1.14), Vector3(0.112, 0.03, 0.90), 0.0)
+		d.w = k.mesh(toon)
+		d.dims = {hip = 0.92, spine = 0.66, sh = 0.46, up = 0.36, fore = 0.42, thigh = 0.44, legx = 0.17, sy = 0.50}
+		return d)
+
+# ================================================================== the congregation
+static func foe(kind: String) -> Dictionary:
+	return _once("f_" + kind, func() -> Dictionary: return Callable(Art, "_" + kind).call())
+
+static func _thug() -> Dictionary:
+	var d := {}
+	var flesh := Color(0.46, 0.50, 0.40)
+	var rag := Color(0.36, 0.25, 0.20)
+	var k := Kit.new()
+	k.mat(rag, 0, 0.9).lathe([Vector2(0.18, 0.12), Vector2(0.22, -0.05), Vector2(0.27, -0.26), Vector2(0.24, -0.34)], 7, false)
+	k.mat(LEATHER, 0, 0.8).lathe([Vector2(0.18, 0.02), Vector2(0.225, 0.03), Vector2(0.225, 0.10), Vector2(0.18, 0.12)], 7)
+	d.hips = k.mesh(toon)
+	k = Kit.new()
+	k.mat(flesh, 0, 0.8).tube([Vector3(0, 0, 0), Vector3(0, 0.2, 0.03), Vector3(0, 0.46, 0)], [0.14, 0.18, 0.15], 8)
+	k.mat(BONE, 0, 0.8)
+	for i in 3:
+		k.tube([Vector3(-0.14, 0.18 + i * 0.07, -0.08), Vector3(0, 0.16 + i * 0.07, -0.19), Vector3(0.14, 0.18 + i * 0.07, -0.08)], [0.02, 0.025, 0.02], 4)
+	k.mat(rag, 0, 0.9).blob(Vector3(0, 0.40, 0.04), Vector3(0.33, 0.20, 0.25), 9, 6, -0.3, 0, 0.1)
+	k.mat(IRON, 0.6, 0.5)
+	for i in 5:
+		var a := -0.9 + i * 0.45
+		k.at(Vector3(sin(a) * 0.24, 0.36, -cos(a) * 0.20), Vector3(0, 0, i * 90)).box(Vector3.ZERO, Vector3(0.05, 0.07, 0.03), 0.01)
+	d.torso = k.mesh(toon)
+	k = Kit.new()
+	k.mat(Color(0.05, 0.04, 0.05), 0, 1).blob(Vector3(0, 0.12, -0.04), Vector3(0.14, 0.15, 0.13), 8, 6)
+	k.mat(rag, 0, 0.9).blob(Vector3(0, 0.13, 0.04), Vector3(0.21, 0.23, 0.20), 9, 7, -0.6)
+	k.horn(Vector3(0, 0.30, 0.05), Vector3(0, 0.40, 0.16), Vector3(0, 0.30, 0.34), 0.13, 6, 3)
+	k.mat(Color(0.9, 1.0, 0.25), 0, 0.3, 1.0)
+	for s: float in [-1.0, 1.0]:
+		k.box(Vector3(s * 0.06, 0.13, -0.17), Vector3(0.05, 0.035, 0.02), 0.0)
+	k.mat(BONE, 0, 0.6).box(Vector3(0, 0.02, -0.13), Vector3(0.15, 0.07, 0.08), 0.02)
+	d.head = k.mesh(toon)
+	for s: float in [-1.0, 1.0]:
+		k = Kit.new()
+		k.mat(flesh, 0, 0.8).tube([Vector3.ZERO, Vector3(0, -0.16, 0), Vector3(0, -0.34, 0)], [0.085, 0.08, 0.06], 7)
+		if s > 0:
+			k.mat(RUST, 0.6, 0.6).blob(Vector3(0.02, 0.0, 0), Vector3(0.15, 0.13, 0.15), 8, 5, -0.1)
+			k.horn(Vector3(0.06, 0.08, 0), Vector3(0.12, 0.18, 0), Vector3(0.2, 0.26, 0), 0.04, 4, 2)
+		d["ar" if s > 0 else "al"] = k.mesh(toon)
+		k = Kit.new()
+		k.mat(flesh, 0, 0.8).tube([Vector3.ZERO, Vector3(0, -0.12, 0), Vector3(0, -0.32, 0)], [0.07, 0.085, 0.06], 7)
+		k.mat(Color(0.55, 0.50, 0.42), 0, 0.9)
+		_wraps(k, 0.075, -0.10, -0.24, 3)
+		k.mat(flesh, 0, 0.8).box(Vector3(0, -0.38, -0.01), Vector3(0.12, 0.14, 0.13), 0.04)
+		d["fr" if s > 0 else "fl"] = k.mesh(toon)
+	k = Kit.new()
+	k.mat(Color(0.24, 0.20, 0.22), 0, 0.9).tube([Vector3(0, 0.02, 0), Vector3(0, -0.2, 0), Vector3(0, -0.38, 0)], [0.11, 0.10, 0.075], 7)
+	d.lr = k.mesh(toon)
+	d.ll = d.lr
+	k = Kit.new()
+	k.mat(flesh.darkened(0.2), 0, 0.8).tube([Vector3.ZERO, Vector3(0, -0.2, 0), Vector3(0, -0.36, 0)], [0.075, 0.07, 0.05], 7)
+	k.mat(LEATHER, 0, 0.9).box(Vector3(0, -0.36, -0.05), Vector3(0.15, 0.10, 0.29), 0.03)
+	d.sr = k.mesh(toon)
+	d.sl = d.sr
+	k = Kit.new() # nail club
+	k.mat(Color(0.45, 0.29, 0.18), 0, 0.9).tube([Vector3(0, 0, 0.18), Vector3(0, 0, -0.35), Vector3(0, 0, -0.95)], [0.035, 0.05, 0.085], 6)
+	k.mat(IRON, 0.8, 0.4)
+	for i in 7:
+		var a := i * 2.4
+		var o := Vector3(cos(a), sin(a), 0)
+		var p := Vector3(0, 0, -0.55 - i * 0.055)
+		k.horn(p, p + o * 0.10, p + o * 0.19, 0.022, 4, 1)
+	d.w = k.mesh(toon)
+	d.dims = {hip = 0.76, spine = 0.48, sh = 0.27, up = 0.34, fore = 0.36, thigh = 0.38, legx = 0.11, sy = 0.42}
+	return d
+
+static func _gunner() -> Dictionary:
+	var d := {}
+	var coat := Color(0.27, 0.29, 0.26)
+	var k := Kit.new()
+	k.mat(coat, 0, 0.9).lathe([Vector2(0.20, 0.14), Vector2(0.24, 0.0), Vector2(0.34, -0.42), Vector2(0.31, -0.50)], 9, false)
+	k.mat(LEATHER, 0, 0.8).lathe([Vector2(0.2, 0.04), Vector2(0.25, 0.05), Vector2(0.25, 0.13), Vector2(0.2, 0.14)], 9)
+	for i in 3:
+		k.box(Vector3(-0.14 + i * 0.14, 0.05, -0.25), Vector3(0.10, 0.12, 0.08), 0.02)
+	d.hips = k.mesh(toon)
+	k = Kit.new()
+	k.mat(coat, 0, 0.9).box(Vector3(0, 0.26, 0), Vector3(0.52, 0.52, 0.34), 0.10, Vector2(1.05, 0.95))
+	k.mat(GOLD, 0.8, 0.4)
+	for i in 3:
+		k.box(Vector3(0.07, 0.16 + i * 0.12, -0.18), Vector3(0.04, 0.04, 0.03), 0.0)
+	k.mat(coat.darkened(0.25), 0, 0.9).lathe([Vector2(0.24, 0.44), Vector2(0.30, 0.56), Vector2(0.26, 0.62), Vector2(0.18, 0.56)], 9)
+	# censer backpack, leaking green
+	k.mat(RUST, 0.7, 0.5).at(Vector3(0, 0.30, 0.28)).cyl(0.17, -0.22, 0.26, 9, 0.04)
+	k.mat(Color(0.55, 1.0, 0.3), 0, 0.3, 0.9).cyl(0.175, -0.05, 0.06, 9, 0.0)
+	k.home().mat(BLACK, 0.5, 0.5).tube([Vector3(0.1, 0.5, 0.26), Vector3(0.28, 0.62, 0.1), Vector3(0.12, 0.62, -0.14)], [0.035, 0.035, 0.035], 5)
+	d.torso = k.mesh(toon)
+	k = Kit.new()
+	k.mat(LEATHER.darkened(0.2), 0, 0.8).blob(Vector3(0, 0.13, 0), Vector3(0.15, 0.17, 0.17), 9, 7)
+	k.mat(BLACK, 0.5, 0.5).at(Vector3(0, 0.04, -0.15), Vector3(-75, 0, 0)).cyl(0.075, 0, 0.13, 8, 0.02)
+	k.home()
+	for s: float in [-1.0, 1.0]:
+		k.mat(IRON, 0.8, 0.4).at(Vector3(s * 0.075, 0.15, -0.13), Vector3(-90, 0, 0)).cyl(0.062, 0, 0.045, 8, 0.01)
+		k.mat(Color(0.5, 1.0, 0.3), 0, 0.2, 1.0).cyl(0.042, 0.04, 0.055, 8, 0.0)
+	k.home().mat(BLACK, 0.8, 0.4).lathe([Vector2(0.31, 0.20), Vector2(0.30, 0.23), Vector2(0.19, 0.27), Vector2(0.17, 0.36), Vector2(0.08, 0.42), Vector2(0, 0.43)], 11)
+	k.mat(RED, 0, 0.7).box(Vector3(0, 0.32, -0.17), Vector3(0.035, 0.12, 0.03), 0.0)
+	k.box(Vector3(0, 0.335, -0.17), Vector3(0.09, 0.03, 0.03), 0.0)
+	d.head = k.mesh(toon)
+	for s in 2:
+		k = Kit.new()
+		k.mat(coat, 0, 0.9).tube([Vector3.ZERO, Vector3(0, -0.16, 0), Vector3(0, -0.34, 0)], [0.12, 0.11, 0.09], 7)
+		d["ar" if s else "al"] = k.mesh(toon)
+		k = Kit.new()
+		k.mat(coat, 0, 0.9).tube([Vector3.ZERO, Vector3(0, -0.26, 0)], [0.09, 0.105], 7)
+		k.mat(LEATHER, 0, 0.8).box(Vector3(0, -0.34, 0), Vector3(0.13, 0.16, 0.14), 0.04)
+		d["fr" if s else "fl"] = k.mesh(toon)
+	k = Kit.new()
+	k.mat(coat.darkened(0.3), 0, 0.9).tube([Vector3.ZERO, Vector3(0, -0.4, 0)], [0.11, 0.09], 7)
+	d.lr = k.mesh(toon)
+	d.ll = d.lr
+	k = Kit.new()
+	k.mat(BLACK, 0.2, 0.7).tube([Vector3.ZERO, Vector3(0, -0.36, 0)], [0.10, 0.09], 7)
+	k.box(Vector3(0, -0.40, -0.05), Vector3(0.17, 0.12, 0.33), 0.03)
+	d.sr = k.mesh(toon)
+	d.sl = d.sr
+	k = Kit.new() # rifle + bayonet
+	k.mat(Color(0.40, 0.24, 0.15), 0, 0.8).box(Vector3(0, -0.02, 0.12), Vector3(0.07, 0.15, 0.40), 0.03)
+	k.box(Vector3(0, 0.02, -0.30), Vector3(0.065, 0.09, 0.55), 0.02)
+	k.mat(BLACK, 0.9, 0.3).box(Vector3(0, 0.08, -0.12), Vector3(0.08, 0.09, 0.30), 0.02)
+	k.at(Vector3(0, 0.07, -0.3), Vector3(-90, 0, 0)).cyl(0.028, 0, 0.68, 6, 0.0)
+	k.home().mat(IRON, 0.95, 0.2).horn(Vector3(0, 0.02, -0.85), Vector3(0, 0.02, -1.1), Vector3(0, 0.02, -1.35), 0.035, 4, 2)
+	d.w = k.mesh(toon)
+	d.dims = {hip = 0.84, spine = 0.55, sh = 0.31, up = 0.34, fore = 0.34, thigh = 0.40, legx = 0.12, sy = 0.45}
+	return d
+
+static func _brute() -> Dictionary:
+	var d := {}
+	var fat := Color(0.72, 0.56, 0.50)
+	var k := Kit.new()
+	k.mat(CLOTH, 0, 0.9).lathe([Vector2(0.44, 0.15), Vector2(0.50, 0.0), Vector2(0.46, -0.25)], 10, false)
+	k.mat(Color(0.62, 0.54, 0.44), 0, 0.9).at(Vector3(0, -0.24, -0.42), Vector3(-8, 0, 0)).box(Vector3.ZERO, Vector3(0.62, 0.66, 0.05), 0.02, Vector2(0.95, 1))
+	k.mat(RED, 0, 0.7).at(Vector3(0.08, -0.20, -0.45), Vector3(-8, 0, 14)).box(Vector3.ZERO, Vector3(0.30, 0.34, 0.02), 0.0)
+	k.home().mat(IRON, 0.8, 0.4)
+	for i in 9:
+		var a := -1.9 + i * 0.32
+		k.at(Vector3(sin(a) * 0.5, 0.03 - absf(sin(i * 1.1)) * 0.06, cos(a) * 0.5), Vector3(0, rad_to_deg(a), 90 * (i % 2))).lathe([Vector2(0.03, -0.02), Vector2(0.06, 0), Vector2(0.03, 0.02)], 6)
+	d.hips = k.mesh(toon)
+	k = Kit.new()
+	k.mat(fat, 0, 0.7).blob(Vector3(0, 0.22, -0.08), Vector3(0.58, 0.46, 0.52), 13, 9, -1, 0, 0.03)
+	k.blob(Vector3(0, 0.62, 0.05), Vector3(0.56, 0.32, 0.40), 12, 8)
+	for s: float in [-1.0, 1.0]:
+		k.blob(Vector3(s * 0.22, 0.55, -0.27), Vector3(0.22, 0.15, 0.15), 9, 6)
+		k.mat(LEATHER, 0, 0.8)
+		_strap(k, Vector3(s * 0.36, 0.84, 0.05), Vector3(s * 0.30, 0.52, -0.42), Vector3(s * 0.26, 0.05, -0.56), 0.05)
+		k.mat(fat, 0, 0.7)
+	k.mat(Color(0.62, 0.54, 0.44), 0, 0.9).box(Vector3(0, 0.18, -0.55), Vector3(0.56, 0.50, 0.10), 0.03)
+	k.mat(RED, 0, 0.7).box(Vector3(-0.06, 0.16, -0.60), Vector3(0.30, 0.30, 0.03), 0.0)
+	k.box(Vector3(0.17, 0.30, -0.60), Vector3(0.10, 0.16, 0.03), 0.0)
+	k.mat(Color(0.35, 0.12, 0.12), 0, 0.8) # stitched scar across the back
+	k.tube([Vector3(-0.3, 0.7, 0.36), Vector3(0, 0.45, 0.46), Vector3(0.28, 0.2, 0.40)], [0.03, 0.035, 0.03], 5)
+	k.mat(IRON, 0.7, 0.4)
+	for i in 3:
+		k.horn(Vector3(-0.28 + i * 0.28, 0.85, 0.24), Vector3(-0.3 + i * 0.3, 1.02, 0.36), Vector3(-0.32 + i * 0.32, 1.12, 0.52), 0.06, 5, 3)
+	d.torso = k.mesh(toon)
+	k = Kit.new()
+	k.mat(Color(0.60, 0.50, 0.36), 0, 0.95).blob(Vector3(0, 0.14, 0), Vector3(0.21, 0.25, 0.21), 9, 8, -1, 0, 0.08)
+	k.lathe([Vector2(0.20, -0.06), Vector2(0.27, -0.12), Vector2(0.16, 0.0)], 9)
+	k.mat(LEATHER, 0, 0.8).lathe([Vector2(0.18, -0.04), Vector2(0.215, -0.03), Vector2(0.215, 0.02), Vector2(0.19, 0.03)], 9)
+	k.mat(Color(0.02, 0.01, 0.02), 0, 1).box(Vector3(-0.08, 0.17, -0.19), Vector3(0.08, 0.075, 0.05), 0.02)
+	k.mat(Color(1, 0.18, 0.1), 0, 0.3, 1.0).box(Vector3(0.085, 0.18, -0.195), Vector3(0.05, 0.045, 0.04), 0.0)
+	k.mat(LEATHER.darkened(0.4), 0, 1)
+	k.box(Vector3(0, 0.05, -0.20), Vector3(0.22, 0.02, 0.03), 0.0)
+	for i in 4:
+		k.box(Vector3(-0.09 + i * 0.06, 0.05, -0.20), Vector3(0.018, 0.075, 0.035), 0.0)
+	d.head = k.mesh(toon)
+	for s in 2:
+		k = Kit.new()
+		k.mat(fat, 0, 0.7).tube([Vector3(0, 0.05, 0), Vector3(0, -0.2, 0), Vector3(0, -0.46, 0)], [0.22, 0.21, 0.15], 9)
+		d["ar" if s else "al"] = k.mesh(toon)
+		k = Kit.new()
+		k.mat(fat, 0, 0.7).tube([Vector3.ZERO, Vector3(0, -0.16, 0), Vector3(0, -0.42, 0)], [0.15, 0.19, 0.13], 9)
+		k.mat(LEATHER, 0, 0.8).lathe([Vector2(0.14, -0.42), Vector2(0.18, -0.38), Vector2(0.19, -0.24), Vector2(0.16, -0.22)], 8)
+		if s:
+			k.mat(fat, 0, 0.7).box(Vector3(0, -0.50, 0), Vector3(0.24, 0.22, 0.24), 0.07)
+		else: # hook hand
+			k.mat(IRON, 0.9, 0.3).cyl(0.12, -0.50, -0.40, 8, 0.02)
+			k.tube([Vector3(0, -0.48, 0), Vector3(0, -0.72, 0.02), Vector3(0, -0.88, -0.12), Vector3(0, -0.80, -0.28), Vector3(0, -0.66, -0.30)], [0.05, 0.045, 0.045, 0.035, 0.005], 6)
+		d["fr" if s else "fl"] = k.mesh(toon)
+	k = Kit.new()
+	k.mat(CLOTH, 0, 0.9).tube([Vector3(0, 0.05, 0), Vector3(0, -0.2, 0), Vector3(0, -0.40, 0)], [0.25, 0.22, 0.16], 8)
+	d.lr = k.mesh(toon)
+	d.ll = d.lr
+	k = Kit.new()
+	k.mat(fat.darkened(0.15), 0, 0.8).tube([Vector3.ZERO, Vector3(0, -0.15, 0.02), Vector3(0, -0.36, 0)], [0.15, 0.17, 0.12], 8)
+	k.mat(LEATHER, 0, 0.9).box(Vector3(0, -0.36, -0.06), Vector3(0.28, 0.15, 0.44), 0.05)
+	d.sr = k.mesh(toon)
+	d.sl = d.sr
+	k = Kit.new() # slab cleaver
+	k.mat(LEATHER, 0, 0.8).at(Vector3.ZERO, Vector3(-90, 0, 0)).cyl(0.05, -0.22, 0.30, 7, 0.01)
+	k.home().mat(IRON, 0.9, 0.3).box(Vector3(0, -0.10, -0.80), Vector3(0.06, 0.58, 1.02), 0.03)
+	k.mat(BONE, 0.95, 0.2).box(Vector3(0, -0.40, -0.80), Vector3(0.03, 0.08, 1.0), 0.01)
+	k.mat(RED, 0.2, 0.5).box(Vector3(0, -0.28, -0.98), Vector3(0.07, 0.24, 0.50), 0.01)
+	d.w = k.mesh(toon)
+	d.dims = {hip = 0.80, spine = 0.86, sh = 0.60, up = 0.46, fore = 0.50, thigh = 0.40, legx = 0.25, sy = 0.68}
+	return d
+
+## THE SEXTON: a drowned bishop with a cracked church bell for a head.
+static func _boss() -> Dictionary:
+	var d := {}
+	var robe := Color(0.40, 0.17, 0.30)
+	var gild := Color(0.80, 0.56, 0.20)
+	var bronze := Color(0.46, 0.50, 0.32)
+	var fire := Color(1.0, 0.45, 0.08)
+	var k := Kit.new()
+	k.mat(robe, 0, 0.9).lathe([Vector2(0.32, 0.20), Vector2(0.42, 0.0), Vector2(0.60, -0.55), Vector2(0.72, -0.92)], 11, false)
+	for i in 11:
+		var a := TAU * i / 11.0
+		var o := Vector3(sin(a), 0, cos(a))
+		k.horn(o * 0.66 + Vector3(0, -0.82, 0), o * 0.74 + Vector3(0, -0.95, 0), o * 0.74 + Vector3(0, -1.10 - (i % 3) * 0.05, 0), 0.15, 4, 2)
+	k.mat(gild, 0.7, 0.4).lathe([Vector2(0.36, 0.10), Vector2(0.43, 0.08), Vector2(0.45, -0.02), Vector2(0.42, -0.04)], 11)
+	k.mat(Color(0.52, 0.42, 0.30), 0, 0.9).at(Vector3(0, -0.42, -0.60), Vector3(-17, 0, 0)).box(Vector3.ZERO, Vector3(0.34, 0.95, 0.04), 0.01, Vector2(0.8, 1))
+	k.mat(RED, 0, 0.8).box(Vector3(0, 0.05, -0.03), Vector3(0.06, 0.50, 0.03), 0.0)
+	k.box(Vector3(0, 0.12, -0.03), Vector3(0.20, 0.06, 0.03), 0.0)
+	k.home().mat(BONE, 0, 0.7)
+	for i in 5:
+		var a := -0.9 + i * 0.45
+		k.blob(Vector3(sin(a) * 0.50, -0.10, -cos(a) * 0.48), Vector3(0.075, 0.08, 0.075), 7, 5)
+	d.hips = k.mesh(toon)
+	k = Kit.new()
+	k.mat(robe, 0, 0.9).box(Vector3(0, 0.22, 0), Vector3(0.66, 0.50, 0.46), 0.12)
+	k.mat(BLACK, 0.8, 0.35).box(Vector3(0, 0.52, -0.02), Vector3(0.98, 0.46, 0.58), 0.14, Vector2(1.08, 0.95))
+	k.mat(gild, 0.9, 0.3).box(Vector3(0, 0.50, -0.31), Vector3(0.10, 0.44, 0.05), 0.02)
+	k.box(Vector3(0, 0.58, -0.31), Vector3(0.40, 0.09, 0.05), 0.02)
+	# open furnace spine: the weak point behind every BACK ATTACK
+	k.mat(fire, 0, 0.3, 1.0).box(Vector3(0, 0.46, 0.27), Vector3(0.26, 0.42, 0.08), 0.02)
+	k.mat(BLACK, 0.7, 0.4)
+	for i in 4:
+		k.tube([Vector3(-0.30, 0.64 - i * 0.11, 0.24), Vector3(0, 0.62 - i * 0.11, 0.36), Vector3(0.30, 0.64 - i * 0.11, 0.24)], [0.035, 0.03, 0.035], 5)
+	for s: float in [-1.0, 1.0]:
+		k.mat(BLACK, 0.85, 0.3)
+		for i in 3:
+			k.blob(Vector3(s * (0.62 + i * 0.05), 0.70 - i * 0.11, 0), Vector3(0.34 - i * 0.02, 0.26, 0.36 - i * 0.02), 11, 6, 0.05)
+		k.mat(gild, 0.9, 0.3).at(Vector3(s * 0.62, 0.71, 0)).lathe([Vector2(0.335, 0.0), Vector2(0.36, 0.0), Vector2(0.36, 0.04), Vector2(0.32, 0.05)], 11)
+		k.home()
+		for j in 3: # candles burning on the pauldrons
+			var p := Vector3(s * (0.50 + j * 0.13), 0.92 - j * 0.05, -0.08 + (j % 2) * 0.18)
+			k.mat(BONE, 0, 0.8).at(p).cyl(0.045, 0, 0.16 + (j % 2) * 0.08, 6, 0.01)
+			k.mat(Color(1, 0.75, 0.25), 0, 0.3, 1.0).blob(Vector3(0, 0.23 + (j % 2) * 0.08, 0), Vector3(0.03, 0.065, 0.03), 5, 4)
+			k.home()
+		k.mat(IRON, 0.8, 0.4).horn(Vector3(s * 0.35, 0.80, 0.24), Vector3(s * 0.60, 1.25, 0.42), Vector3(s * 0.42, 1.62, 0.36), 0.08, 5, 5)
+	d.torso = k.mesh(toon)
+	k = Kit.new() # the bell
+	k.mat(robe.darkened(0.3), 0, 0.9).cyl(0.14, -0.08, 0.10, 8, 0.02)
+	k.mat(bronze, 0.95, 0.3).lathe([Vector2(0.42, -0.02), Vector2(0.44, 0.03), Vector2(0.35, 0.14), Vector2(0.29, 0.36), Vector2(0.26, 0.52), Vector2(0.15, 0.62), Vector2(0, 0.64)], 13)
+	k.mat(gild, 0.95, 0.25).lathe([Vector2(0.30, 0.30), Vector2(0.325, 0.31), Vector2(0.32, 0.36), Vector2(0.285, 0.37)], 13)
+	k.lathe([Vector2(0.40, 0.02), Vector2(0.455, 0.0), Vector2(0.455, 0.05), Vector2(0.41, 0.07)], 13)
+	k.mat(Color(0.02, 0.01, 0.01), 0, 1).box(Vector3(0, 0.17, -0.33), Vector3(0.40, 0.17, 0.10), 0.03) # visor crack
+	k.mat(fire, 0, 0.3, 1.0)
+	for s: float in [-1.0, 1.0]:
+		k.at(Vector3(s * 0.10, 0.18, -0.385), Vector3(0, 0, s * 18)).box(Vector3.ZERO, Vector3(0.12, 0.05, 0.03), 0.0)
+	k.at(Vector3(0.06, 0.42, -0.285), Vector3(0, 0, 22)).box(Vector3.ZERO, Vector3(0.025, 0.30, 0.03), 0.0)
+	k.at(Vector3(0.01, 0.34, -0.30), Vector3(0, 0, -40)).box(Vector3.ZERO, Vector3(0.02, 0.16, 0.03), 0.0)
+	k.home().lathe([Vector2(0.0, -0.03), Vector2(0.36, -0.01)], 13)
+	k.mat(gild, 0.95, 0.25)
+	k.box(Vector3(0, 0.76, 0), Vector3(0.07, 0.30, 0.07), 0.02)
+	k.box(Vector3(0, 0.80, 0), Vector3(0.22, 0.06, 0.07), 0.02)
+	d.head = k.mesh(toon)
+	for s in 2:
+		k = Kit.new()
+		k.mat(robe, 0, 0.9).tube([Vector3(0, 0.03, 0), Vector3(0, -0.2, 0), Vector3(0, -0.44, 0)], [0.18, 0.19, 0.17], 8)
+		d["ar" if s else "al"] = k.mesh(toon)
+		k = Kit.new()
+		k.mat(robe, 0, 0.9).lathe([Vector2(0.12, 0.05), Vector2(0.18, -0.10), Vector2(0.27, -0.34), Vector2(0.20, -0.30)], 8, false)
+		k.mat(gild, 0.8, 0.4).lathe([Vector2(0.235, -0.27), Vector2(0.265, -0.27), Vector2(0.285, -0.33), Vector2(0.26, -0.34)], 8)
+		k.mat(BONE, 0, 0.7).tube([Vector3(0, -0.2, 0), Vector3(0, -0.42, 0)], [0.07, 0.06], 6)
+		k.box(Vector3(0, -0.50, 0), Vector3(0.18, 0.18, 0.20), 0.05)
+		for i in 4:
+			k.horn(Vector3(-0.06 + i * 0.04, -0.56, -0.06), Vector3(-0.06 + i * 0.04, -0.66, -0.14), Vector3(-0.06 + i * 0.04, -0.72, -0.05), 0.025, 4, 2)
+		d["fr" if s else "fl"] = k.mesh(toon)
+	k = Kit.new()
+	k.mat(robe.darkened(0.3), 0, 0.9).tube([Vector3.ZERO, Vector3(0, -0.46, 0)], [0.18, 0.14], 7)
+	d.lr = k.mesh(toon)
+	d.ll = d.lr
+	k = Kit.new()
+	k.mat(BLACK, 0.8, 0.4).tube([Vector3.ZERO, Vector3(0, -0.40, 0)], [0.15, 0.12], 7)
+	k.box(Vector3(0, -0.42, -0.08), Vector3(0.25, 0.15, 0.46), 0.04)
+	d.sr = k.mesh(toon)
+	d.sl = d.sr
+	k = Kit.new() # the clapper: bell-hammer on a grave-iron haft
+	k.mat(BLACK, 0.8, 0.4).at(Vector3.ZERO, Vector3(-90, 0, 0)).cyl(0.05, -0.55, 1.35, 7, 0.01)
+	k.home().mat(gild, 0.9, 0.3).box(Vector3(0, 0, -1.12), Vector3(0.18, 0.18, 0.10), 0.03)
+	k.mat(bronze, 0.95, 0.3).at(Vector3(0, 0.36, -1.42), Vector3(180, 0, 0)).lathe([Vector2(0, 0.0), Vector2(0.17, 0.02), Vector2(0.22, 0.14), Vector2(0.27, 0.42), Vector2(0.38, 0.62), Vector2(0.39, 0.70), Vector2(0.30, 0.68)], 11)
+	k.mat(fire, 0, 0.3, 0.9).lathe([Vector2(0, 0.60), Vector2(0.33, 0.66)], 11)
+	k.mat(BLACK, 0.8, 0.3).at(Vector3(0, 0.40, -1.42)).lathe([Vector2(0.20, -0.06), Vector2(0.26, 0.0), Vector2(0.16, 0.16), Vector2(0, 0.18)], 9)
+	k.horn(Vector3(0, 0.1, 0), Vector3(0, 0.3, 0), Vector3(0, 0.48, 0), 0.10, 5, 2)
+	d.w = k.mesh(toon)
+	d.dims = {hip = 1.02, spine = 0.92, sh = 0.66, up = 0.46, fore = 0.52, thigh = 0.48, legx = 0.20, sy = 0.62}
+	return d
+
+static func spike() -> Mesh:
+	return _once("spike", func() -> Mesh:
+		var k := Kit.new()
+		k.mat(IRON, 0.9, 0.3).box(Vector3(0, 0.75, 0), Vector3(0.20, 1.5, 0.07), 0.03, Vector2(1.0, 1.0))
+		k.box(Vector3(0, 1.08, 0), Vector3(0.70, 0.17, 0.07), 0.03)
+		k.mat(RUST, 0.6, 0.5).box(Vector3(0, 1.08, 0), Vector3(0.20, 0.20, 0.11), 0.03)
+		k.mat(RED, 0.2, 0.6).box(Vector3(0, 0.25, 0), Vector3(0.21, 0.5, 0.08), 0.01)
+		k.mat(IRON, 0.9, 0.3).horn(Vector3(0, 1.45, 0), Vector3(0, 1.6, 0), Vector3(0, 1.85, 0), 0.10, 4, 2)
+		return k.mesh(toon))
