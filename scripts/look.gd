@@ -69,6 +69,14 @@ static func cell(ci: CanvasItem, r: Rect2, e: Dictionary, hover := false, picked
 	elif empty != "":
 		icon(ci, r, empty, Color("232135"))
 
+## The tiny black label over something on the floor. Only the text carries the rarity colour. tag_size() decides how big the box is.
+static func tag_size(s: String) -> Vector2:
+	return Vector2(Px.width(s) + 5, 11)
+
+static func tag(ci: CanvasItem, r: Rect2, s: String, c: Color, hover := false) -> void:
+	ci.draw_rect(r, Color(0.20, 0.18, 0.24, 0.95) if hover else Color(0, 0, 0, 0.80))
+	text(ci, r.position + Vector2(2, 1), s, c.lightened(0.45) if hover else c.lightened(0.12))
+
 static func corner(ci: CanvasItem, r: Rect2, s: String, c := Color.WHITE) -> void:
 	text(ci, r.end - Vector2(0, 8), s, c, 2)
 

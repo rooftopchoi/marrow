@@ -105,7 +105,8 @@ func _process(dt: float) -> void:
 		if "--chest" in OS.get_cmdline_user_args(): # skip the fight and go straight to the loot
 			linger = 12.0
 			m.wave_i = 99
-			m.after(1.0, func() -> void: m.drop_chest(Vector3(-0.5, 0, 2.5), G.bag.open_chest(m.depth, {"counters": 3, "staggers": 2})))
+			G.bag.owe(G.bag.open_chest(m.depth, {"counters": 3, "staggers": 2}))
+			m.after(1.0, func() -> void: m.drop_chest(Vector3(-0.5, 0, 2.5)))
 		for a in OS.get_cmdline_user_args(): # --panel=BAG|FORGE|DUNGEON : a full bag, panel open, for screenshots
 			if a.begins_with("--panel="):
 				Samples.fill(G.bag)
@@ -176,9 +177,10 @@ func _process(dt: float) -> void:
 			return
 	if best == null:
 		if m.chest and m.chest.ready_to_open():
-			if m.chest.in_reach(): m.chest.open()
-			else: h.move_to(m.chest.position)
-		elif m.chest and m.chest.way != Vector3.INF and m.chest.t > linger:
+			m.chest.nearest()
+		elif m.chest and m.chest.want == null and m.chest.t > linger and m.chest.drops.any(func(d): return d.landed):
+			m.chest.nearest()
+		elif m.chest and m.chest.way != Vector3.INF and m.chest.t > linger and m.chest.drops.is_empty():
 			h.move_to(m.chest.way)
 		return
 	m.aim = best.position

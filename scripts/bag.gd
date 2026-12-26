@@ -8,6 +8,7 @@ var path := ""               # empty = never touches the disk (bots, tests)
 var items: Array = []        # gear not worn
 var worn := {}               # slot -> gear
 var mats := {}               # material or stone id -> count
+var owed: Array = []         # a chest's contents not picked up yet: {gear} or {id, count}
 var deepest := 1             # deepest dungeon unlocked
 var start := 1               # depth the next run begins at
 var dry := 0                 # chests in a row without an enchant stone
@@ -25,6 +26,7 @@ func _fresh() -> void:
 	items = []
 	worn = {}
 	mats = {}
+	owed = []
 	deepest = 1
 	start = 1
 	dry = 0
@@ -97,15 +99,53 @@ func _find(it: Dictionary) -> int:
 			return i
 	return -1
 
-## Adds what Items.roll_chest() returned.
+## Adds everything Items.roll_chest() returned at once.
 func gain(loot: Dictionary) -> void:
 	for it: Dictionary in loot.gear:
 		_own(it)
 		items.append(it)
 	_add(loot.mats)
+	_dried(loot)
+	_touch()
+
+## A chest was earned. Its contents are owed until picked up, and saved, so nothing can lose them.
+func owe(loot: Dictionary) -> void:
+	for id in loot.mats:
+		owed.append({"id": id, "count": loot.mats[id]})
+	for it: Dictionary in loot.gear:
+		owed.append({"gear": it})
+	_dried(loot)
+	_touch()
+
+## Moves one owed thing into the bag.
+func collect(what: Dictionary) -> void:
+	for i in owed.size():
+		if is_same(owed[i], what):
+			owed.remove_at(i)
+			_receive(what)
+			_touch()
+			return
+
+## Moves everything still owed into the bag. Returns how many things that was.
+func deliver() -> int:
+	var n := owed.size()
+	for w: Dictionary in owed:
+		_receive(w)
+	owed = []
+	if n > 0:
+		_touch()
+	return n
+
+func _receive(what: Dictionary) -> void:
+	if what.has("gear"):
+		_own(what.gear)
+		items.append(what.gear)
+	else:
+		_add({what.id: what.count})
+
+func _dried(loot: Dictionary) -> void:
 	if loot.get("full", true):
 		dry = 0 if Items.has_stone(loot.mats) else dry + 1
-	_touch()
 
 func unlock(depth: int) -> void:
 	if depth > deepest:
@@ -212,7 +252,7 @@ func save() -> void:
 	if f == null:
 		push_warning("could not write the save: %s" % error_string(FileAccess.get_open_error()))
 		return
-	f.store_string(JSON.stringify({version = VERSION, deepest = deepest, start = start, dry = dry, mats = mats, items = items, worn = worn}, "\t"))
+	f.store_string(JSON.stringify({version = VERSION, deepest = deepest, start = start, dry = dry, mats = mats, items = items, worn = worn, owed = owed}, "\t"))
 	var ok := f.get_error() == OK
 	f.close()
 	if ok: # the old save is replaced only by a complete new one
@@ -260,6 +300,15 @@ func _read(d: Dictionary) -> void:
 		for v: Variant in l:
 			var it := _piece(v)
 			if it.size(): items.append(it)
+	var o: Variant = d.get("owed")
+	if o is Array: # the game was closed before this was picked up
+		for v: Variant in o:
+			var x := _dict(v)
+			if x.has("gear"):
+				var it := _piece(x.gear)
+				if it.size(): items.append(it)
+			elif x.get("id") is String and _num(x, "count", 0) > 0:
+				_add({x.id: int(_num(x, "count", 0))})
 
 ## One saved piece, checked. Gear that no longer exists in the game comes back as materials.
 func _piece(v: Variant) -> Dictionary:

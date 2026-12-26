@@ -1,36 +1,80 @@
 class_name Spoils
 extends Control
-## What just came out of the chest, and the prompts that float over the chest and the exit.
-var loot: Array = []         # [definition, text, colour]: gear, stones and chase items, one line each
-var bits: Array = []         # [definition, count]: materials, as a block of icons
-var loot_t := 99.0
+## The labels over loot on the floor, the prompts over the chest and the exit,
+## and a short list of what was just picked up.
+const SHOWN := 5.0           # seconds a picked-up line stays
+var tags: Array = []         # [Rect2, Drop], rebuilt every frame
+var hover: Drop = null
+var log_: Array = []         # [definition, name, count, age]
 var t := 0.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 
-func show_loot(s: Dictionary) -> void:
-	loot = []
-	bits = []
-	loot_t = 0.0
-	var gear: Array = s.gear.duplicate()
-	gear.sort_custom(func(a, b): return a.r > b.r)
-	for it: Dictionary in gear:
-		loot.append([Items.def(it), "%s  LV %d" % [Items.title(it), it.lv], Items.RAR[it.r][1].lightened(0.2)])
-	var ids: Array = s.mats.keys()
-	ids.sort_custom(func(a, b): return Items.defs[a].r > Items.defs[b].r)
-	for id in ids:
-		var e: Dictionary = Items.defs[id]
-		if e.kind == "material":
-			bits.append([e, s.mats[id]])
-			continue
-		loot.append([e, "%s  X%d" % [e.name, s.mats[id]], Items.RAR[e.r][1].lightened(0.2)])
+func picked(d: Drop) -> void:
+	for l in log_:
+		if d.count > 0 and l[0].id == d.id:
+			l[2] += d.count
+			l[3] = 0.0
+			return
+	log_.append([d.e, Items.title(d.gear) if d.gear.size() else d.e.name, d.count, 0.0])
+	if log_.size() > 9:
+		log_.pop_front()
+
+## The loot whose label is under this point, or null.
+func at(p: Vector2) -> Drop:
+	for g in tags:
+		if g[0].has_point(p):
+			return g[1]
+	return null
+
+func _live() -> bool:
+	return G.main.state == 1 and G.main.fade <= 0 and not G.panel.open
 
 func _process(dt: float) -> void:
 	t += minf(get_process_delta_time() / maxf(Engine.time_scale, 0.02), 0.05)
-	loot_t += dt
+	for l in log_:
+		l[3] += dt
+	log_ = log_.filter(func(l): return l[3] < SHOWN)
+	_place()
+	var h: Drop = at(get_local_mouse_position()) if _live() else null
+	if h != hover:
+		if is_instance_valid(hover): hover.glow(false)
+		if h: h.glow(true)
+		hover = h
 	queue_redraw()
+
+## One label per item, pushed up until none covers another.
+func _place() -> void:
+	tags = []
+	var c: Chest = G.main.chest
+	if c == null:
+		return
+	var taken: Array[Rect2] = []
+	if c.way != Vector3.INF: # never over the exit or its name
+		var q: Vector2 = G.cam.unproject_position(c.way)
+		taken.append(Rect2(q.x - 45, q.y - 62, 90, 82))
+	var list: Array = c.drops.filter(func(d): return d.landed)
+	list.sort_custom(func(a, b): return a.b.x + a.b.z > b.b.x + b.b.z) # nearest the viewer first; fixed, so labels do not jump
+	for d: Drop in list:
+		var p: Vector2 = G.cam.unproject_position(d.b + Vector3(0, 0.55, 0))
+		if not Rect2(Vector2.ZERO, size).grow(16).has_point(p):
+			continue
+		var s := Look.tag_size(d.title())
+		var r := Rect2((p - Vector2(s.x * 0.5, s.y)).round(), s)
+		r.position.x = clampf(r.position.x, 2, size.x - s.x - 2)
+		r.position.y = minf(r.position.y, size.y - 68) # clear of the health bar
+		var moved := true
+		while moved:
+			moved = false
+			for g in taken:
+				if g.intersects(r.grow(0.5)):
+					r.position.y = g.position.y - s.y - 1
+					moved = true
+		if r.position.y > 0:
+			taken.append(r)
+			tags.append([r, d])
 
 func _tag(p: Vector3, a: String, b := "") -> void:
 	var q: Vector2 = G.cam.unproject_position(p)
@@ -41,28 +85,31 @@ func _tag(p: Vector3, a: String, b := "") -> void:
 		Look.text(self, q + Vector2(0, 11), b, Look.DIM, 1)
 
 func _draw() -> void:
-	var m = G.main
-	if m.state != 1 or m.fade > 0 or G.panel and G.panel.open:
+	if not _live():
 		return
-	if m.chest:
-		if m.chest.ready_to_open():
-			_tag(m.chest.position + Vector3(0, 1.9, 0), "CLICK TO OPEN")
-		elif m.chest.way != Vector3.INF:
-			_tag(m.chest.way + Vector3(0, 1.6, 0), "DESCEND", "DEPTH %d" % (m.depth + 1))
-	if loot_t < 14.0:
-		var y := 92.0
-		Look.text(self, Vector2(12, y - 14), "SPOILS", Look.DIM)
-		for i in loot.size():
-			var a := clampf((loot_t - 0.3 - i * 0.18) * 6.0, 0, 1)
-			if a <= 0:
-				break
-			var r := Rect2(12 - (1 - a) * 120, y + i * 20, 16, 16)
-			Look.cell(self, r, loot[i][0])
-			Look.text(self, r.position + Vector2(22, 4), loot[i][1], loot[i][2])
-		if loot_t > 0.3 + loot.size() * 0.18:
-			y += loot.size() * 20 + 4
-			for i in bits.size():
-				var r := Rect2(12 + (i % 7) * 25, y + i / 7 * 25, 22, 22)
-				Look.cell(self, r, bits[i][0])
-				Look.corner(self, r, str(bits[i][1]))
-			Look.text(self, Vector2(12, y + ceili(bits.size() / 7.0) * 25 + 4), "[I] EQUIP AND CRAFT", Color.WHITE)
+	var c: Chest = G.main.chest
+	if c:
+		if c.ready_to_open():
+			_tag(c.position + Vector3(0, 1.9, 0), "CLICK TO OPEN")
+		elif c.way != Vector3.INF:
+			_tag(c.way + Vector3(0, 1.6, 0), "DESCEND", "DEPTH %d" % (G.main.depth + 1))
+	for g in tags:
+		if g[1] != hover:
+			Look.tag(self, g[0], g[1].title(), g[1].col)
+	if is_instance_valid(hover):
+		for g in tags:
+			if g[1] == hover: Look.tag(self, g[0], hover.title(), hover.col, true)
+	var y := size.y - 74 - log_.size() * 18 # bottom left, out of the loot's way
+	for l in log_:
+		var a := clampf((SHOWN - l[3]) * 3.0, 0, 1)
+		var r := Rect2(12 - (1 - a) * 200, y, 14, 14)
+		Look.cell(self, r, l[0])
+		Look.text(self, r.position + Vector2(20, 3), l[1] + ("  X%d" % l[2] if l[2] > 1 else ""), l_col(l))
+		y += 18
+	if log_.size():
+		Look.text(self, Vector2(12, y + 3), "[I] EQUIP AND CRAFT", Color.WHITE)
+	elif tags.size():
+		Look.text(self, Vector2(12, y + 3), "CLICK LOOT OR PRESS [G]", Look.DIM)
+
+func l_col(l: Array) -> Color:
+	return Items.RAR[l[0].r][1].lightened(0.2)

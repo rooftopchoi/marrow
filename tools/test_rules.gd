@@ -190,24 +190,76 @@ func _ready() -> void:
 	m.wave_t = -999.0
 	await _wait(0.1)
 	h.position = Vector3(5, 0, 5)
-	var loot: Dictionary = b.open_chest(m.depth, {})
-	m.drop_chest(Vector3.ZERO, loot)
+	b.rng.seed = 12
+	var loot: Dictionary = b.open_chest(m.depth, {"counters": 3})
+	var total: int = loot.gear.size() + loot.mats.size()
+	b.owe(loot)
+	m.drop_chest(Vector3.ZERO)
 	var c: Chest = m.chest
 	ok("a falling chest cannot be opened", not c.ready_to_open())
 	await _wait(1.0)
-	c.open() if c.in_reach() else null
-	h.move_to(c.position)
-	c.wanted = true
-	await _wait(2.0)
-	ok("one click walks over and opens it", c.opened and b.items.size() == loot.gear.size() and b.mats == loot.mats, "%d pieces" % b.items.size())
-	var had := b.items.size()
-	c.open()
-	ok("it opens only once", b.items.size() == had)
-	await _wait(2.0)
+	c.click(c.position, Vector2(-9, -9))
+	await _wait(1.6)
+	ok("one click walks over and opens it", c.opened)
+	await _wait(3.2)
+	ok("everything in it lies on the floor, none of it in the bag", c.drops.size() + b.items.size() + b.mats.size() == total and b.items.is_empty() and c.drops.all(func(d): return d.landed), "%d things, %d already walked over" % [total, b.mats.size()])
+	var tags: Array = G.spoils.tags
+	var clash := 0
+	for i in tags.size():
+		for j in i:
+			if tags[i][0].intersects(tags[j][0]): clash += 1
+	ok("every item in view has a label, and none overlap", clash == 0 and tags.size() > 0, "%d labels" % tags.size())
+	ok("a label's text fits inside its box", tags.all(func(g): return Px.width(g[1].title()) <= g[0].size.x))
+	var piece: Drop = c.drops.filter(func(d): return d.gear.size())[0]
+	var tag: Array = tags.filter(func(g): return g[1] == piece)[0]
+	h.combo_t = 0.0
+	ok("clicking a label is taken as loot, not a swing", c.click(Vector3(99, 0, 99), tag[0].get_center()) and c.want == piece and h.lock == 0)
+	await _wait(1.6)
+	ok("the hero walks over and picks it up", b.items.size() == 1 and is_same(b.items[0], piece.gear if is_instance_valid(piece) else b.items[0]) and c.want == null)
+	ok("clicking bare floor is not loot", not c.click(Vector3(99, 0, 99), Vector2(-9, -9)))
+	var far: Drop = c.drops.filter(func(d): return not d.auto())[0]
+	c.go_for(far)
+	h.move_to(h.position + (h.position - far.position).normalized() * 0.5)
+	c.want = null
+	await _wait(0.6)
+	ok("another order calls the pick-up off", is_instance_valid(far) and c.drops.has(far))
+	c.nearest()
+	ok("G goes for something", c.want != null)
+	var small: Array = c.drops.filter(func(d): return d.auto())
+	if small.size():
+		var had := b.count(small[0].id)
+		var n0: int = small[0].count
+		var sid: String = small[0].id
+		c.want = null
+		h.moving = false
+		h.position = small[0].position
+		await _wait(0.1)
+		ok("materials are picked up by walking over them", b.count(sid) == had + n0)
+	var saved := JSON.stringify(b.owed)
+	ok("what is still on the floor is still owed", b.owed.size() == c.drops.size() and b.owed.size() > 0 and saved.length() > 4, "%d left" % b.owed.size())
+	await _wait(0.5)
+	c.want = null
 	var deep: int = m.depth
+	h.position = c.way + (Vector3.ZERO - c.way).normalized() * 2.0
 	h.move_to(c.way)
-	await _wait(3.0)
+	await _wait(2.5)
 	ok("the exit leads one depth down", m.depth == deep + 1 and m.room_i == 0 and m.chest == null)
+	var same: bool = loot.mats.keys().all(func(k): return b.count(k) == loot.mats[k])
+	ok("loot left behind arrives in the bag, exactly once", b.items.size() == loot.gear.size() and same and b.owed.is_empty(), "%d pieces" % b.items.size())
+	# the exit must not swallow someone standing where it appears
+	m.enter(2)
+	m.wave_i = 99
+	m.wave_t = -999.0
+	await _wait(0.1)
+	b.owe(b.open_chest(m.depth))
+	m.drop_chest(Vector3.ZERO)
+	await _wait(1.0)
+	m.chest.open()
+	await _wait(0.2)
+	m.chest.way = G.flat(h.position)
+	deep = m.depth
+	await _wait(0.6)
+	ok("an exit that opens under the hero waits", m.depth == deep and m.chest != null)
 	m.enter(0)
 	var d: Dictionary = m.deeds()
 	ok("a new dungeon starts every deed at zero", Items.DEEDS.all(func(k): return d.has(k) and d[k] == 0), str(d))

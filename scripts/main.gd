@@ -60,6 +60,7 @@ var rite_kills := 0          # foes that died to LAST RITES
 var dodges := 0              # hits a dash carried the hero through
 var mark := {}               # the counters above as they stood when this dungeon began
 var dun_best := 0.0
+var busy := false            # this press of the button already picked something up
 var chest: Chest             # stands in the last room once the boss is dead
 var post: ShaderMaterial
 var fl := 0.0
@@ -167,10 +168,12 @@ func load_room(i: int) -> void:
 		b[0].queue_free()
 	bullets.clear()
 	timers.clear()
+	if G.bag.deliver() > 0:
+		G.hud.toast("THE LOOT YOU LEFT IS IN YOUR BAG")
 	if chest:
+		chest.clear()
 		chest.queue_free()
 		chest = null
-	G.spoils.loot_t = 99.0
 	G.fx.clear()
 	if G.room:
 		G.room.queue_free()
@@ -306,18 +309,18 @@ func boss_down(e: Foe) -> void:
 	after(2.6, func() -> void:
 		G.hud.announce("THE BELL IS SILENT", "SPOILS OF THE SEXTON")
 		G.sfx.play("level", -2.0))
-	var loot: Dictionary = G.bag.open_chest(depth, deeds()) # decided before the next depth unlocks
+	G.bag.owe(G.bag.open_chest(depth, deeds())) # before the next depth unlocks
 	G.bag.unlock(depth + 1)
 	var at := e.position
-	after(2.3, func() -> void: drop_chest(at, loot))
+	after(2.3, func() -> void: drop_chest(at))
 
-func drop_chest(p: Vector3, loot: Dictionary) -> void:
+func drop_chest(p: Vector3) -> void:
 	p = Vector3(clampf(p.x, -5.0, 5.0), 0, clampf(p.z, -5.0, 5.0))
 	if p.distance_to(G.flat(G.hero.position)) < 1.6: # not on anyone's head
 		p += (p - G.flat(G.hero.position) + Vector3(0.01, 0, 0)).normalized() * 1.6
 	chest = Chest.new()
 	add_child(chest)
-	chest.setup(p, loot)
+	chest.setup(p)
 
 ## On to the next room, or down a depth after the last one. A breather heals a little.
 func advance() -> void:
@@ -483,6 +486,8 @@ func _key(k: int) -> void:
 				G.hero.dash(dash_to())
 			elif k == KEY_F:
 				G.hero.flask()
+			elif k == KEY_G and chest:
+				chest.nearest()
 
 func dash_to() -> Vector3:
 	if wasd and G.hero.wish != Vector3.ZERO:
@@ -508,15 +513,12 @@ func _held() -> void:
 	elif Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		G.hero.move_to(aim)
 		if chest:
-			chest.wanted = false
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		if chest and chest.pointed_at(aim):
-			if chest.in_reach():
-				chest.open()
-			else:
-				G.hero.move_to(chest.position)
-				chest.wanted = true
-		else:
+			chest.want = null
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		busy = false
+	elif not busy:
+		busy = chest != null and chest.click(aim, get_viewport().get_mouse_position())
+		if not busy:
 			G.hero.attack(aim)
 
 # ------------------------------------------------------------------ frame
