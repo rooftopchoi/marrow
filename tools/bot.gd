@@ -1,6 +1,7 @@
 extends Node
 ## Dev tool. Plays by itself for balance logs and screenshots.
 ##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--gear=N]
+##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,crowd,boss,edge --tag=x   same seed, foes and frames every run
 var shots := 0.0
 var secs := 60.0
 var room := 0
@@ -17,6 +18,14 @@ var lus := 0
 var testing := false
 var worst: Array = []
 var ms: Array = []
+## Frames to save after each staged cast, at 60 a second (run with --fixed-fps 60).
+const STAGE := {
+	"Q": [3, 7, 11, 16, 24, 40], "W": [8, 16, 20, 28, 40, 64], "E": [3, 6, 9, 13, 20, 34],
+	"R": [6, 18, 40, 100, 112, 126], "V": [24, 60, 90, 128, 150, 176], "LMB": [6, 9, 27, 46, 50, 58],
+	"crowd": [30, 44, 58, 72, 90, 110], "boss": [20, 40, 62, 80, 96, 120],
+	"edge": [1, 2, 3, 4],
+}
+var stage: PackedStringArray = []
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -27,6 +36,10 @@ func _ready() -> void:
 		elif a.begins_with("--tag="): tag = v
 		elif a.begins_with("--gear="): gear = v.to_int()
 		elif a == "--gallery": gal = true
+		elif a.begins_with("--stage="):
+			stage = v.split(",")
+			G.main.fixed_step = true
+			seed(11)
 
 func _process(dt: float) -> void:
 	var m = G.main
@@ -101,6 +114,11 @@ func _process(dt: float) -> void:
 		if not jump and not testing and m.fade <= 0:
 			testing = true
 			_mech()
+		return
+	if stage.size():
+		if not jump and not testing and m.fade <= 0:
+			testing = true
+			_stage()
 		return
 	think -= dt
 	if think > 0: return
@@ -179,6 +197,90 @@ func _mech() -> void:
 	for i in 20: await get_tree().process_frame
 	h.dash(m.aim)
 	print("DASH double-tap used %d of 2, third press blocked: %s" % [2 - h.dashes, h.dashes == 0 and h.dash_t <= 0])
+	get_tree().quit()
+
+func _wait(frames: int) -> void:
+	for i in frames: await get_tree().process_frame
+
+func _dummy(k: String, p: Vector3, freeze := true) -> Foe:
+	G.main.spawn(k, p)
+	var e: Foe = G.foes[-1]
+	e.position = p
+	e.spawn_t = 0.0
+	e.rig.param("dissolve", 0.0)
+	e.rig.stop()
+	e.yaw = G.yaw_of(G.hero.position - p)
+	e.rotation.y = e.yaw
+	if freeze:
+		e.speed = 0.0
+		e.cd = 999.0
+	return e
+
+## Plays each skill on the same frozen crowd and saves the same frames, for before/after sheets.
+func _stage() -> void:
+	var m = G.main
+	var h: Hero = G.hero
+	for s in stage:
+		if s == "edge": # hero in each corner of the room, to check what the camera shows past the walls
+			for i in 4:
+				h.position = Vector3(9.0 if i % 2 else -9.0, 0, 9.0 if i > 1 else -9.0)
+				m.aim = h.position * 2.0
+				await _wait(90)
+				get_viewport().get_texture().get_image().save_png("res://shots/%s_edge%d.png" % [tag, i + 1])
+			continue
+		seed(11)
+		for e in G.foes: e.queue_free()
+		G.foes.clear()
+		G.fx.clear()
+		m.wave_i = 99
+		m.wave_t = -99.0
+		m.hold_t = 0.0
+		G.hud.ann_t = 9.0
+		h.dead = false
+		h.visible = true
+		h.hp = h.max_hp
+		h.position = Vector3(1.2, 0, 1.2)
+		h.yaw = PI * 0.25
+		h.moving = false
+		m.aim = Vector3(-2.2, 0, -2.2)
+		m.focus = h.position
+		for k in h.cds: h.cds[k] = 0.0
+		var f := Vector3(-1, 0, -1).normalized()
+		var r := Vector3(1, 0, -1).normalized()
+		if s == "boss":
+			_dummy("boss", h.position + f * 3.6)
+			m.hold_t = 0.0
+			G.hud.intro_t = 9.0
+		else:
+			for i in 7:
+				_dummy("thug", h.position + f * (2.0 + (i % 3) * 1.3) + r * ((i % 4) - 1.5) * 0.95)
+			_dummy("brute", h.position + f * 4.6 + r * 1.6)
+		if s == "crowd":
+			_dummy("gunner", h.position + f * 6.0 - r * 2.5)
+			for i in 6: _dummy("thug", h.position + r * (2.6 if i % 2 else -2.6) + f * (i * 0.7 - 1.0))
+		await _wait(50)
+		match s:
+			"LMB": h.attack(m.aim)
+			"crowd":
+				G.foes[7]._ai_brute(0.0)
+				for i in 3: G.foes[i]._ai_thug(0.0)
+				h.cast("R", m.aim)
+			"boss":
+				G.foes[0]._ai_boss(0.0, "bluesweep")
+				m.after(0.4, func() -> void: h.cast("W", m.aim))
+			"V":
+				h.wrath = 100.0
+				h.cast("V", m.aim)
+			_: h.cast(s, m.aim)
+		var c := 0
+		for i in STAGE[s].size():
+			while c < STAGE[s][i]:
+				if s == "LMB" and h.can_act() and c < 50: h.attack(m.aim)
+				await get_tree().process_frame
+				c += 1
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("res://shots/%s_%s%d.png" % [tag, s, i + 1])
+		await _wait(80)
 	get_tree().quit()
 
 func _end(s: String) -> void:

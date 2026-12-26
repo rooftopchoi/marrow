@@ -44,6 +44,7 @@ var bullets: Array = []
 var stop_t := 0.0
 var slow_t := 0.0
 var last_us := 0
+var fixed_step := false     # staged captures: ignore the wall clock
 var trauma := 0.0
 var focus := Vector3.ZERO
 var zoom := 1.0
@@ -508,7 +509,7 @@ func _process(dt: float) -> void:
 	var us := Time.get_ticks_usec()
 	var rdt := minf((us - last_us) * 1e-6, 0.1)
 	last_us = us
-	if DisplayServer.get_name() == "headless":
+	if fixed_step or DisplayServer.get_name() == "headless":
 		rdt = dt / maxf(Engine.time_scale, 0.01)
 	stop_t = maxf(0, stop_t - rdt)
 	slow_t = maxf(0, slow_t - rdt)
