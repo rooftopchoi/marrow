@@ -507,12 +507,15 @@ func _held() -> void:
 		G.hero.wish = v.normalized()
 	elif Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		G.hero.move_to(aim)
+		if chest:
+			chest.wanted = false
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		if chest and chest.pointed_at(aim):
 			if chest.in_reach():
 				chest.open()
 			else:
 				G.hero.move_to(chest.position)
+				chest.wanted = true
 		else:
 			G.hero.attack(aim)
 

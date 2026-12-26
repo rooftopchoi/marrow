@@ -180,6 +180,34 @@ func _ready() -> void:
 	n = m.staggers
 	e._break()
 	ok("staggering the boss counts", m.staggers == n + 1)
+	# the chest, from a click across the room to the next depth
+	for x in G.foes: x.queue_free()
+	G.foes.clear()
+	b._fresh()
+	b.changed.emit()
+	m.enter(2)
+	m.wave_i = 99
+	m.wave_t = -999.0
+	await _wait(0.1)
+	h.position = Vector3(5, 0, 5)
+	var loot: Dictionary = b.open_chest(m.depth, {})
+	m.drop_chest(Vector3.ZERO, loot)
+	var c: Chest = m.chest
+	ok("a falling chest cannot be opened", not c.ready_to_open())
+	await _wait(1.0)
+	c.open() if c.in_reach() else null
+	h.move_to(c.position)
+	c.wanted = true
+	await _wait(2.0)
+	ok("one click walks over and opens it", c.opened and b.items.size() == loot.gear.size() and b.mats == loot.mats, "%d pieces" % b.items.size())
+	var had := b.items.size()
+	c.open()
+	ok("it opens only once", b.items.size() == had)
+	await _wait(2.0)
+	var deep: int = m.depth
+	h.move_to(c.way)
+	await _wait(3.0)
+	ok("the exit leads one depth down", m.depth == deep + 1 and m.room_i == 0 and m.chest == null)
 	m.enter(0)
 	var d: Dictionary = m.deeds()
 	ok("a new dungeon starts every deed at zero", Items.DEEDS.all(func(k): return d.has(k) and d[k] == 0), str(d))

@@ -4,6 +4,7 @@ extends Node3D
 const REACH := 2.3
 var spoils: Dictionary = {}  # what is inside, decided when it lands
 var opened := false
+var wanted := false          # clicked from afar: open on arrival
 var t := 0.0
 var fall := 9.0
 var lid := Node3D.new()
@@ -74,10 +75,15 @@ func open() -> void:
 			G.main.shake(0.1 + list[i].r * 0.15))
 	G.main.after(0.35 + list.size() * 0.4, func() -> void:
 		G.sfx.play("level", -6.0)
-		for p: Vector3 in [Vector3(4, 0, -4), Vector3(-4, 0, 4), Vector3(-4, 0, -4)]: # never under the hero's feet
-			way = p
-			if p.distance_to(G.flat(G.hero.position)) > 3.5 and p.distance_to(G.flat(position)) > 2.5:
-				break)
+		way = exit_for(G.flat(G.hero.position), G.flat(position)))
+
+## Never under the hero's feet, and never with the chest standing in between.
+static func exit_for(hero: Vector3, box: Vector3) -> Vector3:
+	var spots := [Vector3(4, 0, -4), Vector3(-4, 0, 4), Vector3(-4, 0, -4), Vector3(4, 0, 4)]
+	for p: Vector3 in spots:
+		if p.distance_to(hero) > 3.5 and p.distance_to(box) > 2.5 and Geometry3D.get_closest_point_to_segment(box, hero, p).distance_to(box) > 1.25:
+			return p
+	return spots[0] if spots[0].distance_to(hero) > spots[1].distance_to(hero) else spots[1]
 
 func _process(dt: float) -> void:
 	t += dt
@@ -92,6 +98,9 @@ func _process(dt: float) -> void:
 			G.fx.dust(position, 10, 0.9)
 	swing = move_toward(swing, 1.0 if opened else 0.0, dt * 4.0)
 	lid.rotation.x = 1.9 * swing * swing
+	if wanted and in_reach():
+		open()
+	wanted = wanted and G.hero.moving # any other order calls it off
 	pulse -= dt
 	if pulse <= 0 and fall <= 0:
 		pulse = 0.9

@@ -65,6 +65,7 @@ func _process(dt: float) -> void:
 		n += 1
 		get_viewport().get_texture().get_image().save_png("res://shots/%s%02d.png" % [tag, n])
 	if t > secs:
+		print("STUCK? hero %s goal %s moving %s lock %.1f foes %d chest %s" % [G.hero.position, G.hero.goal, G.hero.moving, G.hero.lock, G.foes.size(), [m.chest.position, m.chest.opened, m.chest.way] if m.chest else "none"])
 		_end("TIMEUP")
 		return
 	if not started:
@@ -130,7 +131,7 @@ func _process(dt: float) -> void:
 	if m.state == 3:
 		_end("DIED")
 		return
-	if m.depth > depth and not "--ui" in OS.get_cmdline_user_args():
+	if m.depth > depth and not testing:
 		_end("CLEARED DEPTH")
 		return
 	if m.state != 1: return

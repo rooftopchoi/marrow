@@ -1,7 +1,8 @@
 class_name Spoils
 extends Control
 ## What just came out of the chest, and the prompts that float over the chest and the exit.
-var loot: Array = []         # [definition, text, colour]
+var loot: Array = []         # [definition, text, colour]: gear, stones and chase items, one line each
+var bits: Array = []         # [definition, count]: materials, as a block of icons
 var loot_t := 99.0
 var t := 0.0
 
@@ -11,6 +12,7 @@ func _ready() -> void:
 
 func show_loot(s: Dictionary) -> void:
 	loot = []
+	bits = []
 	loot_t = 0.0
 	var gear: Array = s.gear.duplicate()
 	gear.sort_custom(func(a, b): return a.r > b.r)
@@ -20,6 +22,9 @@ func show_loot(s: Dictionary) -> void:
 	ids.sort_custom(func(a, b): return Items.defs[a].r > Items.defs[b].r)
 	for id in ids:
 		var e: Dictionary = Items.defs[id]
+		if e.kind == "material":
+			bits.append([e, s.mats[id]])
+			continue
 		loot.append([e, "%s  X%d" % [e.name, s.mats[id]], Items.RAR[e.r][1].lightened(0.2)])
 
 func _process(dt: float) -> void:
@@ -54,5 +59,10 @@ func _draw() -> void:
 			var r := Rect2(12 - (1 - a) * 120, y + i * 20, 16, 16)
 			Look.cell(self, r, loot[i][0])
 			Look.text(self, r.position + Vector2(22, 4), loot[i][1], loot[i][2])
-		if loot_t > 1.5:
-			Look.text(self, Vector2(12, y + loot.size() * 20 + 4), "[I] EQUIP AND CRAFT", Color.WHITE)
+		if loot_t > 0.3 + loot.size() * 0.18:
+			y += loot.size() * 20 + 4
+			for i in bits.size():
+				var r := Rect2(12 + (i % 7) * 25, y + i / 7 * 25, 22, 22)
+				Look.cell(self, r, bits[i][0])
+				Look.corner(self, r, str(bits[i][1]))
+			Look.text(self, Vector2(12, y + ceili(bits.size() / 7.0) * 25 + 4), "[I] EQUIP AND CRAFT", Color.WHITE)
