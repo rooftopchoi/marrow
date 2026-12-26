@@ -25,7 +25,8 @@ var rain: MultiMeshInstance3D
 func _mat(n: String) -> ShaderMaterial:
 	if not mats.has(n):
 		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/%s.gdshader" % n)
+		m.shader = load("res://shaders/%s.gdshader" % ("ground" if n == "mark" else n))
+		m.render_priority = {"ground": 20, "mark": -10}.get(n, 0)
 		if n != "p_spark" and n != "p_chunk" and n != "rain":
 			m.set_shader_parameter("noise_t", Art.noise)
 		mats[n] = m
@@ -154,7 +155,8 @@ func _shape(mesh: Mesh, mat: String, xf: Transform3D, col: Color, life: float, g
 func ground(kind: int, pos: Vector3, r: float, col: Color, life: float, yaw := 0.0, arg := 0.0, len2 := 0.0) -> MeshInstance3D:
 	var y := 0.03 + randf() * 0.02 + (0.03 if kind in [3, 4, 5, 9] else 0.0)
 	var b := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(r, 1, len2 if len2 > 0 else r))
-	var m := _shape(plane, "ground", Transform3D(b, Vector3(pos.x, y, pos.z)), Color(col, randf()), life)
+	# danger zones live on "ground", which draws after everything else; our own marks go under them
+	var m := _shape(plane, "ground" if kind in [3, 4, 5, 7, 9] else "mark", Transform3D(b, Vector3(pos.x, y, pos.z)), Color(col, randf()), life)
 	m.set_instance_shader_parameter("kind", kind)
 	m.set_instance_shader_parameter("arg", arg)
 	return m

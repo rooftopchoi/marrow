@@ -2,6 +2,7 @@ extends Node3D
 enum St {TITLE, PLAY, PICK, DEAD, WIN, GALLERY}
 const PITCH := 48.0          # camera elevation in play; portraits (title, gallery) sit lower
 const PITCH_LOW := 42.0
+const RES := 720.0           # height the 3D world renders at; the UI always draws at window resolution
 const VIEW := 10.0           # metres of height on screen at zoom 1
 ## Each room: name, subtitle, theme, seed, waves of [kind, count]
 const ROOMS := [
@@ -82,6 +83,8 @@ func _ready() -> void:
 	G.foes = []
 	Px.build()
 	Art.build()
+	Art.bake(self)
+	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.012, 0.010, 0.020)
@@ -129,7 +132,7 @@ func _ready() -> void:
 				cr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 				cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				post = ShaderMaterial.new()
-				post.shader = load("res://shaders/palette.gdshader")
+				post.shader = load("res://shaders/grade.gdshader")
 				cr.material = post
 				l.add_child(cr)
 			1:
@@ -138,6 +141,8 @@ func _ready() -> void:
 			2:
 				G.hud = Hud.new()
 				l.add_child(G.hud)
+	get_window().size_changed.connect(_fit)
+	_fit()
 	G.hero = Hero.new()
 	add_child(G.hero)
 	load_room(0)
@@ -149,6 +154,10 @@ func _ready() -> void:
 			bot = load("res://tools/bot.gd").new()
 			add_child(bot)
 			break
+
+## World resolution is fixed by RES; the window only decides how sharp the UI is.
+func _fit() -> void:
+	get_viewport().scaling_3d_scale = clampf(RES / maxf(get_window().size.y, 1), 0.25, 1.0)
 
 # ------------------------------------------------------------------ rooms & flow
 func load_room(i: int) -> void:
@@ -622,15 +631,15 @@ func _camera(rdt: float) -> void:
 		zoom = z
 	G.cam.size = VIEW * zoom
 	var s := trauma * trauma
-	var h := get_viewport().get_visible_rect().size.y
-	var px := G.cam.size / maxf(h, 1)
+	var px := G.cam.size / RES
+	var sh := 9.0 * RES / 360.0 * s
 	var at := focus + Vector3(0, 0.35 if state != St.GALLERY else (1.8 if gal == 4 else 0.75), 0)
 	var el := deg_to_rad(PITCH_LOW if state in [St.TITLE, St.GALLERY] else PITCH)
 	G.cam.basis = Basis.looking_at(-Vector3(cos(el) * sqrt(0.5), sin(el), cos(el) * sqrt(0.5)), Vector3.UP)
 	# snap to whole texels so static art never shimmers
 	var b := G.cam.basis
-	var x := roundf(at.dot(b.x) / px + sin(tt * 71.0) * 9.0 * s) * px
-	var y := roundf(at.dot(b.y) / px + sin(tt * 57.0 + 1.7) * 9.0 * s) * px
+	var x := roundf(at.dot(b.x) / px + sin(tt * 71.0) * sh) * px
+	var y := roundf(at.dot(b.y) / px + sin(tt * 57.0 + 1.7) * sh) * px
 	G.cam.position = b.x * x + b.y * y + b.z * (at.dot(b.z) + 34.0)
 
 func _exit_tree() -> void:

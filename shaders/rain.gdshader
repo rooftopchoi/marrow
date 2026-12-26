@@ -12,11 +12,11 @@ void vertex() {
 	p += wind * p.y + embers * vec3(sin(TIME + s.x * 30.0), 0.0, cos(TIME * 0.8 + s.z * 30.0)) * 0.5;
 	vec3 pv = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
 	vec2 d = normalize((VIEW_MATRIX * vec4(-wind.x, -1.0, -wind.z, 0.0)).xy);
-	vec2 sz = mix(vec2(0.026, 0.55), vec2(0.045), embers);
+	vec2 sz = mix(vec2(0.016, 0.62), vec2(0.040), embers);
 	VERTEX = pv + vec3(d * VERTEX.y * sz.y + vec2(d.y, -d.x) * VERTEX.x * sz.x, 0.0);
 	f = s.y;
 }
 void fragment() {
 	ALBEDO = mix(vec3(0.22, 0.27, 0.40) * (0.5 + f), vec3(1.4, 0.5 + 0.4 * f, 0.1), embers);
-	ALPHA = mix(0.55, 1.0, embers);
+	ALPHA = mix(0.42 * smoothstep(1.0, 0.2, abs(UV.y * 2.0 - 1.0)), smoothstep(0.5, 0.2, length(UV - 0.5)), embers);
 }

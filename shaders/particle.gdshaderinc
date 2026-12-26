@@ -14,7 +14,7 @@ void place(inout vec3 vert, mat4 model, mat4 view, vec4 cust, out float age, out
 	vec3 vel = cust.xyz * e + vec3(0.0, -b.x * t, 0.0);
 	vec3 p = p0 + disp + vec3(0.0, -0.5 * b.x * t * t, 0.0);
 	p.y = max(p.y, 0.05);
-	float s = max(mix(a.x, b.z, sqrt(age)), 0.034);
+	float s = max(mix(a.x, b.z, sqrt(age)), 0.026);
 	vec3 pv = (view * vec4(p, 1.0)).xyz;
 	vec2 vv = (view * vec4(vel, 0.0)).xy;
 	float sp = length(vv);

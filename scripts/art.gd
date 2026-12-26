@@ -16,6 +16,7 @@ static var noise: ImageTexture
 static var cobble: ImageTexture
 static var flags: ImageTexture
 static var brick: ImageTexture
+static var normals := {}       # albedo texture -> baked normal texture
 static var toon: ShaderMaterial
 static var cache := {}
 
@@ -85,14 +86,58 @@ static func build() -> void:
 	cobble = _blocks(9, 10, 17, [Color(0.25, 0.235, 0.29), Color(0.30, 0.28, 0.33), Color(0.21, 0.20, 0.26), Color(0.28, 0.24, 0.26)], Color(0.07, 0.06, 0.09), 5, fine, 0.0, Color(0.13, 0.17, 0.13))
 	flags = _blocks(32, 32, 48, [Color(0.31, 0.29, 0.33), Color(0.22, 0.20, 0.25), Color(0.27, 0.24, 0.26), Color(0.19, 0.17, 0.22)], Color(0.06, 0.05, 0.08), 9, g, 1.6, Color(0.20, 0.13, 0.11))
 	brick = _blocks(8, 13, 17, [Color(0.36, 0.23, 0.23), Color(0.30, 0.20, 0.22), Color(0.40, 0.26, 0.23), Color(0.25, 0.18, 0.21)], Color(0.09, 0.07, 0.10), 2, fine, 0.0, Color(0.16, 0.20, 0.16))
+	for t: ImageTexture in [cobble, flags, brick]:
+		var flat := Image.create_empty(4, 4, false, Image.FORMAT_RGB8)
+		flat.fill(Color(0.5, 0.5, 1.0))
+		normals[t] = ImageTexture.create_from_image(flat)
 	toon = ShaderMaterial.new()
 	toon.shader = load("res://shaders/toon.gdshader")
 	toon.set_shader_parameter("grime", noise)
+
+## Repaints the masonry at 1024 px on the GPU, with relief. The small versions from build() show until it is done.
+static func bake(host: Node) -> void:
+	if DisplayServer.get_name() == "headless" or cache.has("baked"):
+		return
+	cache.baked = true
+	var jobs := [
+		[cobble, {rows = 28.0, cols = 19.0, bevel = 0.34, seed = 5.0, c0 = Color(0.27, 0.255, 0.32), c1 = Color(0.33, 0.31, 0.365), c2 = Color(0.22, 0.21, 0.28), c3 = Color(0.31, 0.265, 0.28), gap = Color(0.055, 0.050, 0.075), moss = Color(0.13, 0.18, 0.12)}],
+		[flags, {rows = 8.0, cols = 6.0, bevel = 0.05, joint = 0.018, crack = 0.5, seed = 9.0, c0 = Color(0.43, 0.40, 0.445), c1 = Color(0.32, 0.29, 0.355), c2 = Color(0.39, 0.345, 0.36), c3 = Color(0.285, 0.26, 0.325), gap = Color(0.070, 0.058, 0.085), moss = Color(0.22, 0.13, 0.10)}],
+		[brick, {rows = 32.0, cols = 17.0, bevel = 0.20, seed = 2.0, c0 = Color(0.39, 0.25, 0.245), c1 = Color(0.32, 0.21, 0.23), c2 = Color(0.44, 0.285, 0.25), c3 = Color(0.265, 0.19, 0.22), gap = Color(0.080, 0.062, 0.088), moss = Color(0.15, 0.20, 0.15)}],
+	]
+	var out := []
+	for j: Array in jobs:
+		for i in 2:
+			var vp := SubViewport.new()
+			vp.size = Vector2i(1024, 1024)
+			vp.disable_3d = true
+			vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+			var r := ColorRect.new()
+			r.size = vp.size
+			var m := ShaderMaterial.new()
+			m.shader = load("res://shaders/bake_stone.gdshader")
+			m.set_shader_parameter("pass_", i)
+			for key: String in j[1]:
+				var v: Variant = j[1][key]
+				m.set_shader_parameter(key, Vector3(v.r, v.g, v.b) if v is Color else v)
+			r.material = m
+			vp.add_child(r)
+			host.add_child(vp)
+			out.append([vp, normals[j[0]] if i else j[0], i])
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	for o: Array in out:
+		var im: Image = o[0].get_texture().get_image()
+		im.convert(Image.FORMAT_RGB8)
+		im.generate_mipmaps()
+		o[1].set_image(im)
+		o[0].queue_free()
 
 static func env(tex: Texture2D, wet := 0.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/env.gdshader")
 	m.set_shader_parameter("tex", tex)
+	m.set_shader_parameter("nrm", normals[tex])
+	m.set_shader_parameter("relief", 1.0)
 	m.set_shader_parameter("grime", noise)
 	m.set_shader_parameter("wet", wet)
 	return m
