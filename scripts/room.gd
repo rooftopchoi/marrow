@@ -57,7 +57,7 @@ func _omni(p: Vector3, c: Color, e: float, r: float, fl := 0.0, shadow := false)
 func _lights(street: bool) -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, 62, 0) if street else Vector3(-50, -112, 0)
-	sun.light_color = Color(0.86, 0.88, 1.0) if street else Color(1.0, 0.82, 0.84)
+	sun.light_color = Color(0.86, 0.88, 1.0) if street else Color(0.84, 0.84, 0.98)
 	sun.light_energy = 1.45
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -92,18 +92,23 @@ func _arch(kk: Kit, t: Transform3D, hw: float, h: float, z: float, col: Color, e
 
 func _sign(t: Transform3D, s: String, c: Color, sz := 0.10) -> void:
 	k.xf = t
-	var W := s.length() * 6.0 * sz + 0.2
+	var u := sz * 0.72            # metres per glyph unit
+	var W := Ink.width(s, 10.0) * u + 0.2
 	k.mat(Color(0.07, 0.06, 0.09), 0.3, 0.8).box(Vector3(0, 0, -0.10), Vector3(W + 0.15, 9 * sz + 0.25, 0.12), 0.04)
 	k.mat(c.darkened(0.2), 0, 0.3, 0.6)
 	for y: float in [-1.0, 1.0]:
 		k.box(Vector3(0, y * (4.5 * sz + 0.08), -0.02), Vector3(W + 0.05, 0.04, 0.04), 0.0)
 	k.mat(c.lightened(0.25), 0, 0.3, 1.0)
-	for i in s.length():
-		var g := Px.grid(s[i])
-		for r in 7:
-			for b in 5:
-				if g[r][b]:
-					k.box(Vector3((i * 6 + b + 0.5) * sz - W * 0.5 + 0.1, (3.0 - r) * sz, 0.0), Vector3(sz, sz, 0.06), 0.0)
+	var x := -W * 0.5 + 0.1
+	for ch in s: # bent glass tube, one length per pen stroke
+		for st: Array in Ink.G_[ch]:
+			var pts := []
+			var rad := []
+			for i in range(0, st.size(), 2):
+				pts.append(Vector3(x + st[i] * u, (5.0 - st[i + 1]) * u, 0.0))
+				rad.append(sz * 0.42)
+			k.tube(pts, rad, 6)
+		x += Ink.adv(ch) * u
 
 func _cage(p: Vector3, h: float) -> void:
 	k.home().mat(Art.BLACK, 0.6, 0.5)

@@ -14,7 +14,7 @@ void light() {
 	}
 	DIFFUSE_LIGHT += LIGHT_COLOR / PI * b * (1.0 - v_wet * 0.6);
 	float shine = max(v_metal, v_wet);
-	if (shine > 0.02) {
+	if (shine > 0.08 && att > 0.02) {
 		float nh = max(dot(NORMAL, normalize(VIEW + LIGHT)), 0.0);
 		float sp = pow(nh, mix(22.0, 70.0, v_wet));
 		SPECULAR_LIGHT += LIGHT_COLOR / PI * (sp * 0.85 + smoothstep(0.55, 0.9, sp) * 0.6) * shine * min(att, 1.0);

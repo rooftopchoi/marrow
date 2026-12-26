@@ -4,6 +4,8 @@ render_mode blend_premul_alpha, unshaded;
 // Everything is a distance field in HUD units (y down, x = 0 at the centre), so it stays sharp at any size.
 uniform vec2 size = vec2(272.0, 64.0);
 uniform sampler2D noise_t : repeat_enable, filter_linear;
+uniform bool bake = false;          // true: paint only the cold iron, once, into iron_t
+uniform sampler2D iron_t : repeat_disable, filter_linear_mipmap;
 uniform vec4 cd = vec4(0.0);        // fraction of cooldown left: Q W E R
 uniform vec4 pop = vec4(0.0);       // 1 -> 0 just after a skill is ready again
 uniform float vpop = 0.0;
@@ -12,6 +14,7 @@ uniform float blue = 0.0;           // counter window open and E ready
 uniform float hp = 1.0;
 uniform float lag = 1.0;
 uniform float dash = 2.0;           // whole charges plus recharge fraction
+uniform int dash_max = 2;           // a third charge hangs outside the iron
 uniform float flask = 3.0;
 uniform float low = 0.0;            // health is low
 
@@ -40,7 +43,7 @@ float channel(vec2 p) {
 	float x = abs(p.x);
 	return max(abs(y) - 3.6 * (1.0 - smoothstep(70.0, 92.0, x)), x - 91.0);
 }
-vec2 dash_at(int i) { return vec2(i == 0 ? -86.0 : -96.0, i == 0 ? 35.0 : 37.5); }
+vec2 dash_at(int i) { return vec2(-86.0 - 10.0 * float(i), 35.0 + 2.5 * float(i)); }
 vec2 vial_at(int i) { return vec2(86.0 + float(i) * 9.0, 35.0 + float(i) * 1.2); }
 float shard(vec2 p) { p.x += p.y * 0.18; return mandorla(p, 3.0, 9.0, 5.5); }
 float vial(vec2 p) { return min(length(p - vec2(0.0, 1.8)) - 3.1, max(abs(p.x) - 1.1, abs(p.y + 3.0) - 2.6)); }
@@ -139,39 +142,45 @@ void fragment() {
 	vec2 p = UV * size - vec2(size.x * 0.5, 0.0);
 	float aa = fwidth(p.x) * 0.75;
 	vec4 o = vec4(0.0);
-	vec2 d = iron(p);
-	float nid; float nd = nails(p, nid);
-	float body = min(d.x, nd);
 	float n = texture(noise_t, p * 0.013 + 0.2).r;
 	float f = texture(noise_t, p * 0.060).r;
+	if (bake) {
+		vec2 d = iron(p);
+		float nid; float nd = nails(p, nid);
+		float body = min(d.x, nd);
+		// soft grounding shadow and an ink edge, so it holds on any floor
+		o.a = 0.62 * (1.0 - smoothstep(0.0, 5.5, body)) * (1.0 - smoothstep(0.0, 5.5, body));
+		over(o, vec3(0.012, 0.010, 0.018), 1.0 - smoothstep(0.7 - aa, 0.7 + aa, body));
+		float e = 0.35;
+		float h0 = relief(p);
+		vec3 N = normalize(vec3(h0 - relief(p + vec2(e, 0.0)), h0 - relief(p + vec2(0.0, e)), e * 0.9));
+		vec3 L = normalize(vec3(-0.35, -0.80, 0.55));
+		float lam = max(dot(N, L), 0.0);
+		float sp = pow(max(dot(N, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 26.0);
+		vec3 fe = mix(vec3(0.090, 0.088, 0.112), vec3(0.185, 0.178, 0.205), f);
+		fe = mix(fe, vec3(0.230, 0.095, 0.045), smoothstep(0.52, 0.70, n) * 0.75);
+		fe = mix(fe, vec3(0.160, 0.012, 0.018), smoothstep(0.60, 0.66, texture(noise_t, p * vec2(0.030, 0.006) + 0.6).r) * smoothstep(38.0, 52.0, p.y) * 0.8);
+		vec3 metal = fe * (0.32 + 1.75 * lam) + vec3(0.62, 0.60, 0.58) * sp * 0.75;
+		metal += vec3(0.55, 0.16, 0.04) * max(dot(N, normalize(vec3(V_AT - p, 9.0))), 0.0) * exp(-length(p - V_AT) * 0.045) * 0.14;
+		over(o, metal, (1.0 - smoothstep(-aa, aa, d.x)) * smoothstep(-aa, aa, d.y));
+		COLOR = o;
+	} else {
+	o = texture(iron_t, UV);
+	vec2 rv = p - V_AT;
+	float near = length(rv);
+	o.rgb += o.rgb * vec3(2.6, 0.9, 0.3) * wrath * exp(-near * 0.055);                       // ember light on the iron
+	if (blue > 0.0) o.rgb += (o.rgb * 2.0 + 0.03 * o.a) * vec3(0.3, 0.9, 2.2) * blue * exp(-max(slot(p - slot_at(2)), 0.0) * 0.16);
 
-	// soft grounding shadow and an ink edge, so it holds on any floor
-	o.a = 0.62 * (1.0 - smoothstep(0.0, 5.5, body)) * (1.0 - smoothstep(0.0, 5.5, body));
-	over(o, vec3(0.012, 0.010, 0.018), 1.0 - smoothstep(0.7 - aa, 0.7 + aa, body));
-
-	// iron
-	float e = 0.35;
-	float h0 = relief(p);
-	vec3 N = normalize(vec3(h0 - relief(p + vec2(e, 0.0)), h0 - relief(p + vec2(0.0, e)), e * 0.9));
-	vec3 L = normalize(vec3(-0.35, -0.80, 0.55));
-	float lam = max(dot(N, L), 0.0);
-	float sp = pow(max(dot(N, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 26.0);
-	vec3 fe = mix(vec3(0.090, 0.088, 0.112), vec3(0.185, 0.178, 0.205), f);
-	fe = mix(fe, vec3(0.230, 0.095, 0.045), smoothstep(0.52, 0.70, n) * 0.75);
-	fe = mix(fe, vec3(0.160, 0.012, 0.018), smoothstep(0.60, 0.66, texture(noise_t, p * vec2(0.030, 0.006) + 0.6).r) * smoothstep(38.0, 52.0, p.y) * 0.8);
-	float ember = mix(0.25, 1.0, wrath) * exp(-length(p - V_AT) * 0.045);
-	vec3 metal = fe * (0.32 + 1.75 * lam) + vec3(0.62, 0.60, 0.58) * sp * 0.75;
-	metal += vec3(0.55, 0.16, 0.04) * max(dot(N, normalize(vec3(V_AT - p, 9.0))), 0.0) * ember * 0.40;
-	vec2 eq = p - slot_at(2);
-	metal += vec3(0.20, 0.55, 1.30) * blue * exp(-max(slot(eq), 0.0) * 0.16) * (0.25 + lam);
-	over(o, metal, (1.0 - smoothstep(-aa, aa, d.x)) * smoothstep(-aa, aa, d.y));
-
+	if (near > V_R && near < V_R + 26.0 && p.y < V_AT.y + 14.0) {
+	float nid; float nd = nails(p, nid);
 	// the halo: nails catch fire one by one as Wrath fills
 	float lit = smoothstep(nid * 0.8, nid * 0.8 + 0.2, wrath);
 	float nl = clamp(0.55 - nd * 0.45, 0.0, 1.0);
 	vec3 nc = mix(mix(vec3(0.24, 0.12, 0.07), vec3(0.34, 0.33, 0.37), f) * (0.45 + nl), mix(vec3(0.95, 0.22, 0.03), vec3(1.0, 0.80, 0.36), nl), lit);
-	over(o, nc, (1.0 - smoothstep(-aa, aa, nd)) * step(0.0, d.y));
-	o.rgb += vec3(0.80, 0.20, 0.03) * lit * exp(-max(nd, 0.0) * 0.75) * 0.40 * step(0.0, d.y);
+	float clear_ = smoothstep(V_R + 2.0, V_R + 3.4, near) * step(1.0, min(slot(p - slot_at(1)), slot(p - slot_at(2))));
+	over(o, nc, (1.0 - smoothstep(-aa, aa, nd)) * clear_);
+	o.rgb += vec3(0.80, 0.20, 0.03) * lit * exp(-max(nd, 0.0) * 0.75) * 0.40 * clear_;
+	}
 
 	// settings for Q W E R
 	for (int i = 0; i < 4; i++) {
@@ -248,9 +257,10 @@ void fragment() {
 		g *= 0.55 + 0.45 * smoothstep(0.0, -1.6, c);
 		over(o, g, 1.0 - smoothstep(-aa, aa, c));
 	}
-	for (int i = 0; i < 2; i++) {
+	for (int i = 0; i < dash_max; i++) {
 		vec2 q = p - dash_at(i);
 		float s = shard(q);
+		if (i > 1) over(o, mix(vec3(0.012, 0.010, 0.018), vec3(0.20, 0.19, 0.22), smoothstep(1.7, 0.9, s)), 1.0 - smoothstep(1.8 - aa, 1.8 + aa, s));
 		if (s > 1.0) continue;
 		float fl = clamp(dash - float(i), 0.0, 1.0);
 		float w = smoothstep(-0.4, 0.4, q.y - mix(5.5, -9.2, fl));
@@ -268,4 +278,5 @@ void fragment() {
 		over(o, g, 1.0 - smoothstep(-aa, aa, s));
 	}
 	COLOR = o;
+	}
 }

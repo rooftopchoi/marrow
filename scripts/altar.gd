@@ -22,6 +22,30 @@ func _ready() -> void:
 	words.mouse_filter = MOUSE_FILTER_IGNORE
 	words.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	words.draw.connect(_words)
+	_forge()
+
+## The iron never changes, so it is painted once at high resolution.
+func _forge() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var vp := SubViewport.new()
+	vp.size = Vector2i(SIZE * 6)
+	vp.disable_3d = true
+	vp.transparent_bg = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var r := ColorRect.new()
+	r.size = vp.size
+	var m: ShaderMaterial = mat.duplicate()
+	m.set_shader_parameter("bake", true)
+	r.material = m
+	vp.add_child(r)
+	add_child(vp)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var im := vp.get_texture().get_image()
+	im.generate_mipmaps()
+	mat.set_shader_parameter("iron_t", ImageTexture.create_from_image(im))
+	vp.queue_free()
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, SIZE), Color.WHITE)
@@ -50,7 +74,10 @@ func _process(dt: float) -> void:
 	mat.set_shader_parameter("blue", (0.80 + 0.20 * sin(Time.get_ticks_msec() * 0.022)) if h.cds.E <= 0 and G.foes.any(func(e): return e.blue) else 0.0)
 	mat.set_shader_parameter("hp", h.hp / h.max_hp)
 	mat.set_shader_parameter("lag", h.hp_lag / h.max_hp)
-	mat.set_shader_parameter("dash", h.dashes + (clampf(1.0 - h.dash_cd / 1.7, 0, 0.98) if h.dashes < 2 else 0.0))
+	var most: int = h.get("dash_max") if "dash_max" in h else 2
+	var wait: float = h.get("dash_wait") if "dash_wait" in h else 1.7
+	mat.set_shader_parameter("dash_max", most)
+	mat.set_shader_parameter("dash", h.dashes + (clampf(1.0 - h.dash_cd / wait, 0, 0.98) if h.dashes < most else 0.0))
 	mat.set_shader_parameter("flask", float(h.flasks))
 	mat.set_shader_parameter("low", 1.0 if h.hp < h.max_hp * 0.25 and not h.dead else 0.0)
 	words.queue_redraw()

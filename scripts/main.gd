@@ -2,7 +2,7 @@ extends Node3D
 enum St {TITLE, PLAY, PICK, DEAD, WIN, GALLERY}
 const PITCH := 48.0          # camera elevation in play; portraits (title, gallery) sit lower
 const PITCH_LOW := 42.0
-const RES := 720.0           # height the 3D world renders at; the UI always draws at window resolution
+const RES := [720.0, 648.0, 576.0] # heights the 3D world may render at; the UI always draws at window resolution
 const VIEW := 10.0           # metres of height on screen at zoom 1
 ## Each room: name, subtitle, theme, seed, waves of [kind, count]
 const ROOMS := [
@@ -46,6 +46,12 @@ var bullets: Array = []
 var stop_t := 0.0
 var slow_t := 0.0
 var last_us := 0
+var res_i := 0
+var pin := false               # true keeps the current world height
+var pace_t := -5.0
+var pace_bad := 0
+var pace_n := 0
+var pace_late := 0
 var fixed_step := false     # staged captures: ignore the wall clock
 var trauma := 0.0
 var focus := Vector3.ZERO
@@ -64,7 +70,8 @@ var backs := 0.0
 var kills := 0
 var counters := 0
 var cards: Array = []
-var post: ShaderMaterial
+var post: ShaderMaterial      # vignette, hurt, flash, dark: a plain overlay
+var shock: ColorRect          # colour split and ink: visible only while they run
 var fl := 0.0
 var fl_col := Color.WHITE
 var hurt := 0.0
@@ -81,7 +88,6 @@ func _ready() -> void:
 	randomize()
 	G.main = self
 	G.foes = []
-	Px.build()
 	Art.build()
 	Art.bake(self)
 	Ink.bake(self)
@@ -98,6 +104,8 @@ func _ready() -> void:
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 0.95
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	env.adjustment_enabled = true
+	env.adjustment_color_correction = Art.grade_lut()
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -136,6 +144,11 @@ func _ready() -> void:
 				post.shader = load("res://shaders/grade.gdshader")
 				cr.material = post
 				l.add_child(cr)
+				shock = cr.duplicate()
+				shock.material = ShaderMaterial.new()
+				shock.material.shader = load("res://shaders/shock.gdshader")
+				l.add_child(shock)
+				l.move_child(shock, 0)
 			1:
 				G.nums = DamageNumbers.new()
 				l.add_child(G.nums)
@@ -156,11 +169,32 @@ func _ready() -> void:
 			add_child(bot)
 			break
 
-## World resolution is fixed by RES; the window only decides how sharp the UI is.
 func _fit() -> void:
-	get_viewport().scaling_3d_scale = clampf(RES / maxf(get_window().size.y, 1), 0.25, 1.0)
+	get_viewport().scaling_3d_scale = clampf(RES[res_i] / maxf(get_window().size.y, 1), 0.25, 1.0)
 
-# ------------------------------------------------------------------ rooms & flow
+## If fights keep missing 60 FPS, render the world one step smaller. It never steps back up, so it cannot flicker.
+## The first seconds of a room don't count (the GPU is still clocking up), and one bad spell is not enough.
+func _pace(rdt: float) -> void:
+	if pin or fixed_step or state != St.PLAY or res_i >= RES.size() - 1 or DisplayServer.get_name() == "headless":
+		pace_t = -5.0
+		pace_bad = 0
+		return
+	pace_t += rdt
+	if pace_t < 0:
+		return
+	pace_n += 1
+	if rdt > 0.0215:
+		pace_late += 1
+	if pace_t >= 4.0:
+		pace_bad = pace_bad + 1 if pace_late > pace_n * 0.10 else 0
+		if pace_bad >= 2:
+			res_i += 1
+			pace_bad = 0
+			_fit()
+		pace_t = 0.0
+		pace_n = 0
+		pace_late = 0
+
 func load_room(i: int) -> void:
 	room_i = i
 	for e in G.foes:
@@ -178,7 +212,7 @@ func load_room(i: int) -> void:
 	add_child(G.room)
 	G.room.build(r.theme, r.seed)
 	G.fx.weather(r.theme == "chapel")
-	env.ambient_light_color = Color(0.46, 0.44, 0.60) if r.theme == "street" else Color(0.62, 0.48, 0.60)
+	env.ambient_light_color = Color(0.46, 0.44, 0.60) if r.theme == "street" else Color(0.46, 0.46, 0.62)
 	G.hero.position = Vector3(1.5, 0, 1.5)
 	G.hero.goal = G.hero.position
 	G.hero.moving = false
@@ -188,6 +222,7 @@ func load_room(i: int) -> void:
 	focus = G.hero.position
 	wave_i = 0
 	between = 1.8
+	pace_t = -5.0
 
 func goto(cb: Callable) -> void:
 	if fade_to < 1.0:
@@ -522,6 +557,7 @@ func _process(dt: float) -> void:
 	last_us = us
 	if fixed_step or DisplayServer.get_name() == "headless":
 		rdt = dt / maxf(Engine.time_scale, 0.01)
+	_pace(rdt)
 	stop_t = maxf(0, stop_t - rdt)
 	slow_t = maxf(0, slow_t - rdt)
 	var ts := 1.0
@@ -583,8 +619,10 @@ func _process(dt: float) -> void:
 	ink_t = maxf(0, ink_t - rdt)
 	post.set_shader_parameter("flash", Color(fl_col, fl if fl > 0.15 else 0.0))
 	post.set_shader_parameter("hurt", maxf(hurt, 0.4 if G.hero.hp < G.hero.max_hp * 0.25 and state == St.PLAY else 0.0))
-	post.set_shader_parameter("split", splt)
-	post.set_shader_parameter("ink", 1.0 if ink_t > 0 else 0.0)
+	shock.visible = splt > 0.02 or ink_t > 0
+	if shock.visible:
+		shock.material.set_shader_parameter("split", splt)
+		shock.material.set_shader_parameter("ink", 1.0 if ink_t > 0 else 0.0)
 	post.set_shader_parameter("dark", maxf(maxf(dark * 0.7, 0.75 if state == St.PICK or paused else 0.0), 0.6 if state == St.DEAD else 0.0))
 
 func _bullets(dt: float) -> void:
@@ -632,8 +670,8 @@ func _camera(rdt: float) -> void:
 		zoom = z
 	G.cam.size = VIEW * zoom
 	var s := trauma * trauma
-	var px := G.cam.size / RES
-	var sh := 9.0 * RES / 360.0 * s
+	var px: float = G.cam.size / RES[res_i]
+	var sh: float = 9.0 * RES[res_i] / 360.0 * s
 	var at := focus + Vector3(0, 0.35 if state != St.GALLERY else (1.8 if gal == 4 else 0.75), 0)
 	var el := deg_to_rad(PITCH_LOW if state in [St.TITLE, St.GALLERY] else PITCH)
 	G.cam.basis = Basis.looking_at(-Vector3(cos(el) * sqrt(0.5), sin(el), cos(el) * sqrt(0.5)), Vector3.UP)

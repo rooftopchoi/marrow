@@ -1,30 +1,12 @@
 shader_type spatial;
 render_mode unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
 uniform sampler2D noise_t : repeat_enable, filter_linear;
+uniform sampler2D cells_t : repeat_enable, filter_linear;   // baked: distance to the nearest crack
 instance uniform vec4 tint = vec4(1.0);
 instance uniform float prog = 0.0;
 instance uniform int kind = 0; // 0 shock 1 crack 2 sigil 3 tele-circle 4 tele-cone 5 tele-line 6 blood 7 facing 8 hero ring 9 tele-donut 10 scorch cut
 instance uniform float arg = 0.0;
 float ln(float d, float w, float aa) { return 1.0 - smoothstep(w - aa * 0.5, w + aa, abs(d)); }
-vec2 h2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
-// distance to the nearest cell wall: reads as split stone
-float cells(vec2 p) {
-	vec2 g = floor(p), f = fract(p), mr = vec2(0.0);
-	float md = 8.0;
-	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-		vec2 o = vec2(float(i), float(j));
-		vec2 r = o + h2(g + o) - f;
-		float d = dot(r, r);
-		if (d < md) { md = d; mr = r; }
-	}
-	float e = 8.0;
-	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-		vec2 o = vec2(float(i), float(j));
-		vec2 r = o + h2(g + o) - f;
-		if (dot(mr - r, mr - r) > 0.0001) e = min(e, dot(0.5 * (mr + r), normalize(r - mr)));
-	}
-	return e;
-}
 void fragment() {
 	vec2 q = UV * 2.0 - 1.0;
 	float r = length(q);
@@ -44,8 +26,7 @@ void fragment() {
 		a = max(lip * (0.6 + 0.4 * fade), tail * 0.55) * fade * step(r, 1.0);
 		c = mix(tint.rgb * 0.75, vec3(1.35, 1.25, 1.1), lip * (1.0 - prog));
 	} else if (kind == 1) {
-		vec2 wp = q + (vec2(n, texture(noise_t, UV * 0.4 + 0.5).r) - 0.5) * 0.35;
-		float e = cells(wp * (2.6 + 0.5 * arg) + tint.a * 37.0);
+		float e = texture(cells_t, q * 0.33 + tint.a * 4.7).r * 0.5;
 		float reach = smoothstep(0.98, 0.25, r + (n - 0.5) * 0.7);
 		float open_ = smoothstep(0.0, 0.05, prog);
 		float w = 0.055 * reach * open_;

@@ -17,12 +17,16 @@ var picked := -1
 var end_t := 0.0
 var t := 0.0
 var rects: Array[Rect2] = []
+var boss_bar := Forge.channel()
+var title_box := Forge.panel()
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
-	texture_filter = TEXTURE_FILTER_NEAREST
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(Altar.new())
+	add_child(boss_bar)
+	add_child(title_box)
 
 func announce(a: String, b: String) -> void:
 	ann = [a, b]
@@ -58,7 +62,7 @@ func _process(dt: float) -> void:
 	queue_redraw()
 
 func _r(x: float, y: float, w: float, h: float, c: Color) -> void:
-	draw_rect(Rect2(roundf(x), roundf(y), roundf(w), roundf(h)), c)
+	draw_rect(Rect2(x, y, w, h), c)
 
 ## Wrought-iron frame with spiked corners.
 func _frame(r: Rect2, c := Color("454563"), fill := Color(0.03, 0.025, 0.045, 0.92)) -> void:
@@ -85,11 +89,12 @@ func _bar(r: Rect2, v: float, lag: float, ramp: Array) -> void:
 func _draw() -> void:
 	var m = G.main
 	rects.clear()
+	boss_bar.visible = false
+	title_box.visible = m.state == 0
 	match m.state:
 		0: _title()
 		5: _gallery()
 		_:
-			_foebars()
 			_bottom()
 			_boss()
 			_combo()
@@ -108,18 +113,6 @@ func _draw() -> void:
 			for i in int(size.x / 12) + 1:
 				draw_colored_polygon([Vector2(i * 12, h), Vector2(i * 12 + 12, h), Vector2(i * 12 + 6, h + 10)], INK)
 				draw_colored_polygon([Vector2(i * 12, size.y - h), Vector2(i * 12 + 12, size.y - h), Vector2(i * 12 + 6, size.y - h - 10)], INK)
-
-func _foebars() -> void:
-	for e in G.foes:
-		if e.boss or e.hurt_t <= 0:
-			continue
-		var p: Vector2 = G.cam.unproject_position(e.position + Vector3(0, e.tall + 0.25, 0)).round()
-		var w := 40.0 if e.big else 20.0
-		_r(p.x - w / 2 - 1, p.y - 1, w + 2, 5 if not e.big else 8, INK)
-		_r(p.x - w / 2, p.y, w * clampf(e.hp_lag / e.max_hp, 0, 1), 3, Color("f2e0b8"))
-		_r(p.x - w / 2, p.y, w * clampf(e.hp / e.max_hp, 0, 1), 3, Color("d63a2a"))
-		if e.big:
-			_r(p.x - w / 2, p.y + 4, w * (1.0 - e.stag / e.stag_max) if e.broken <= 0 else 0.0, 2, Color("ab74dc"))
 
 func _bottom() -> void:
 	var h: Hero = G.hero
@@ -149,18 +142,15 @@ func _boss() -> void:
 		var ramps := [["7a0f1c", "ab1c22", "f2664a"], ["b8400f", "e86a12", "ffc94a"], ["452070", "7440a8", "ab74dc"], ["10395a", "14618a", "4fd4dc"], ["2f4d35", "527544", "c5cf74"]]
 		var r0: Array = ramps[lay % 5].map(func(s): return Color(s))
 		var r := Rect2(x, 22, w, 10)
-		_bar(r, f, clampf(e.hp_lag / per - (lay - 1), 0, 1), r0)
-		if lay > 1:
-			var u: Color = Color(ramps[(lay + 4) % 5][0])
-			_r(r.position.x + w * f, r.position.y, w * (1 - f), r.size.y, u.darkened(0.35))
-			var lg := clampf(e.hp_lag / per - (lay - 1), 0, 1)
-			if lg > f:
-				_r(r.position.x + w * f, r.position.y, w * (lg - f), r.size.y, Color("f2e0b8"))
-		Px.text(self, Vector2(x, 9), "THE SEXTON", BONE)
-		Px.head(self, Vector2(x + w + 6, 17), "X%d" % lay, 0, 0.85, 0)
+		var u: Color = Color(ramps[(lay + 4) % 5][0]).darkened(0.35) if lay > 1 else Color("0f0b12")
+		boss_bar.visible = true
+		boss_bar.fit(r)
+		boss_bar.pour(f, clampf(e.hp_lag / per - (lay - 1), 0, 1), r0[0], r0[1], u)
+		Px.text(self, Vector2(size.x * 0.5, 8), "THE SEXTON", BONE, 1.15, 1)
+		Px.head(self, Vector2(x + w + 10, 17), "X%d" % lay, 0, 0.8, 0)
 		Px.text(self, Vector2(size.x * 0.5, 23), G.commas(int(hp)), Color.WHITE, 1, 1)
-		var s := Rect2(x + 20, 38, w - 40, 3)
-		draw_rect(s.grow(1), INK)
+		var s := Rect2(x + 30, 38, w - 60, 3)
+		draw_colored_polygon([s.position + Vector2(-9, 1.5), s.position + Vector2(-1, -1), Vector2(s.end.x + 1, s.position.y - 1), Vector2(s.end.x + 9, s.position.y + 1.5), s.end + Vector2(1, 1), Vector2(s.position.x - 1, s.end.y + 1)], INK)
 		if e.broken > 0:
 			_r(s.position.x, s.position.y, s.size.x * e.broken / 6.0, 3, Color("fff0a0") if int(t * 12) % 2 else Color("fb9a24"))
 			Px.text(self, Vector2(size.x * 0.5, 45), "STAGGERED  DAMAGE UP", Color("ffc94a"), 1, 1)
@@ -320,15 +310,14 @@ func _dead() -> void:
 
 func _title() -> void:
 	var cx := roundf(size.x * 0.5)
-	var lg := Px.logo.get_size()
 	for i in 6:
 		_r(0, 0, size.x, 150 - i * 14, Color(0.02, 0.015, 0.03, 0.13))
-	draw_texture(Px.logo, Vector2(cx - lg.x * 0.5, 34).round())
+	_logo(Vector2(cx, 40))
 	Px.text(self, Vector2(cx, 118), "THE CITY MADE YOU HOLY. MAKE IT REGRET THAT.", BONE, 1, 1)
 	var rows := [["RIGHT MOUSE", "MOVE"], ["LEFT MOUSE", "THREE-HIT COMBO"], ["Q W E R", "SKILLS, AIMED AT THE CURSOR"], ["E", "BLUE GLOW? COUNTER FROM THE FRONT"], ["V", "LAST RITES, WHEN WRATH IS FULL"], ["SPACE  F", "DASH, TWO CHARGES  /  DRINK"]]
 	var y := 206.0
 	cx = 168
-	_frame(Rect2(cx - 150, y, 300, rows.size() * 12 + 10))
+	title_box.fit(Rect2(cx - 145, y, 278, rows.size() * 12 + 10))
 	for i in rows.size():
 		Px.text(self, Vector2(cx - 60, y + 6 + i * 12), rows[i][0], Color("4a8cff") if i == 3 else Color("fb9a24"), 1, 2)
 		Px.text(self, Vector2(cx - 48, y + 6 + i * 12), rows[i][1], Color("e8ebee"))
@@ -336,6 +325,18 @@ func _title() -> void:
 		Px.head(self, Vector2(cx, 300), "CLICK TO DESCEND", 1, 0.8)
 	gal_btn = Rect2(cx - 62, 334, 124, 14)
 	Px.text(self, Vector2(cx, 337), "[G] CHARACTER GALLERY", Color.WHITE if gal_btn.has_point(get_local_mouse_position()) else DIM, 1, 1)
+
+## The name in blood-shaded lettering, running at the foot of some strokes.
+func _logo(p: Vector2) -> void:
+	var s := "GUTTERSAINT"
+	var h := 58.0
+	var x := p.x - Ink.width(s, h) * 0.5
+	for d: Array in [[8, 17.0], [37, 9.0], [75, 24.0], [118, 12.0], [152, 20.0], [189, 8.0], [214, 26.0], [262, 13.0], [301, 21.0], [338, 10.0], [377, 18.0]]:
+		var q := Vector2(x + d[0], p.y + h * 0.93)
+		draw_colored_polygon([q + Vector2(-1.7, 0), q + Vector2(1.7, 0), q + Vector2(0.7, d[1] * 0.8), q + Vector2(0, d[1]), q + Vector2(-0.7, d[1] * 0.8)], Color("5a0a14"))
+		draw_circle(q + Vector2(0, d[1] - 1.0), 1.3, Color("7a0f1c"))
+	Ink.text(self, p + Vector2(2.5, 3.5), s, h, Color(0, 0, 0, 0.6), 1, Color(0, 0, 0, 0.35))
+	Ink.text(self, p, s, h, Color("f2e0b8"), 1, Color("0b0910"), Color("8a121c"))
 
 func _gallery() -> void:
 	var c: Array = G.main.CAST[G.main.gal]

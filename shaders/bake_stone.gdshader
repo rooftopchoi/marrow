@@ -1,6 +1,6 @@
 shader_type canvas_item;
 // Runs once at start-up: paints a tileable masonry texture (albedo or normal) for Art.
-uniform int pass_ = 0;          // 0 albedo, 1 normal
+uniform int pass_ = 0;          // 0 albedo, 1 normal, 2 crack distance for ground marks
 uniform float rows = 28.0;
 uniform float cols = 19.0;
 uniform float bevel = 0.22;     // how round each stone is, in stone heights
@@ -50,7 +50,26 @@ float stone(vec2 uv, out float id, out float e) {
 	hh -= smoothstep(0.62, 0.72, fbm(uv + 0.61, 40.0)) * 0.22;   // chips
 	return max(hh, 0.0);
 }
+// distance to the nearest wall of an 8x8 tileable cell pattern: reads as split stone
+float cells(vec2 uv) {
+	uv += (vec2(fbm(uv, 8.0), fbm(uv + 0.37, 8.0)) - 0.5) * 0.11;
+	vec2 p = uv * 8.0, g = floor(p), f = fract(p), mr = vec2(0.0);
+	float md = 8.0, e = 8.0;
+	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+		vec2 o = vec2(float(i), float(j)), c = mod(g + o, 8.0);
+		vec2 r = o + vec2(h1(c + 3.0), h1(c + 19.0)) - f;
+		if (dot(r, r) < md) { md = dot(r, r); mr = r; }
+	}
+	for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+		vec2 o = vec2(float(i), float(j)), c = mod(g + o, 8.0);
+		vec2 r = o + vec2(h1(c + 3.0), h1(c + 19.0)) - f;
+		if (dot(mr - r, mr - r) > 0.0001) e = min(e, dot(0.5 * (mr + r), normalize(r - mr)));
+	}
+	return e;
+}
 void fragment() {
+	if (pass_ == 2) COLOR = vec4(vec3(cells(UV) * 2.0), 1.0);
+	else {
 	float id, e;
 	float h = stone(UV, id, e);
 	if (pass_ == 1) {
@@ -70,5 +89,6 @@ void fragment() {
 		c = mix(m, c, smoothstep(-0.02, 0.035, e));
 		c = mix(c, moss * (0.7 + 0.7 * fine), smoothstep(0.56, 0.68, fbm(UV + 0.8, 12.0)) * (1.0 - smoothstep(0.02, 0.22, e)) * 0.9);
 		COLOR = vec4(c, 1.0);
+	}
 	}
 }

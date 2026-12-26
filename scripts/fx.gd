@@ -29,6 +29,8 @@ func _mat(n: String) -> ShaderMaterial:
 		m.render_priority = {"ground": 20, "mark": -10}.get(n, 0)
 		if n != "p_spark" and n != "p_chunk" and n != "rain":
 			m.set_shader_parameter("noise_t", Art.noise)
+		if n in ["ground", "mark"]:
+			m.set_shader_parameter("cells_t", Art.cells)
 		mats[n] = m
 	return mats[n]
 

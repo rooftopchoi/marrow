@@ -16,6 +16,7 @@ static var noise: ImageTexture
 static var cobble: ImageTexture
 static var flags: ImageTexture
 static var brick: ImageTexture
+static var cells: ImageTexture    # crack pattern for ground marks
 static var normals := {}       # albedo texture -> baked normal texture
 static var toon: ShaderMaterial
 static var cache := {}
@@ -86,6 +87,9 @@ static func build() -> void:
 	cobble = _blocks(9, 10, 17, [Color(0.25, 0.235, 0.29), Color(0.30, 0.28, 0.33), Color(0.21, 0.20, 0.26), Color(0.28, 0.24, 0.26)], Color(0.07, 0.06, 0.09), 5, fine, 0.0, Color(0.13, 0.17, 0.13))
 	flags = _blocks(32, 32, 48, [Color(0.31, 0.29, 0.33), Color(0.22, 0.20, 0.25), Color(0.27, 0.24, 0.26), Color(0.19, 0.17, 0.22)], Color(0.06, 0.05, 0.08), 9, g, 1.6, Color(0.20, 0.13, 0.11))
 	brick = _blocks(8, 13, 17, [Color(0.36, 0.23, 0.23), Color(0.30, 0.20, 0.22), Color(0.40, 0.26, 0.23), Color(0.25, 0.18, 0.21)], Color(0.09, 0.07, 0.10), 2, fine, 0.0, Color(0.16, 0.20, 0.16))
+	var none := Image.create_empty(4, 4, false, Image.FORMAT_R8)
+	none.fill(Color.WHITE)
+	cells = ImageTexture.create_from_image(none)
 	for t: ImageTexture in [cobble, flags, brick]:
 		var flat := Image.create_empty(4, 4, false, Image.FORMAT_RGB8)
 		flat.fill(Color(0.5, 0.5, 1.0))
@@ -101,14 +105,15 @@ static func bake(host: Node) -> void:
 	cache.baked = true
 	var jobs := [
 		[cobble, {rows = 28.0, cols = 19.0, bevel = 0.34, seed = 5.0, c0 = Color(0.27, 0.255, 0.32), c1 = Color(0.33, 0.31, 0.365), c2 = Color(0.22, 0.21, 0.28), c3 = Color(0.31, 0.265, 0.28), gap = Color(0.055, 0.050, 0.075), moss = Color(0.13, 0.18, 0.12)}],
-		[flags, {rows = 8.0, cols = 6.0, bevel = 0.05, joint = 0.018, crack = 0.5, seed = 9.0, c0 = Color(0.43, 0.40, 0.445), c1 = Color(0.32, 0.29, 0.355), c2 = Color(0.39, 0.345, 0.36), c3 = Color(0.285, 0.26, 0.325), gap = Color(0.070, 0.058, 0.085), moss = Color(0.22, 0.13, 0.10)}],
+		[flags, {rows = 8.0, cols = 6.0, bevel = 0.05, joint = 0.018, crack = 0.5, seed = 9.0, c0 = Color(0.270, 0.310, 0.345), c1 = Color(0.200, 0.232, 0.280), c2 = Color(0.250, 0.272, 0.292), c3 = Color(0.180, 0.212, 0.262), gap = Color(0.038, 0.044, 0.062), moss = Color(0.22, 0.13, 0.10)}],
 		[brick, {rows = 32.0, cols = 17.0, bevel = 0.20, seed = 2.0, c0 = Color(0.39, 0.25, 0.245), c1 = Color(0.32, 0.21, 0.23), c2 = Color(0.44, 0.285, 0.25), c3 = Color(0.265, 0.19, 0.22), gap = Color(0.080, 0.062, 0.088), moss = Color(0.15, 0.20, 0.15)}],
 	]
+	jobs.append([cells, {pass_ = 2, seed = 4.0}])
 	var out := []
 	for j: Array in jobs:
-		for i in 2:
+		for i in (1 if j[0] == cells else 2):
 			var vp := SubViewport.new()
-			vp.size = Vector2i(1024, 1024)
+			vp.size = Vector2i(1024, 1024) if j[0] != cells else Vector2i(512, 512)
 			vp.disable_3d = true
 			vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 			var r := ColorRect.new()
@@ -127,10 +132,30 @@ static func bake(host: Node) -> void:
 	await RenderingServer.frame_post_draw
 	for o: Array in out:
 		var im: Image = o[0].get_texture().get_image()
-		im.convert(Image.FORMAT_RGB8)
+		im.convert(Image.FORMAT_RGB8 if o[1] != cells else Image.FORMAT_R8)
 		im.generate_mipmaps()
 		o[1].set_image(im)
 		o[0].queue_free()
+
+## Cold shadows, ember highlights, a little more contrast.
+static func grade_lut() -> ImageTexture3D:
+	const D := 24
+	var slices: Array[Image] = []
+	for b in D:
+		var im := Image.create_empty(D, D, false, Image.FORMAT_RGB8)
+		for g in D:
+			for r in D:
+				var c := Vector3(r, g, b) / (D - 1)
+				var l := c.dot(Vector3(0.30, 0.59, 0.11))
+				c = Vector3.ONE * l + (c - Vector3.ONE * l) * (1.0 + 0.10 * smoothstep(0.05, 0.4, l))
+				c *= Vector3(0.84, 0.92, 1.14).lerp(Vector3(1.05, 1.0, 0.93), smoothstep(0.02, 0.45, l))
+				var s := c.clamp(Vector3.ZERO, Vector3.ONE)
+				c = c.lerp(s * s * (Vector3.ONE * 3.0 - 2.0 * s), 0.30)
+				im.set_pixel(r, g, Color(maxf(c.x, 0.020), maxf(c.y, 0.018), maxf(c.z, 0.032)))
+		slices.append(im)
+	var t := ImageTexture3D.new()
+	t.create(Image.FORMAT_RGB8, D, D, D, false, slices)
+	return t
 
 static func env(tex: Texture2D, wet := 0.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()

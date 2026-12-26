@@ -27,8 +27,10 @@ const G_ := {
 const CELL := Vector2(12, 15)    # glyph units, including a 2-unit margin
 const PX := 6.0                  # atlas pixels per unit
 const COLS := 10
+const LAYERS := 3
 static var atlas: ImageTexture
 static var keys: Array = G_.keys()
+static var advs := {}
 
 class Page extends Node2D:
 	func _draw() -> void:
@@ -37,9 +39,10 @@ class Page extends Node2D:
 		var th := deg_to_rad(38)
 		var u := Vector2(cos(th), -sin(th))
 		var v := Vector2(sin(th), cos(th))
-		for layer in 2: # row block 0: the letter, block 1: the same strokes fattened, used as a dark edge
-			var w := u * (0.88 if layer == 0 else 1.80)
-			var t := v * (0.30 if layer == 0 else 1.25)
+		# row block 0: the letter, 1: the same strokes fattened as a dark edge, 2: the letter fading in towards its base
+		for layer in LAYERS:
+			var w := u * (0.88 if layer != 1 else 1.80)
+			var t := v * (0.30 if layer != 1 else 1.25)
 			for i in Ink.keys.size():
 				var o := Vector2(i % COLS, i / COLS + layer * rows) * CELL + Vector2(2, 2)
 				for s: Array in G_[Ink.keys[i]]:
@@ -49,14 +52,26 @@ class Page extends Node2D:
 							pts.append_array([o + c - w - t, o + c + w - t, o + c + w + t, o + c - w + t])
 						var hull := Geometry2D.convex_hull(pts)
 						hull.remove_at(hull.size() - 1)
-						draw_colored_polygon(hull, Color.WHITE)
+						if layer < 2:
+							draw_colored_polygon(hull, Color.WHITE)
+							continue
+						# colour is per vertex, so slice the stroke into bands
+						for y in 8:
+							var y0 := 3.5 + y * 0.9
+							var band := PackedVector2Array([o + Vector2(-2, y0), o + Vector2(10, y0), o + Vector2(10, y0 + 0.9 if y < 7 else 13.0), o + Vector2(-2, y0 + 0.9 if y < 7 else 13.0)])
+							for part in Geometry2D.intersect_polygons(hull, band):
+								var cols := PackedColorArray()
+								for q in part:
+									cols.append(Color(1, 1, 1, clampf((q.y - o.y - 3.5) / 6.0, 0, 1)))
+								if part.size() > 2:
+									draw_polygon(part, cols)
 
 static func bake(host: Node) -> void:
 	if atlas or DisplayServer.get_name() == "headless":
 		return
 	var vp := SubViewport.new()
 	var rows := ceili(float(Ink.keys.size()) / COLS)
-	vp.size = Vector2i(CELL * Vector2(COLS, rows * 2) * PX)
+	vp.size = Vector2i(CELL * Vector2(COLS, rows * LAYERS) * PX)
 	vp.disable_3d = true
 	vp.transparent_bg = true
 	vp.msaa_2d = Viewport.MSAA_8X
@@ -73,13 +88,16 @@ static func bake(host: Node) -> void:
 	vp.queue_free()
 
 static func adv(ch: String) -> float:
+	if advs.has(ch):
+		return advs[ch]
 	if not G_.has(ch):
 		return 3.6
 	var m := 0.0
 	for s: Array in G_[ch]:
 		for k in range(0, s.size(), 2):
 			m = maxf(m, s[k])
-	return m + 1.5
+	advs[ch] = m + 1.5
+	return advs[ch]
 
 static func width(s: String, h: float) -> float:
 	var w := 0.0
@@ -87,18 +105,22 @@ static func width(s: String, h: float) -> float:
 		w += adv(c)
 	return w * h * 0.1
 
-## h is the cap height. al: 0 left, 1 centre, 2 right. The canvas item needs a mipmapped linear filter.
-static func text(ci: CanvasItem, p: Vector2, s: String, h: float, col := Color.WHITE, al := 0, edge := Color(0.02, 0.015, 0.03, 0.9)) -> void:
-	if atlas == null:
+## h is the cap height. al: 0 left, 1 centre, 2 right. `foot` shades the letters towards their base.
+## The canvas item needs texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS.
+static func text(ci: CanvasItem, p: Vector2, s: String, h: float, col := Color.WHITE, al := 0, edge := Color(0.02, 0.015, 0.03, 0.9), foot := Color(0, 0, 0, 0)) -> void:
+	if atlas == null or s == "":
 		return
 	s = s.to_upper()
 	var k := h * 0.1
 	p.x -= width(s, h) * 0.5 * al
-	var rows := ceili(float(Ink.keys.size()) / COLS)
-	for layer in ([1, 0] if edge.a > 0 else [0]):
+	var rows := ceili(float(keys.size()) / COLS)
+	for layer: int in [1, 0, 2]:
+		var c := [col, edge, foot][layer] as Color
+		if c.a <= 0:
+			continue
 		var x := p.x
-		for c in s:
-			var i := keys.find(c)
+		for ch in s:
+			var i := keys.find(ch)
 			if i >= 0:
-				ci.draw_texture_rect_region(atlas, Rect2(x - 2 * k, p.y - 2 * k, CELL.x * k, CELL.y * k), Rect2(Vector2(i % COLS, i / COLS + layer * rows) * CELL * PX, CELL * PX), edge if layer else col)
-			x += adv(c) * k
+				ci.draw_texture_rect_region(atlas, Rect2(x - 2 * k, p.y - 2 * k, CELL.x * k, CELL.y * k), Rect2(Vector2(i % COLS, i / COLS + layer * rows) * CELL * PX, CELL * PX), c)
+			x += adv(ch) * k

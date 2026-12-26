@@ -1,7 +1,7 @@
 extends Node
 ## Dev tool. Plays by itself for balance logs and screenshots.
 ##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--gear=N]
-##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,crowd,boss,edge,ui --tag=x   same seed, foes and frames every run
+##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,crowd,boss,edge,ui,num --tag=x   same seed, foes and frames every run
 var shots := 0.0
 var secs := 60.0
 var room := 0
@@ -25,6 +25,7 @@ const STAGE := {
 	"crowd": [30, 44, 58, 72, 90, 110], "boss": [20, 40, 62, 80, 96, 120],
 	"edge": [1, 2, 3, 4],
 	"ui": [1, 2, 3, 4, 5, 6],
+	"num": [18, 20, 22, 25, 30, 40],
 }
 var stage: PackedStringArray = []
 
@@ -308,6 +309,9 @@ func _stage() -> void:
 			"boss":
 				G.foes[0]._ai_boss(0.0, "bluesweep")
 				m.after(0.4, func() -> void: h.cast("W", m.aim))
+			"num": # one heavy swing with guaranteed crits, frame by frame
+				h.crit = 1.0
+				h.cast("W", m.aim)
 			"V":
 				h.wrath = 100.0
 				h.cast("V", m.aim)
@@ -321,6 +325,7 @@ func _stage() -> void:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("res://shots/%s_%s%d.png" % [tag, s, i + 1])
 		await _wait(80)
+		if s == "num": h.crit = 0.2
 	get_tree().quit()
 
 func _end(s: String) -> void:

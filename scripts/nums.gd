@@ -1,109 +1,214 @@
 class_name DamageNumbers
 extends Control
-## Arcade damage numbers from the hand-built bitmap digits. Digits slam in one by one,
-## crits burst, and nearby numbers are stacked upward so they never pile into mush.
+## Damage numbers that hit hard without piling up. Each foe carries one running total: every new blow kicks it
+## on a spring, crits slam in digit by digit over a jagged burst, and only the few biggest totals get full size.
 class Num:
 	var pos: Vector3
 	var off := Vector2.ZERO
 	var vel := Vector2.ZERO
 	var s := ""
-	var t := 0.0
+	var sum := 0.0
+	var hits := 0
+	var t := 0.0               # since the last blow
+	var age := 0.0
 	var life := 0.7
-	var size := 1.0
-	var style := 0
+	var size := 8.0            # cap height
+	var style := 0             # 0 plain, 1 crit, 2 back attack / own wounds, 3 counter
 	var tag := ""
+	var word := false
+	var hot := 0.0             # 1 -> 0 white flash after a blow
+	var burst := 0.0           # 1 -> 0 spikes behind the number
+	var sc := 0.0              # spring: extra scale and its speed
+	var sv := 0.0
+	var tilt := 0.0            # spring: rotation and its speed
+	var tv := 0.0
+	var show := 1.0            # eased spotlight scale
+	var seed_ := 0.0
 
+const MERGE := 0.42           # seconds a total stays open for more hits
+const REACH := 0.75           # metres; closer than this is the same foe
+const PLAIN_MAX := 6          # plain numbers on screen at once
+const SPOT := 3               # how many big totals keep their full size
+const CAP := [8.0, 13.5, 14.5, 21.0]
 var list: Array[Num] = []
-var side := 0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
-	texture_filter = TEXTURE_FILTER_NEAREST
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 func hit(pos: Vector3, amount: float, crit: bool, style: int, weight: float, tag := "") -> void:
-	if list.size() > 80:
-		list.pop_front()
-	var n := Num.new()
-	n.pos = pos
-	n.s = G.commas(int(amount))
-	n.style = style if style else (1 if crit else 0)
-	n.size = lerpf(0.62, 1.15, weight) * (1.28 if crit else 1.0)
-	n.life = lerpf(0.5, 0.95, weight) + (0.2 if crit else 0.0)
-	n.tag = tag
-	side = (side + 1) % 4
-	n.off = Vector2([-13, 9, -4, 17][side] + randf_range(-4, 4), randf_range(-6, 4))
-	n.vel = Vector2([-34, 28, -8, 40][side], randf_range(-105, -80))
-	# separation: lift the new number above any fresh neighbour
-	var me: Vector2 = G.cam.unproject_position(pos) + n.off
+	var st := style if style else (1 if crit else 0)
+	var n: Num = null
+	var bd := REACH
 	for o in list:
-		if o.t < 0.22:
-			var q: Vector2 = G.cam.unproject_position(o.pos) + o.off
-			if absf(q.x - me.x) < 34 and absf(q.y - me.y) < 13:
-				n.off.y -= 13
-				me.y -= 13
-	list.append(n)
+		if not o.word and o.t < MERGE and (st == 2) == (o.style == 2 and style == 2):
+			var d := G.flat(o.pos - pos).length()
+			if d < bd:
+				bd = d
+				n = o
+	if n == null:
+		n = Num.new()
+		n.pos = pos
+		n.off = Vector2(randf_range(-4, 4), -11.0 - CAP[st] * 0.55)
+		n.seed_ = randf() * TAU
+		n.sc = 0.25 if st else 0.15
+		list.append(n)
+		_thin()
+	n.pos = n.pos.lerp(pos, 0.5)
+	n.sum += amount
+	n.hits += 1
+	n.s = G.commas(int(n.sum))
+	n.style = maxi(n.style, st)
+	n.size = maxf(n.size, CAP[st] * lerpf(0.84, 1.25, weight)) * (1.0 + 0.035 * minf(n.hits - 1, 1))
+	n.size = minf(n.size, CAP[n.style] * 1.55)
+	n.life = maxf(n.life, [0.55, 0.85, 0.90, 1.25][st])
+	n.t = 0.0
+	n.hot = 1.0 if n.hits == 1 or weight > 0.5 else 0.55
+	n.vel = Vector2(0, -30)
+	n.sv = minf(n.sv + [5.0, 11.0, 11.0, 15.0][st] * lerpf(0.75, 1.15, weight), 15.0)
+	n.tv += randf_range(-1.0, 1.0) * [1.0, 5.5, 5.5, 4.0][st]
+	if st:
+		n.burst = 1.0
+		n.seed_ += 0.7
+	if tag != "" and not list.any(func(o): return o.tag != ""):
+		n.tag = tag
 
-func word(pos: Vector3, s: String, style := 0, size := 1.0, life := 1.1) -> void:
+## Too many plain numbers: the oldest goes first, the important ones never do.
+func _thin() -> void:
+	var plain := list.filter(func(n): return n.style == 0 and not n.word)
+	if plain.size() > PLAIN_MAX:
+		list.erase(plain[0])
+
+func word(pos: Vector3, s: String, style := 0, sz := 1.0, life := 1.1) -> void:
 	var n := Num.new()
 	n.pos = pos
 	n.s = s
 	n.style = style
-	n.size = size
+	n.size = 14.0 * sz
 	n.life = life
-	n.vel = Vector2(0, -46)
+	n.word = true
+	n.hot = 1.0
+	n.burst = 1.0 if style else 0.0
+	n.sc = 0.8
+	n.sv = 6.0
+	n.tv = randf_range(-3, 3)
+	n.vel = Vector2(0, -34)
+	n.seed_ = randf() * TAU
 	list.append(n)
 
 func _process(dt: float) -> void:
+	# numbers keep moving through hit-stop, at half speed, so the blow and its number land together
 	var d := maxf(dt, minf(get_process_delta_time() / maxf(Engine.time_scale, 0.02), 0.03) * 0.5) if Engine.time_scale > 0 else 0.0
+	var big := list.filter(func(n): return n.style > 0 and not n.word)
+	big.sort_custom(func(a, b): return a.sum > b.sum)
 	for i in range(list.size() - 1, -1, -1):
 		var n := list[i]
 		n.t += d
+		n.age += d
+		n.hot = maxf(0, n.hot - d * 11.0)
+		n.burst = maxf(0, n.burst - d * 6.0)
+		n.sv += (-420.0 * n.sc - 22.0 * n.sv) * d
+		n.sc += n.sv * d
+		n.tv += (-300.0 * n.tilt - 16.0 * n.tv) * d
+		n.tilt += n.tv * d
+		var want := 1.0 if n.word or n.style in [0, 3] or big.find(n) < SPOT else 0.62
+		n.show = move_toward(n.show, want, d * 9.0)
 		n.off += n.vel * d
-		n.vel *= exp(-5.0 * d)
+		n.vel *= exp(-4.5 * d)
 		if n.t > n.life:
 			list.remove_at(i)
+	_spread()
 	queue_redraw()
+
+## Neighbouring totals push each other apart vertically instead of piling up.
+func _spread() -> void:
+	var at := []
+	for n in list:
+		at.append(G.cam.unproject_position(n.pos) + n.off)
+	for i in list.size():
+		for k in i:
+			var a := list[i]
+			var b := list[k]
+			var d: Vector2 = at[i] - at[k]
+			var gap := (a.size * a.show + b.size * b.show) * 0.62
+			if absf(d.y) < gap and absf(d.x) < (Ink.width(a.s, a.size * a.show) + Ink.width(b.s, b.size * b.show)) * 0.5:
+				var up := a if d.y < 0 or (d.y == 0 and i > k) else b
+				up.off.y -= minf((gap - absf(d.y)) * 0.35, 2.5)
 
 static func slam(t: float, big: float) -> float:
 	if t < 0: return 0.0
-	if t < 0.06: return lerpf(big, 0.85, t / 0.06)
-	if t < 0.13: return lerpf(0.85, 1.12, (t - 0.06) / 0.07)
-	if t < 0.19: return lerpf(1.12, 1.0, (t - 0.13) / 0.06)
+	if t < 0.06: return lerpf(big, 0.92, t / 0.06)
+	if t < 0.13: return lerpf(0.92, 1.05, (t - 0.06) / 0.07)
+	if t < 0.19: return lerpf(1.05, 1.0, (t - 0.13) / 0.06)
 	return 1.0
 
 func _draw() -> void:
+	if G.main.state not in [0, 5]:
+		_foebars()
 	for pass_ in 2:
 		for n in list:
 			if (n.style > 0) == (pass_ == 1):
 				_num(n)
+	draw_set_transform(Vector2.ZERO)
+
+## Health of hurt foes. Drawn here so that the numbers always land on top of the bars.
+func _foebars() -> void:
+	for e in G.foes:
+		if e.boss or e.hurt_t <= 0:
+			continue
+		var p: Vector2 = G.cam.unproject_position(e.position + Vector3(0, e.tall + 0.25, 0))
+		var w := 40.0 if e.big else 20.0
+		p.x -= w * 0.5
+		draw_rect(Rect2(p.x - 1, p.y - 1, w + 2, 8 if e.big else 5), Color("07060b"))
+		draw_rect(Rect2(p.x, p.y, w * clampf(e.hp_lag / e.max_hp, 0, 1), 3), Color("f2e0b8"))
+		draw_rect(Rect2(p.x, p.y, w * clampf(e.hp / e.max_hp, 0, 1), 3), Color("d63a2a"))
+		if e.big and e.broken <= 0:
+			draw_rect(Rect2(p.x, p.y + 4, w * (1.0 - e.stag / e.stag_max), 2), Color("ab74dc"))
 
 func _num(n: Num) -> void:
+	var h := n.size * n.show
+	var w := Ink.width(n.s, h)
 	var p: Vector2 = G.cam.unproject_position(n.pos) + n.off
-	var adv := 11.5 * n.size
-	var w := n.s.length() * adv
-	p.x = clampf(p.x, w * 0.5 + 4, size.x - w * 0.5 - 4)
-	p.y = clampf(p.y, 40, size.y - 60)
-	var hot := n.style > 0
-	if hot and n.t < 0.12:
-		p += Vector2(randf_range(-2, 2), randf_range(-1.5, 1.5))
-		var f := n.t / 0.12
-		var c: Color = Px.STY[n.style][1]
-		for k in 8:
-			var a := k * TAU / 8 + n.off.x
-			var d := Vector2(cos(a) * 1.5, sin(a) * 0.8)
-			draw_line(p + d * w * lerpf(0.25, 0.5, f), p + d * w * lerpf(0.5, 0.62, f), c, 2)
-	var left := n.life - n.t
-	if left < 0.10 and int(n.t * 60) % 2: # blink out like an arcade cabinet
-		return
-	var sq := clampf(left / 0.08, 0.2, 1.0)
-	var x := -w * 0.5 + adv * 0.5
-	for i in n.s.length():
-		var k := Px.KEYS.find(n.s[i])
-		var s := slam(n.t - i * 0.014, 2.0 if hot else 1.7) * n.size
-		if k >= 0 and s > 0:
-			var sz := Vector2(Px.BC) * s * Vector2(1, sq)
-			draw_texture_rect_region(Px.big, Rect2((p + Vector2(x, 0) - sz * 0.5).round(), sz), Rect2(Vector2(k * Px.BC.x, n.style * Px.BC.y), Px.BC))
-		x += adv
-	if n.tag != "" and left > 0.12:
-		Px.text(self, p + Vector2(0, -11 * n.size - 9), n.tag, Px.STY[n.style][1], 1, 1)
+	p.x = clampf(p.x, w * 0.5 + 6, size.x - w * 0.5 - 6)
+	p.y = clampf(p.y, 64.0 + h * 0.6, size.y - 76) # below the boss bar and its COUNTER NOW
+	var c: Array = Px.STY[n.style]
+	# leaves by snapping flat, not by fading
+	var out := clampf((n.t - n.life + 0.10) / 0.10, 0, 1)
+	var sc := maxf(1.0 + n.sc, 0.3)
+	var hot := n.hot * n.hot
+	if n.burst > 0.0 and n.show > 0.8:
+		_burst(p, w, h, n, c)
+	draw_set_transform(p, n.tilt, Vector2(sc * (1.0 + out * 0.5), sc * (1.0 - out * 0.9)))
+	var main: Color = (c[1] as Color).lerp(Color.WHITE, hot)
+	var foot := Color(c[2], 1.0 - hot)
+	if n.style == 0 or n.age > 0.30:
+		Ink.text(self, Vector2(0, -h * 0.5), n.s, h, main, 1, Color(c[3], 0.95), foot)
+	else:
+		# first appearance: digits drop in one after another
+		var x := -w * 0.5
+		for i in n.s.length():
+			var k := slam(n.age - i * 0.018, 1.75)
+			var a := Ink.adv(n.s[i]) * h * 0.1
+			if k > 0:
+				Ink.text(self, Vector2(x + a * 0.5 * (1.0 - k), -h * 0.5 * k - (k - 1.0) * h * 0.5), n.s[i], h * k, main, 0, Color(c[3], 0.95), foot)
+			x += a
+	if n.tag != "":
+		Ink.text(self, Vector2(0, -h * 0.5 - 8), n.tag, 5.4, c[1], 1)
+
+## Jagged spikes behind a heavy number, gone in a sixth of a second.
+func _burst(p: Vector2, w: float, h: float, n: Num, c: Array) -> void:
+	draw_set_transform(p, n.tilt * 0.5)
+	var f := 1.0 - n.burst
+	var grow := 1.0 - pow(1.0 - f, 3.0)
+	var r := Vector2(w * 0.5 + h * 0.7, h * 1.05)
+	for layer in 2:
+		var col: Color = Color(c[3], 0.85) if layer == 0 else (c[2] as Color).lerp(c[0], n.burst * 0.8)
+		for i in 9:
+			var a := n.seed_ + i * TAU / 9.0 + sin(i * 2.4 + n.seed_) * 0.22
+			var d := Vector2(cos(a), sin(a))
+			var l := (0.95 + 0.40 * sin(i * 5.1 + n.seed_)) * (0.55 + 0.65 * grow)
+			var tip := d * r * l * (1.12 if layer == 0 else 1.0)
+			var root := d * r * lerpf(0.15, 0.80, grow) * l
+			var side := Vector2(-d.y, d.x) * h * (0.24 if layer == 0 else 0.15) * n.burst
+			draw_colored_polygon(PackedVector2Array([root - side, tip, root + side]), col)

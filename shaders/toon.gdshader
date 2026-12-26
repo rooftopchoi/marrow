@@ -32,7 +32,7 @@ void fragment() {
 	vec3 em = pow(COLOR.rgb, vec3(2.2)) * COLOR.a * 2.6 * heat;
 	em += (base + 0.02) * vec3(0.70, 0.84, 1.0) * smoothstep(0.55, 0.95, fr) * smoothstep(-0.1, 0.5, wn.y) * 0.95 * hemi;
 	em += base * 0.15 * hemi; // cold fill
-	em = mix(em, glow.rgb * (0.30 + 1.5 * smoothstep(0.25, 0.75, fr)), glow.a);
-	EMISSION = em + (base * 2.2 + 0.05) * smoothstep(0.0, 0.5, flash) + vec3(1.35, 1.2, 1.0) * smoothstep(0.45, 1.0, flash) * (0.22 + 0.9 * fr);
+	em = mix(em, em * 0.4 + glow.rgb * (0.10 + 1.7 * smoothstep(0.30, 0.90, fr)), glow.a); // light gathers at the edges, the form stays readable
+	EMISSION = em + (base * 2.2 + 0.05) * smoothstep(0.0, 0.5, flash) + vec3(1.35, 1.2, 1.0) * smoothstep(0.45, 1.0, flash) * (0.06 + 0.75 * fr * fr);
 	if (dissolve > 0.0) EMISSION += vec3(1.8, 0.5, 0.05) * (1.0 - smoothstep(0.0, 0.05, g - dissolve * 0.75 - 0.12));
 }
