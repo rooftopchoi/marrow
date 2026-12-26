@@ -27,11 +27,19 @@ ok("only characters the font has", items.flatMap(i => ["name", "txt", "rule"].fi
 ok("names up to 26 characters, texts up to 60", where(items, i => i.name.length > 26 || [i.txt, i.rule, i.deed?.txt].some(t => (t ?? "").length > 60)));
 
 const CAP = { crit: 0.55, cooldown: 0.4, leech: 0.1, armour: 0.5, move: 0.25, dash: 0.4, twin: 1, marrow: 1 };
-const STATS = ["atk", "hp", "crit_dmg", "back", "stagger", "wrath", "flask", ...Object.keys(CAP)];
+// effects with a behaviour of their own: the panel prints the piece's "rule" instead of a number
+const SPECIAL = ["execute", "last_stand", "stagger_reset", "counter_wrath", "counter_time", "kneel_dmg", "dash_burn", "dash_extra", "dash_back"];
+const STATS = ["atk", "hp", "crit_dmg", "back", "stagger", "wrath", "flask", ...Object.keys(CAP), ...SPECIAL];
 ok("every piece has an effect the game knows", where(gear, g => !Object.keys(g.effects).length || Object.keys(g.effects).some(k => !STATS.includes(k))));
 const most = k => SLOTS.reduce((a, s) => a + Math.max(0, ...gear.filter(g => g.slot === s).map(g => g.effects[k] ?? 0)), 0);
 ok("no outfit can waste an effect over its cap", where(Object.keys(CAP), k => most(k) > CAP[k] + 1e-9, k => `${k}: ${most(k).toFixed(2)} of ${CAP[k]}`));
-ok("a rule that needs code says what it needs, and only then", where(gear, g => !!g.rule !== !!g.needs));
+const special = g => SPECIAL.filter(k => k in g.effects);
+ok("a piece has a rule text exactly when it has one special effect", where(gear, g => special(g).length !== (g.rule ? 1 : 0)));
+ok("each special effect is on exactly one piece", where(SPECIAL, k => gear.filter(g => k in g.effects).length !== 1, k => k));
+
+const shown = g => g.rule?.match(/\+(\d+)%|FILLS (\d+)/);
+ok("numbers in a rule text match its effect", where(gear, g => shown(g) && Math.abs((shown(g)[1] / 100 || +shown(g)[2]) - g.effects[special(g)[0]]) > 1e-9));
+ok("nothing still waits for code", where(items, i => i.needs));
 
 // ------------------------------------------------------------------ recipes
 // grade by rarity + the slot's material + one material for the fighting style
@@ -65,7 +73,6 @@ ok("every recipe can be completed", where(gear, g => Object.keys(g.recipe ?? {})
 const used = new Set([...gear.flatMap(g => Object.keys(g.recipe ?? {})), ...Object.values(T.level_up.cost).flatMap(Object.keys)]);
 ok("every material and chase item has a use", where([...mats, ...chase], m => !used.has(m.id)));
 ok("starting gear is one common blade and one common armour", T.start.map(id => by[id]).every((g, n) => g?.rarity === "common" && g.slot === ["blade", "armour"][n]) ? [] : [T.start.join()]);
-console.log(`      ${gear.filter(g => !g.needs).length} of 40 pieces work fully today; ${gear.filter(g => g.needs).length} also carry a rule that needs code; deeds that need a new counter: ${chase.filter(c => c.needs).length}`);
 const uses = Object.keys(STYLE).map(m => `${m} ${gear.filter(g => g.recipe?.[m]).length}`);
 console.log(`      recipes per style material: ${uses.join(", ")}`);
 
@@ -128,14 +135,13 @@ for (const [p, others] of [[1, 0], [0.5, 0], [0.5, 1], [0.5, 2]]) {
 	}
 	console.log(`  deed done in ${p * 100}% of tries, with ${others} other new deed${others === 1 ? "" : "s"} done as well: ${show(a)}`);
 }
-const never = [0.03, 0.08].map(c => `${c * 100}%: ${(1 / c).toFixed(0)} for a certain one, ${(1 / (1 - (1 - c) ** 8)).toFixed(1)} for any`);
-console.log(`  no deeds at all, by chance per chest: ${never.join("; ")}`);
+console.log(`  never doing a deed: ${(1 / luck).toFixed(0)} for a certain one, ${(1 / (1 - (1 - luck) ** chase.length)).toFixed(1)} for any`);
 
-/** One chest, everything but one piece salvaged. */
-function income(have) {
+/** One chest, everything but the kept pieces salvaged. */
+function income(have, shallow = false, kept = 1) {
 	const add = (m, k = 1) => { for (const id in m) have[id] = (have[id] ?? 0) + m[id] * k; };
-	for (const m of mats) if (rnd() < m.chest.chance) add({ [m.id]: range(m.chest.min, m.chest.max) });
-	for (let i = range(...T.chest.pieces) - 1; i > 0; i--) {
+	for (const m of shallow ? [] : mats) if (rnd() < m.chest.chance) add({ [m.id]: range(m.chest.min, m.chest.max) });
+	for (let i = (shallow ? T.chest.shallow_pieces : range(...T.chest.pieces)) - kept; i > 0; i--) {
 		add(T.salvage[pick(RARITY, r => T.chest.rarity[r])]);
 		add(T.salvage_slot[SLOTS[range(0, 4)]]);
 	}
@@ -158,5 +164,15 @@ for (const r of ["rare", "epic", "legendary"]) {
 	}
 	console.log(`    ${r.padEnd(9)} ${show(a)}`);
 }
+
+// A strong player must not earn more by racing through easy dungeons. Seconds are bot averages over
+// 6 runs each in depth 5 gear: depth 1 (fastest 39) against depth 5.
+const EASY = 39, REAL = 88, easy = {}, real = {};
+for (let n = 0; n < N; n++) { income(easy, true, 0); income(real, false, 0); }
+const rate = (h, m, s) => (h[m] ?? 0) / N / s * 60;
+console.log(`\nEASY DUNGEONS, everything salvaged, per minute (${EASY} s at depth 1, ${REAL} s at depth 5):`);
+console.log("  " + ["iron", "tallow", "ash", "halo", "whetbone"].map(m => `${m} ${rate(easy, m, EASY).toFixed(2)} against ${rate(real, m, REAL).toFixed(2)}`).join(", "));
+ok("an easy dungeon pays less of everything per minute", where(mats, m => rate(easy, m.id, EASY) >= rate(real, m.id, REAL)));
+
 console.log(failed ? `\n${failed} CHECKS FAILED` : "\nALL CHECKS PASS");
 process.exit(failed ? 1 : 0);

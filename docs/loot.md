@@ -10,6 +10,8 @@ The list is in `data/items.json`. `node data/check.mjs` checks it and prints the
 - An enchant stone in half of all chests. A chest without one guarantees one in the next.
 - One chase item if you did a deed (below).
 
+**Shallow chests:** you may start at any depth you have reached. A chest pays in full at your deepest unlocked depth and the one before it. Anywhere easier it holds one piece of gear and nothing else, and does not count towards the guaranteed stone. Without this, racing through depth 1 would be the best way to play: in depth 5 gear it takes the bot about 46 seconds instead of 88 and meets three deeds without trying. With it, easy dungeons give less of every material per minute, even at the bot's fastest time.
+
 ## Crafting
 Five slots: blade, helm, armour, gauntlets, boots. Three actions: salvage, forge, raise level. The 15 materials answer three questions, so every recipe reads as "epic + boots + back attack":
 
@@ -34,7 +36,7 @@ One stone is one try. A failure uses the stone and adds 15 points to the next tr
 | Basic stone only | 4.9 | 10.3 |
 | With the three better stones | 4.6 (9 in 10 players by 6) | 8.9 (9 in 10 by 12) |
 
-The Hangman's Knot (20% per chest) moves the enchant to another blade. The old blade stays in the bag at +0. In simulation, players who swap blades freely average +2.1 after 16 dungeons without it and +3.8 with it.
+The Hangman's Knot (20% per chest) moves the enchant to another blade. The old blade stays in the bag at +0. In simulation, players who swap blades freely average +2.1 after 16 dungeons without it and +3.9 with it.
 
 ## Deeds
 Each chase item has one deed and forges one legendary. The chest gives one chase item for the deeds done in that dungeon, chosen at random, with items you lack first. If you did only one deed, you get its item. With no deed, each chase item still has a 3% chance. Deeds are listed in the character panel, never during a fight.
@@ -47,15 +49,15 @@ Each chase item has one deed and forges one legendary. The chest gives one chase
 | Be hit 7 times or less | The Sexton's Own Head | 4 of 31 |
 | Drink 1 flask or less | Hot Marrow | 9 of 31 |
 | Finish within 120 seconds | Twin Sins | 3 of 31 |
-| Kill 10 foes with Last Rites (new counter) | The Long Amen | 1 of 12 |
-| Dash through 4 attacks (new counter) | Nine Steps Ahead | 2 of 31 |
+| Kill 10 foes with Last Rites | The Long Amen | 1 of 12 |
+| Dash through 4 attacks | Nine Steps Ahead | 2 of 31 |
 
 The bot played depth 1 in starting gear and mostly was not trying for deeds, so these show a deed is possible, not how hard it feels. Stalling does not pay: no deed improves past its target, and a chest holds one deed item at most.
 
-If you complete the deed in half your tries, its item takes about 2 dungeons, or 4 if you also complete another new deed each time. If deeds are dropped, set `deeds` to false and the eight chances to 0.08: about 13 dungeons for a certain item, 2 for any.
+If you complete the deed in half your tries, its item takes about 2 dungeons, or 4 if you also complete another new deed each time.
 
 ## Depth
-Enemy health should grow by 1.8 per depth, the value mech chose, because gear attack grows by the same. In simulation this opens a new depth about every 2 dungeons, whether runs start at depth 1 or at the deepest reached. The old 3.2 stalls at depth 3.
+Enemy health should grow by 1.8 per depth, the value mech chose, because gear attack grows by the same. In simulation, players who start at their deepest depth open a new one about every 2 dungeons, and the shallow chest rule does not slow them down. The old 3.2 stalls at depth 3.
 
-## What needs code
-All 40 pieces have effects that work today. Nine also carry a `rule`, such as a third dash charge, with the code it takes in `needs`. No item needs its own art: all blades share MERCY.
+## Special rules
+Nine pieces change a rule of combat, such as a third dash charge or skills that reset on a stagger. Their `rule` text is what the player reads, and one special effect in `effects` does the work. No item needs its own art: all blades share MERCY.
