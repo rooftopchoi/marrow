@@ -1,0 +1,104 @@
+class_name Ink
+## Broad-nib lettering, drawn in code. Each glyph is a few pen strokes on a 10-unit cap height;
+## the pen never turns, which gives the thick-and-thin of a scribe's hand. Baked once to an atlas.
+const G_ := {
+	"0": [[3.2,.6, 1,2.6, 1,7.4, 3.2,9.4, 5.4,7.4, 5.4,2.6, 3.2,.6]], "1": [[1.2,2.2, 3,.6, 3,9.2], [1.4,9.4, 4.8,9.4]],
+	"2": [[1,2.6, 2.6,.7, 4.6,1.2, 5.2,3, 4,5.2, 1,9.2, 5.6,9.2]], "3": [[1,1.6, 3,.6, 5,1.8, 4.6,3.8, 2.6,4.7, 5.2,5.8, 5.2,8, 3,9.5, .8,8.4]],
+	"4": [[4,.6, .8,6.4, 6,6.4], [4.4,3, 4.4,9.6]], "5": [[5.2,.8, 1.6,.8, 1.3,4.4, 3.8,4, 5.3,5.8, 5,8.2, 3,9.5, .8,8.6]],
+	"6": [[5,.8, 2.4,2, 1,5, 1.1,7.6, 3.1,9.5, 5.3,7.8, 5.1,5.6, 3.2,4.5, 1.2,6]], "7": [[.9,.9, 5.5,.9, 3.6,4.6, 2.6,9.6]],
+	"8": [[3.2,4.6, 1.2,3.1, 1.6,1.4, 3.2,.6, 4.9,1.5, 5,3.2, 3.2,4.6, 1,6.4, 1.2,8.4, 3.2,9.5, 5.3,8.3, 5.3,6.3, 3.2,4.6]],
+	"9": [[1.4,9.3, 4,8, 5.4,5, 5.3,2.4, 3.3,.6, 1.1,2.2, 1.3,4.4, 3.2,5.5, 5.2,4.1]],
+	"A": [[3.4,.5, .8,9.5], [3.2,.5, 6.2,9.5], [1.7,6.3, 5.1,6.3]], "B": [[1.4,.6, 1.4,9.4], [1.2,.8, 4,.7, 5.2,2.4, 4.2,4.2, 1.6,4.7], [3.4,4.6, 5.7,6.4, 5.2,8.6, 3,9.5, 1.2,9.2]],
+	"C": [[5.8,1.8, 3.8,.6, 1.7,2, 1,5, 1.7,8, 3.8,9.5, 5.9,8]], "D": [[1.4,.6, 1.4,9.4], [1,.8, 3.8,.8, 5.8,2.8, 6,6.4, 4.2,9, 1.2,9.3]],
+	"E": [[5.4,1, 1.6,.8, 1.3,5, 1.6,9.3, 5.6,9], [1.4,4.8, 4.6,4.6]], "F": [[1.5,.6, 1.5,9.6], [1.2,.9, 5.4,.8], [1.5,4.8, 4.5,4.6]],
+	"G": [[5.8,1.8, 3.8,.6, 1.7,2, 1,5, 1.7,8, 3.8,9.5, 5.9,8.6, 5.9,5.6, 3.8,5.6]], "H": [[1.4,.5, 1.4,9.5], [5.4,.5, 5.4,9.5], [1.4,5, 5.4,4.8]],
+	"I": [[1.6,.5, 1.6,9.5]], "J": [[4,.5, 4,7.6, 2.4,9.5, .7,8.3]], "K": [[1.4,.5, 1.4,9.5], [5.4,.7, 1.6,5.2], [2.6,4.4, 5.8,9.5]],
+	"L": [[1.5,.5, 1.4,9.2, 5.4,9.1]], "M": [[1.2,9.5, 1.5,.6, 4,6.2, 6.6,.6, 7,9.5]], "N": [[1.3,9.5, 1.3,.6, 5.6,9.4, 5.6,.5]],
+	"O": [[3.6,.5, 1.2,2.6, 1,6.6, 3.4,9.5, 5.9,7.4, 6,3.2, 3.6,.5]], "P": [[1.5,.6, 1.5,9.6], [1.2,.8, 4.2,.7, 5.6,2.6, 4.6,4.8, 1.6,5.4]],
+	"Q": [[3.6,.5, 1.2,2.6, 1,6.6, 3.4,9.5, 5.9,7.4, 6,3.2, 3.6,.5], [3.4,6.8, 6.6,10.6]], "R": [[1.5,.6, 1.5,9.6], [1.2,.8, 4.2,.7, 5.6,2.6, 4.6,4.6, 1.6,5.2], [3.2,5, 5.9,9.6]],
+	"S": [[5.2,1.8, 3.4,.6, 1.4,1.8, 1.7,3.8, 4.8,6, 5.2,8, 3.2,9.5, .8,8.3]], "T": [[.6,1, 6,.8], [3.3,.8, 3.3,9.6]],
+	"U": [[1.3,.5, 1.3,7.4, 3.4,9.5, 5.5,7.6, 5.5,.5]], "V": [[.9,.5, 3.4,9.4, 5.9,.5]], "W": [[.8,.5, 2.5,9.4, 4.4,3, 6.3,9.4, 8,.5]],
+	"X": [[.9,.5, 5.7,9.5], [5.6,.5, .9,9.5]], "Y": [[.8,.5, 3.2,5, 3.2,9.6], [5.7,.5, 3.2,5]], "Z": [[.9,.9, 5.4,.9, .9,9.1, 5.7,9.1]],
+	",": [[1.5,8.8, 1.7,9.4, .9,11.2]], ".": [[1.3,9.1, 1.5,9.3]], "!": [[1.5,.5, 1.4,6.4], [1.3,9.1, 1.5,9.3]], ":": [[1.3,3.6, 1.5,3.8], [1.3,8.6, 1.5,8.8]],
+	"+": [[3.2,2.6, 3.2,7.8], [.8,5.2, 5.6,5.2]], "-": [[.8,5.2, 4,5.2]], "%": [[5.8,.8, 1,9.4], [1.6,1.2, 1.2,2.8], [5.6,7.2, 5.2,8.8]], "/": [[4.4,.4, .8,9.8]],
+	"'": [[1.3,.5, 1.1,2.6]], "(": [[3,.2, 1.2,3, 1.2,7, 3,9.8]], ")": [[1,.2, 2.8,3, 2.8,7, 1,9.8]], "?": [[1,2, 3,.6, 5,2, 4.4,4, 2.8,5.4, 2.8,6.6], [2.6,9.1, 2.8,9.3]],
+	"[": [[3,.4, 1.2,.4, 1.2,9.6, 3,9.6]], "]": [[1,.4, 2.8,.4, 2.8,9.6, 1,9.6]],
+}
+const CELL := Vector2(12, 15)    # glyph units, including a 2-unit margin
+const PX := 6.0                  # atlas pixels per unit
+const COLS := 10
+static var atlas: ImageTexture
+static var keys: Array = G_.keys()
+
+class Page extends Node2D:
+	func _draw() -> void:
+		draw_set_transform(Vector2.ZERO, 0, Vector2(PX, PX))
+		var rows := ceili(float(Ink.keys.size()) / COLS)
+		var th := deg_to_rad(38)
+		var u := Vector2(cos(th), -sin(th))
+		var v := Vector2(sin(th), cos(th))
+		for layer in 2: # row block 0: the letter, block 1: the same strokes fattened, used as a dark edge
+			var w := u * (0.88 if layer == 0 else 1.80)
+			var t := v * (0.30 if layer == 0 else 1.25)
+			for i in Ink.keys.size():
+				var o := Vector2(i % COLS, i / COLS + layer * rows) * CELL + Vector2(2, 2)
+				for s: Array in G_[Ink.keys[i]]:
+					for k in range(0, s.size() - 2, 2):
+						var pts := PackedVector2Array()
+						for c: Vector2 in [Vector2(s[k], s[k + 1]), Vector2(s[k + 2], s[k + 3])]:
+							pts.append_array([o + c - w - t, o + c + w - t, o + c + w + t, o + c - w + t])
+						var hull := Geometry2D.convex_hull(pts)
+						hull.remove_at(hull.size() - 1)
+						draw_colored_polygon(hull, Color.WHITE)
+
+static func bake(host: Node) -> void:
+	if atlas or DisplayServer.get_name() == "headless":
+		return
+	var vp := SubViewport.new()
+	var rows := ceili(float(Ink.keys.size()) / COLS)
+	vp.size = Vector2i(CELL * Vector2(COLS, rows * 2) * PX)
+	vp.disable_3d = true
+	vp.transparent_bg = true
+	vp.msaa_2d = Viewport.MSAA_8X
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.add_child(Page.new())
+	host.add_child(vp)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var im := vp.get_texture().get_image()
+	im.convert(Image.FORMAT_RGBA8)
+	im.fix_alpha_edges()
+	im.generate_mipmaps()
+	atlas = ImageTexture.create_from_image(im)
+	vp.queue_free()
+
+static func adv(ch: String) -> float:
+	if not G_.has(ch):
+		return 3.6
+	var m := 0.0
+	for s: Array in G_[ch]:
+		for k in range(0, s.size(), 2):
+			m = maxf(m, s[k])
+	return m + 1.5
+
+static func width(s: String, h: float) -> float:
+	var w := 0.0
+	for c in s.to_upper():
+		w += adv(c)
+	return w * h * 0.1
+
+## h is the cap height. al: 0 left, 1 centre, 2 right. The canvas item needs a mipmapped linear filter.
+static func text(ci: CanvasItem, p: Vector2, s: String, h: float, col := Color.WHITE, al := 0, edge := Color(0.02, 0.015, 0.03, 0.9)) -> void:
+	if atlas == null:
+		return
+	s = s.to_upper()
+	var k := h * 0.1
+	p.x -= width(s, h) * 0.5 * al
+	var rows := ceili(float(Ink.keys.size()) / COLS)
+	for layer in ([1, 0] if edge.a > 0 else [0]):
+		var x := p.x
+		for c in s:
+			var i := keys.find(c)
+			if i >= 0:
+				ci.draw_texture_rect_region(atlas, Rect2(x - 2 * k, p.y - 2 * k, CELL.x * k, CELL.y * k), Rect2(Vector2(i % COLS, i / COLS + layer * rows) * CELL * PX, CELL * PX), edge if layer else col)
+			x += adv(c) * k

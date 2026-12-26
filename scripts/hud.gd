@@ -21,6 +21,8 @@ var rects: Array[Rect2] = []
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
+	texture_filter = TEXTURE_FILTER_NEAREST
+	add_child(Altar.new())
 
 func announce(a: String, b: String) -> void:
 	ann = [a, b]
@@ -121,27 +123,6 @@ func _foebars() -> void:
 
 func _bottom() -> void:
 	var h: Hero = G.hero
-	var cx := roundf(size.x * 0.5)
-	var y := size.y - 14
-	_bar(Rect2(cx - 92, y - 42, 184, 9), h.hp / h.max_hp, h.hp_lag / h.max_hp, [Color("7a0f1c"), Color("ab1c22"), Color("f2664a")])
-	Px.text(self, Vector2(cx, y - 42), "%s/%s" % [G.commas(int(h.hp)), G.commas(int(h.max_hp))], Color.WHITE, 1, 1)
-	var keys := ["Q", "W", "E", "R", "V"]
-	for i in 5:
-		_skill(Rect2(cx - 76 + i * 31, y - 25, 24, 24), keys[i], (str(i + 1) if i < 4 else "V") if G.main.wasd else keys[i])
-	# dash pips, flasks
-	for i in 2:
-		var p := Vector2(cx - 104 + i * 11, y - 13)
-		draw_colored_polygon([p + Vector2(0, -6), p + Vector2(5, 0), p + Vector2(0, 6), p + Vector2(-5, 0)], INK)
-		draw_colored_polygon([p + Vector2(0, -4), p + Vector2(3, 0), p + Vector2(0, 4), p + Vector2(-3, 0)], Color("4fd4dc") if i < h.dashes else Color("232135"))
-	Px.text(self, Vector2(cx - 99, y - 3), "SPACE", DIM, 1, 1)
-	for i in 3:
-		var p := Vector2(cx + 90 + i * 11, y - 14)
-		_r(p.x - 3, p.y - 3, 7, 9, INK)
-		_r(p.x - 1, p.y - 6, 3, 4, INK)
-		_r(p.x - 2, p.y - 2, 5, 7, Color("e86a12") if i < h.flasks else Color("232135"))
-		if i < h.flasks:
-			_r(p.x - 1, p.y - 1, 1, 3, Color("fff0a0"))
-	Px.text(self, Vector2(cx + 101, y - 3), "F", DIM, 1, 1)
 	# item level block
 	Px.text(self, Vector2(8, size.y - 32), "ITEM LEVEL", DIM)
 	Px.head(self, Vector2(6, size.y - 24), str(h.ilv), 1, 1.0, 0)
@@ -153,70 +134,6 @@ func _bottom() -> void:
 	Px.text(self, Vector2(size.x - 8, 6), "DEPTH %d" % G.main.depth, BONE, 1, 2)
 	Px.text(self, Vector2(size.x - 8, 16), G.main.ROOMS[G.main.room_i].name, DIM, 1, 2)
 	Px.text(self, Vector2(6, 6), "%d FPS" % Engine.get_frames_per_second(), Color("454563"))
-
-func _skill(r: Rect2, k: String, label: String) -> void:
-	var h: Hero = G.hero
-	var cd: float = h.cds[k]
-	var full: float = Hero.SK[k].cd * h.cdr
-	var ok := cd <= 0
-	var fr := cd / full
-	if k == "V":
-		ok = h.wrath >= 100
-		fr = 1.0 - h.wrath / 100.0
-	var glow_ := k == "V" and ok and int(t * 8) % 2 == 0
-	var now_ := k == "E" and ok and G.foes.any(func(e): return e.blue)
-	if now_:
-		draw_rect(r.grow(5 + int(t * 14) % 3), Color("4a8cff"))
-	_frame(r, Color("b4f7ee") if now_ else Color("fb9a24") if glow_ else (Color("78452c") if ok else Color("312f4a")), Color("241414"))
-	var o := r.position
-	var a := Color("fb9a24") if ok else Color("4a4745")
-	var b := Color("fff0a0") if ok else Color("716b64")
-	var c := Color("ab1c22") if ok else Color("2b2a2c")
-	match k:
-		"Q":
-			draw_colored_polygon([o + Vector2(3, 20), o + Vector2(10, 9), o + Vector2(22, 3), o + Vector2(13, 14)], c)
-			draw_colored_polygon([o + Vector2(5, 18), o + Vector2(11, 10), o + Vector2(22, 3), o + Vector2(12, 12)], a)
-			draw_line(o + Vector2(8, 14), o + Vector2(22, 3), b)
-			for i in 3: _r(o.x + 2 + i * 3, o.y + 6 + i * 2 - i, 5, 1, c)
-		"W":
-			for i in 3:
-				var x := 5 + i * 7
-				var s := [6, 0, 4][i] as int
-				_r(o.x + x - 1, o.y + 4 + s, 3, 18 - s, a)
-				_r(o.x + x - 3, o.y + 9 + s, 7, 2, a)
-				_r(o.x + x - 1, o.y + 4 + s, 1, 18 - s, b)
-			_r(o.x + 1, o.y + 21, 22, 2, c)
-		"E":
-			_r(o.x + 6, o.y + 8, 12, 10, Color("4a8cff") if ok else Color("4a4745"))
-			for i in 4: _r(o.x + 6 + i * 3, o.y + 5, 2, 6, Color("b4f7ee") if ok else Color("716b64"))
-			_r(o.x + 3, o.y + 11, 4, 5, Color("2050d0") if ok else Color("2b2a2c"))
-			for i in 4:
-				var q := o + Vector2(12, 12) + Vector2.from_angle(i * PI / 2 + PI / 4) * 12
-				draw_line(q, q + Vector2.from_angle(i * PI / 2 + PI / 4) * 3, Color.WHITE)
-		"R":
-			for i in 8:
-				var q := Vector2.from_angle(i * TAU / 8 + (t * 3.0 if ok else 0.0))
-				draw_colored_polygon([o + Vector2(12, 12) + q * 11, o + Vector2(12, 12) + q.rotated(0.5) * 7, o + Vector2(12, 12) + q.rotated(-0.35) * 7], b)
-			draw_circle(o + Vector2(12, 12), 7, a)
-			draw_circle(o + Vector2(12, 12), 3, c)
-		"V":
-			_r(o.x + 11, o.y + 2, 3, 20, b)
-			_r(o.x + 5, o.y + 7, 15, 3, b)
-			_r(o.x + 11, o.y + 12, 3, 10, a)
-			for i in 5: _r(o.x + 2 + i * 5, o.y + 21 - (int(t * 9) + i * 2) % 4, 2, 3, c)
-	if fr > 0 and not ok:
-		var hh := roundf(24 * fr)
-		draw_rect(Rect2(o, Vector2(24, hh)), Color(0.02, 0.02, 0.04, 0.72))
-		_r(o.x, o.y + hh - 1, 24, 1, Color("8b8fac") if k != "V" else Color("e86a12"))
-		if k != "V":
-			Px.head(self, o + Vector2(12, 2), str(ceili(cd)), 0, 0.9)
-	if h.pop[k] > 0:
-		var e: float = 1.0 - h.pop[k]
-		draw_rect(r.grow(3 + e * 6), Color("fff0a0"), false, 1)
-		if h.pop[k] > 0.7:
-			draw_rect(r, Color.WHITE)
-	_r(o.x - 3, o.y + 17, 9, 10, INK)
-	Px.text(self, o + Vector2(-2, 17), label, BONE)
 
 func _boss() -> void:
 	for e in G.foes:

@@ -19,6 +19,7 @@ var side := 0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
+	texture_filter = TEXTURE_FILTER_NEAREST
 
 func hit(pos: Vector3, amount: float, crit: bool, style: int, weight: float, tag := "") -> void:
 	if list.size() > 80:

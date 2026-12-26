@@ -84,6 +84,7 @@ func _ready() -> void:
 	Px.build()
 	Art.build()
 	Art.bake(self)
+	Ink.bake(self)
 	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR

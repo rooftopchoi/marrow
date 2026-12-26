@@ -1,7 +1,7 @@
 extends Node
 ## Dev tool. Plays by itself for balance logs and screenshots.
 ##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--gear=N]
-##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,crowd,boss,edge --tag=x   same seed, foes and frames every run
+##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,crowd,boss,edge,ui --tag=x   same seed, foes and frames every run
 var shots := 0.0
 var secs := 60.0
 var room := 0
@@ -24,6 +24,7 @@ const STAGE := {
 	"R": [6, 18, 40, 100, 112, 126], "V": [24, 60, 90, 128, 150, 176], "LMB": [6, 9, 27, 46, 50, 58],
 	"crowd": [30, 44, 58, 72, 90, 110], "boss": [20, 40, 62, 80, 96, 120],
 	"edge": [1, 2, 3, 4],
+	"ui": [1, 2, 3, 4, 5, 6],
 }
 var stage: PackedStringArray = []
 
@@ -216,11 +217,50 @@ func _dummy(k: String, p: Vector3, freeze := true) -> Foe:
 		e.cd = 999.0
 	return e
 
+## Every state of the skill bar: ready, cooling, ready again, counter window, full Wrath, hurt with 1-4 keys.
+func _ui() -> void:
+	var m = G.main
+	var h: Hero = G.hero
+	for e in G.foes: e.queue_free()
+	G.foes.clear()
+	m.wave_i = 99
+	m.wave_t = -99.0
+	G.hud.ann_t = 9.0
+	m.spawn("brute", h.position + Vector3(-2.2, 0, -2.2))
+	var b: Foe = G.foes[0]
+	b.speed = 0.0
+	b.cd = 999.0
+	await _wait(50)
+	for i in 6:
+		h.hp = h.max_hp * [1.0, 0.82, 0.82, 0.64, 0.64, 0.18][i]
+		h.hp_lag = h.max_hp * [1.0, 0.95, 0.82, 0.64, 0.64, 0.34][i]
+		h.wrath = [0.0, 35.0, 62.0, 80.0, 100.0, 100.0][i]
+		h.dashes = [2, 1, 1, 2, 2, 0][i]
+		h.dash_cd = [0.0, 0.9, 0.3, 0.0, 0.0, 1.2][i]
+		h.flasks = [3, 3, 2, 2, 1, 0][i]
+		m.wasd = i == 5
+		for k in h.cds: h.cds[k] = 0.0
+		if i == 1 or i == 5:
+			h.cds.Q = 3.4
+			h.cds.W = 7.2
+			h.cds.E = 1.2
+			h.cds.R = 12.3
+		if i == 2:
+			h.cds.Q = 0.02
+			h.cds.W = 3.9
+		if i == 3: b._open_counter(1.0)
+		await _wait(8 if i != 4 else 40)
+		get_viewport().get_texture().get_image().save_png("res://shots/%s_ui%d.png" % [tag, i + 1])
+	m.wasd = false
+
 ## Plays each skill on the same frozen crowd and saves the same frames, for before/after sheets.
 func _stage() -> void:
 	var m = G.main
 	var h: Hero = G.hero
 	for s in stage:
+		if s == "ui":
+			await _ui()
+			continue
 		if s == "edge": # hero in each corner of the room, to check what the camera shows past the walls
 			for i in 4:
 				h.position = Vector3(9.0 if i % 2 else -9.0, 0, 9.0 if i > 1 else -9.0)
