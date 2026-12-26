@@ -610,12 +610,27 @@ static func _boss() -> Dictionary:
 	d.dims = {hip = 1.02, spine = 0.92, sh = 0.66, up = 0.46, fore = 0.52, thigh = 0.48, legx = 0.20, sy = 0.62}
 	return d
 
+## Last Rites: an upside-down cross of a sword. The origin is where it meets the ground.
+static func great_sword() -> Mesh:
+	return _once("great_sword", func() -> Mesh:
+		var k := Kit.new()
+		k.mat(IRON, 0.9, 0.35).box(Vector3(0, 0.05, 0), Vector3(0.26, 2.1, 0.07), 0.03, Vector2(1.0, 1.0))
+		k.horn(Vector3(0, -0.98, 0), Vector3(0, -1.25, 0), Vector3(0, -1.6, 0), 0.13, 4, 2)
+		k.mat(Color(1.0, 0.42, 0.10), 0.0, 0.3, 1.0).box(Vector3(0, 0.10, 0), Vector3(0.05, 1.5, 0.085), 0.0)
+		k.mat(IRON, 0.9, 0.35).box(Vector3(0, 1.14, 0), Vector3(1.02, 0.17, 0.12), 0.04)
+		for x: float in [-1.0, 1.0]:
+			k.horn(Vector3(0.50 * x, 1.14, 0), Vector3(0.62 * x, 1.12, 0), Vector3(0.70 * x, 0.98, 0), 0.08, 4, 2)
+		k.mat(RUST, 0.5, 0.5).box(Vector3(0, 1.14, 0), Vector3(0.25, 0.25, 0.17), 0.04)
+		k.mat(RED, 0.1, 0.6).box(Vector3(0, 1.45, 0), Vector3(0.09, 0.46, 0.09), 0.02)
+		k.mat(IRON, 0.9, 0.35).box(Vector3(0, 1.74, 0), Vector3(0.19, 0.16, 0.13), 0.04)
+		return k.mesh(toon))
+
 static func spike() -> Mesh:
 	return _once("spike", func() -> Mesh:
 		var k := Kit.new()
 		k.mat(IRON, 0.9, 0.3).box(Vector3(0, 0.75, 0), Vector3(0.20, 1.5, 0.07), 0.03, Vector2(1.0, 1.0))
 		k.box(Vector3(0, 1.08, 0), Vector3(0.70, 0.17, 0.07), 0.03)
 		k.mat(RUST, 0.6, 0.5).box(Vector3(0, 1.08, 0), Vector3(0.20, 0.20, 0.11), 0.03)
-		k.mat(RED, 0.2, 0.6).box(Vector3(0, 0.25, 0), Vector3(0.21, 0.5, 0.08), 0.01)
+		k.mat(Color(1.0, 0.36, 0.08), 0.0, 0.4, 0.9).box(Vector3(0, 0.16, 0), Vector3(0.21, 0.34, 0.08), 0.01) # still hot where it broke through
 		k.mat(IRON, 0.9, 0.3).horn(Vector3(0, 1.45, 0), Vector3(0, 1.6, 0), Vector3(0, 1.85, 0), 0.10, 4, 2)
 		return k.mesh(toon))

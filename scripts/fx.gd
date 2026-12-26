@@ -21,6 +21,9 @@ var arcs := {}
 var plane := PlaneMesh.new()
 var cyl := CylinderMesh.new()
 var rain: MultiMeshInstance3D
+var star_t := 0.0
+var star_n := 0
+var falls: Array = []
 
 func _mat(n: String) -> ShaderMaterial:
 	if not mats.has(n):
@@ -110,7 +113,15 @@ func sparks(pos: Vector3, col: Color, count := 10, speed := 9.0, dir := Vector3.
 		_emit(spk, pos, v, col, size * randf_range(0.7, 1.4), 0.02, life * randf_range(0.5, 1.2), 3.0, 16.0, 0.04)
 
 func star(pos: Vector3, col: Color, r := 1.0) -> void:
-	# impact flash: a fat dot plus radial needles, like an arcade hit-spark
+	# impact flash: a fat dot plus radial needles, like an arcade hit-spark.
+	# One swing through a crowd shows a few, not one per foe.
+	if now - star_t > 0.07:
+		star_t = now
+		star_n = 0
+	star_n += 1
+	if star_n > 4:
+		return
+	r *= 1.0 - 0.13 * star_n
 	_emit(spk, pos, Vector3.ZERO, Color(1.4, 1.35, 1.2), r * 0.75, r * 0.2, 0.09)
 	for i in 7:
 		var a := i * TAU / 7.0 + randf() * 0.5
@@ -232,6 +243,50 @@ func chop(pos: Vector3, yaw: float, col: Color, r := 2.4, life := 0.24) -> void:
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, PI * 0.5)
 	_shape(_arc_mesh(190, 0.5), "slash", Transform3D(b * Basis.from_scale(Vector3.ONE * r), pos), col, life, 0.08)
 
+## One straight tear from a to b, `w` metres to each side.
+func rip(a: Vector3, b: Vector3, col: Color, w := 0.9, life := 0.3) -> void:
+	var d := b - a
+	if d.length() < 0.1:
+		return
+	var z := -d.normalized()
+	var side := (G.cam.global_basis.z if absf(z.y) > 0.3 else Vector3.UP).cross(z).normalized()
+	_holy(2, Transform3D(Basis(side * w, z.cross(side), z * d.length() * 0.5), (a + b) * 0.5), col, life)
+
+## A short tear across a foe, facing the camera.
+func cut(pos: Vector3, col: Color, l := 1.4, life := 0.22) -> void:
+	var a := randf_range(-0.9, 0.9) + (PI if randf() < 0.5 else 0.0)
+	var b := G.cam.global_basis
+	var d := (b.x * cos(a) + b.y * sin(a)) * l
+	_holy(2, Transform3D(Basis(b.z.cross(-d.normalized()) * l * 0.20, b.z, -d), pos + b.z * 0.8), col, life)
+
+## A halo of nails stamped forward, standing upright.
+func halo(pos: Vector3, yaw: float, col: Color, r := 1.8, life := 0.32) -> void:
+	_holy(0, Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, PI * 0.36) * Basis.from_scale(Vector3(r, 1, r)), pos), col, life)
+
+## A spinning saw at waist height. The caller moves it.
+func saw(pos: Vector3, col: Color, r: float, life: float) -> MeshInstance3D:
+	return _holy(1, Transform3D(Basis.from_scale(Vector3(r, 1, r)), pos), col, life)
+
+func _holy(kind: int, xf: Transform3D, col: Color, life: float) -> MeshInstance3D:
+	var m := _shape(plane, "holy", xf, Color(col, randf()), life)
+	m.set_instance_shader_parameter("kind", kind)
+	m.set_instance_shader_parameter("arg", 0.0)
+	return m
+
+## A molten line in the ground from a to b that cools to a scar.
+func furrow(a: Vector3, b: Vector3, col: Color, r := 1.0, life := 1.8) -> void:
+	ground(10, (a + b) * 0.5, r, col, life, G.yaw_of(b - a), 0.5, a.distance_to(b) * 0.5)
+
+## A great sword that drops point first, stands, and sinks.
+func fall(pos: Vector3, yaw: float, s: float, drop: float, life: float) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = Art.great_sword()
+	add_child(m)
+	m.rotation.y = yaw
+	m.scale = Vector3.ONE * s
+	m.position = pos + Vector3(0, 40, 0)
+	falls.append([m, 0.0, drop, life, pos])
+
 func beam(pos: Vector3, col: Color, r := 1.0, h := 20.0, life := 0.4) -> void:
 	_shape(cyl, "beam", Transform3D(Basis.from_scale(Vector3(r, h, r)), pos + Vector3(0, h * 0.5, 0)), col, life)
 
@@ -303,6 +358,15 @@ func _process(dt: float) -> void:
 		if down >= 1.0:
 			s[0].queue_free()
 			spikes.remove_at(i)
+	for i in range(falls.size() - 1, -1, -1):
+		var f: Array = falls[i]
+		f[1] += dt
+		var k := minf(f[1] / f[2], 1.0)
+		var sink := clampf((f[1] - f[2] - f[3]) / 0.35, 0, 1)
+		f[0].position = f[4] + Vector3(0, 15.0 * (1.0 - k * k) - 9.0 * sink * sink, 0)
+		if sink >= 1.0:
+			f[0].queue_free()
+			falls.remove_at(i)
 	for l in lights:
 		if l.visible:
 			var t: float = l.get_meta("t") - dt * l.get_meta("s")
@@ -317,5 +381,8 @@ func clear() -> void:
 	for s in stains:
 		if is_instance_valid(s):
 			s.queue_free()
+	for f in falls:
+		f[0].queue_free()
+	falls.clear()
 	live.clear()
 	stains.clear()

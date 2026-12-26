@@ -114,6 +114,8 @@ func _process(dt: float) -> void:
 		n.tilt += n.tv * d
 		var want := 1.0 if n.word or n.style in [0, 3] or big.find(n) < SPOT else 0.62
 		n.show = move_toward(n.show, want, d * 9.0)
+		if want < 1.0:
+			n.t += d * 0.9 # the lesser ones leave sooner
 		n.off += n.vel * d
 		n.vel *= exp(-4.5 * d)
 		if n.t > n.life:
@@ -121,11 +123,18 @@ func _process(dt: float) -> void:
 	_spread()
 	queue_redraw()
 
+## Where a number sits on screen: always inside it, below the boss bar and its COUNTER NOW.
+func _at(n: Num) -> Vector2:
+	var h := n.size * n.show
+	var w := Ink.width(n.s, h)
+	var p: Vector2 = G.cam.unproject_position(n.pos) + n.off
+	return Vector2(clampf(p.x, w * 0.5 + 6, size.x - w * 0.5 - 6), clampf(p.y, 64.0 + h * 0.6, size.y - 76))
+
 ## Neighbouring totals push each other apart vertically instead of piling up.
 func _spread() -> void:
 	var at := []
 	for n in list:
-		at.append(G.cam.unproject_position(n.pos) + n.off)
+		at.append(_at(n))
 	for i in list.size():
 		for k in i:
 			var a := list[i]
@@ -133,8 +142,12 @@ func _spread() -> void:
 			var d: Vector2 = at[i] - at[k]
 			var gap := (a.size * a.show + b.size * b.show) * 0.62
 			if absf(d.y) < gap and absf(d.x) < (Ink.width(a.s, a.size * a.show) + Ink.width(b.s, b.size * b.show)) * 0.5:
-				var up := a if d.y < 0 or (d.y == 0 and i > k) else b
-				up.off.y -= minf((gap - absf(d.y)) * 0.35, 2.5)
+				var up := i if d.y < 0 or (d.y == 0 and i > k) else k
+				var step := minf((gap - absf(d.y)) * 0.35, 2.5)
+				if at[up].y > 66.0 + list[up].size * list[up].show * 0.6:
+					list[up].off.y -= step
+				else: # no room above: the lower one gives way
+					list[k if up == i else i].off.y += step
 
 static func slam(t: float, big: float) -> float:
 	if t < 0: return 0.0
@@ -169,9 +182,7 @@ func _foebars() -> void:
 func _num(n: Num) -> void:
 	var h := n.size * n.show
 	var w := Ink.width(n.s, h)
-	var p: Vector2 = G.cam.unproject_position(n.pos) + n.off
-	p.x = clampf(p.x, w * 0.5 + 6, size.x - w * 0.5 - 6)
-	p.y = clampf(p.y, 64.0 + h * 0.6, size.y - 76) # below the boss bar and its COUNTER NOW
+	var p := _at(n)
 	var c: Array = Px.STY[n.style]
 	# leaves by snapping flat, not by fading
 	var out := clampf((n.t - n.life + 0.10) / 0.10, 0, 1)

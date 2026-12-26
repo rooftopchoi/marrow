@@ -46,6 +46,8 @@ var dash_t := 0.0
 var dash_again := false
 var spin_t := 0.0
 var spin_tick := 0.0
+var saw: MeshInstance3D       # the disc of Engine Requiem
+var bite := 0.0               # flares the disc when it cuts something
 var buf := ""
 var buf_t := 0.0
 var dead := false
@@ -229,19 +231,22 @@ func _reaper() -> void:
 	var d := fwd()
 	var y := yaw
 	lunge(d, 34.0, 0.18)
-	for i in 5:
-		G.main.after(0.03 + i * 0.035, func() -> void:
-			G.fx.slash(position + Vector3(0, 0.7, 0), y, HOT, 2.0, 150, 0.22, randf_range(-0.5, 0.5), 0.35, i % 2 == 0)
-			G.fx.dust(position, 2, 0.5))
+	G.fx.dust(position, 4, 0.7)
+	for i in 4:
+		G.main.after(0.02 + i * 0.045, func() -> void:
+			G.fx.sparks(position + Vector3(0, 0.1, 0), Color(1.3, 0.8, 0.2), 5, 9.0, -d + Vector3.UP * 0.5, 0.35))
 	G.main.after(0.17, func() -> void:
 		var b := position
 		var n := G.foes.filter(func(e): return not e.dead and Geometry3D.get_closest_point_to_segment(G.flat(e.position), a, b + d * 1.2).distance_to(G.flat(e.position)) < 1.35 + e.radius)
-		G.fx.crack(a.lerp(b, 0.5), HOT, a.distance_to(b) * 0.5, 1.4)
+		# the wound arrives after him: one tear the length of the dash, and a furrow that stays hot
+		G.fx.rip(a + Vector3(0, 0.75, 0) - d * 0.6, b + Vector3(0, 0.75, 0) + d * 1.4, HOT, 0.95, 0.34)
+		G.fx.furrow(a, b + d * 1.2, HOT, 1.1, 2.0)
+		G.fx.light(a.lerp(b, 0.6) + Vector3(0, 1, 0), HOT, 5.0, 6.0, 0.25)
 		G.sfx.play("heavy", -3.0)
 		if n.size():
 			_hit(n, 3.4, {w = 0.7, stag = 9.0, kb = 1.0, up = 4.0, from = a})
-			for e in n:
-				G.fx.slash(e.chest(), randf() * TAU, Color(1.3, 0.8, 0.5), 1.7, 160, 0.18, randf_range(-1.2, 1.2), 0.75)
+			for e in n.slice(0, 4):
+				G.fx.cut(e.chest(), Color(1.3, 0.8, 0.5), 0.8)
 			G.main.hitstop(0.10)
 			G.main.shake(0.35)
 			G.main.split(0.5))
@@ -258,15 +263,18 @@ func _grave() -> void:
 		G.sfx.play("boom", -4.0)
 		G.main.shake(0.45)
 		G.fx.chop(position + Vector3(0, 1.0, 0), y, HOT, 2.6)
+		G.fx.furrow(o + d * 0.8, o + d * 9.0, HOT, 1.5, 2.2)
 		for i in 6:
 			G.main.after(i * 0.055, func() -> void:
 				var p: Vector3 = o + d * (1.6 + i * 1.25)
 				for s in 1 + i / 2:
 					var q := p + Vector3(-d.z, 0, d.x) * (s - i / 2 * 0.5) * 0.95
-					G.fx.spike(q, y + PI * 0.5, randf_range(0.8, 1.15) + i * 0.07)
+					G.fx.spike(q, PI * 0.25, randf_range(0.85, 1.05) + i * 0.17) # broad side to the camera
 					G.fx.chunks(q, Color(0.13, 0.12, 0.16, 0), 3, 7.0, 0.15)
-				G.fx.ring(p, HOT, 1.8 + i * 0.12, 0.3)
-				G.fx.fire(p + Vector3(0, 0.2, 0), Color(0.9, 0.22, 0.03), 2, 0.6, 0.4, 2.0)
+				G.fx.dust(p, 2, 0.7)
+				if i == 5: # the row that counts: tallest swords, the only shock ring
+					G.fx.ring(p, HOT, 3.2, 0.35)
+					G.fx.light(p + Vector3(0, 1.2, 0), HOT, 5.0, 6.0, 0.3)
 				G.sfx.play("clang", -9.0)
 				if _hit(G.circle(p, 1.35 + i * 0.12), 1.7, {w = 0.55, stag = 8.0, kb = 0.6, up = 7.5}):
 					G.main.hitstop(0.035)
@@ -277,14 +285,15 @@ func _rebuke() -> void:
 	invuln = maxf(invuln, 0.26)
 	rig.play("punch")
 	lunge(fwd(), 15.0, 0.12)
+	G.fx.inward(position + fwd() * 0.9 + Vector3(0, 1.0, 0), COLD, 8, 1.3, 0.09)
 	G.main.after(0.09, func() -> void:
 		if dead: return
 		var p := position + fwd() * 1.3 + Vector3(0, 0.95, 0)
 		G.sfx.play("heavy", -5.0)
-		G.fx.star(p, COLD, 1.3)
-		G.fx.ring(position + fwd() * 1.2, COLD, 2.0, 0.25)
-		G.fx.slash(p, yaw, COLD, 1.7, 120, 0.18, 0.0, 0.3)
-		G.fx.sparks(p, COLD, 16, 13.0, fwd(), 0.5)
+		G.fx.halo(p + fwd() * 0.6 + Vector3(0, 0.75, 0), yaw, COLD, 2.1, 0.36)
+		G.fx.crack(position + fwd() * 1.6, COLD, 1.5, 1.1)
+		G.fx.sparks(p, COLD, 14, 14.0, fwd(), 0.35)
+		G.fx.light(p + Vector3(0, 0.8, 0), COLD, 2.5, 5.0, 0.2)
 		if _hit(G.cone(position, yaw, 2.7, 130), 2.6, {w = 0.6, stag = 12.0, kb = 8.0, up = 3.0, counter = true}):
 			G.main.hitstop(0.09)
 			G.main.shake(0.35))
@@ -296,6 +305,7 @@ func _requiem() -> void:
 	rig.play("spin")
 	rig.param("heat", 2.2)
 	G.sfx.play("engine", -3.0)
+	saw = G.fx.saw(position + Vector3(0, 0.95, 0), HOT, 3.2, 1.62)
 
 func _spin(dt: float) -> void:
 	spin_t -= dt
@@ -306,13 +316,17 @@ func _spin(dt: float) -> void:
 		position += d.normalized() * dt * 4.8
 	if spin_tick <= 0:
 		spin_tick = 0.098
-		var p := position + Vector3(0, randf_range(0.55, 1.35), 0)
-		G.fx.slash(p, rotation.y, HOT if randf() < 0.7 else Color(1.2, 0.85, 0.3), randf_range(2.6, 3.3), 250, 0.20, randf_range(-0.25, 0.25), 0.5)
-		G.fx.sparks(position + Vector3(0, 0.15, 0), Color(1.3, 0.8, 0.2), 6, 9.0, Vector3.UP * 0.4)
+		var o := Vector3(sin(rotation.y), 0, cos(rotation.y))
+		G.fx.sparks(position + o * 2.7 + Vector3(0, 0.15, 0), Color(1.3, 0.8, 0.2), 6, 10.0, o.cross(Vector3.UP) + Vector3.UP * 0.35, 0.3)
 		G.sfx.play("slash", -10.0)
 		if _hit(G.circle(position, 3.1), 0.85, {w = 0.26, stag = 2.2, kb = -1.2}):
 			G.main.hitstop(0.018)
 			G.main.shake(0.12)
+			bite = 1.0
+	if is_instance_valid(saw):
+		bite = maxf(0, bite - dt * 9.0)
+		saw.position = position + Vector3(0, 0.95, 0)
+		saw.set_instance_shader_parameter("arg", bite)
 	if spin_t <= 0:
 		rig.param("heat", 1.0)
 		rotation.y = yaw
@@ -349,9 +363,9 @@ func _rites(at: Vector3) -> void:
 		G.main.after(0.60 + i * 0.075, func() -> void:
 			var a := randf() * TAU
 			var o := Vector3(cos(a), 0, sin(a))
-			var p := c + o * randf_range(0, 3.5)
 			position = c - o * 4.0
-			G.fx.slash(p + Vector3(0, randf_range(0.5, 1.6), 0), a, Color(1.3, 1.2, 1.0), randf_range(3.5, 6.0), 130, 0.20, randf_range(-0.9, 0.9), 0.82)
+			var side := Vector3(-o.z, 0, o.x) * randf_range(-2.5, 2.5) + Vector3(0, randf_range(0.5, 1.6), 0)
+			G.fx.rip(c + side - o * 6.5, c + side + o * 6.5, Color(1.3, 1.2, 1.0), randf_range(0.35, 0.7), 0.24)
 			G.sfx.play("slash", -6.0)
 			G.main.shake(0.25)
 			_hit(G.circle(c, 6.3), 1.5, {w = 0.4, stag = 4.0, kb = -0.6, up = 2.0}))
@@ -361,19 +375,20 @@ func _rites(at: Vector3) -> void:
 		face(c)
 		rig.play("slash3")
 		rig.param("heat", 1.0))
+	G.main.after(1.81, func() -> void: G.fx.fall(c, PI * 0.25, 2.9, 0.14, 0.95))
 	G.main.after(1.95, func() -> void:
 		G.main.ink(0.0)
 		G.main.flash(Color(1, 0.9, 0.7), 0.9)
 		G.main.shake(1.0)
 		G.main.split(1.0)
 		G.sfx.play("boom", 2.0)
-		for i in 7:
-			var a := i * TAU / 7
-			G.fx.boom(c + Vector3(cos(a), 0, sin(a)) * 3.4, 2.0)
-			G.fx.spike(c + Vector3(cos(a), 0, sin(a)) * 2.0, a, 1.7, 1.2)
-		G.fx.beam(c, HOT, 2.0, 16.0, 0.6)
-		G.fx.boom(c, 4.0)
-		G.fx.spike(c, 0.8, 2.6, 1.6)
+		# one sword, one pillar of light, and an upside-down cross burned into the stone
+		var u := Vector3(1, 0, 1).normalized()
+		G.fx.beam(c, HOT, 1.9, 16.0, 0.55)
+		G.fx.boom(c, 3.6)
+		G.fx.ring(c, HOT, 8.0, 0.6)
+		G.fx.furrow(c + u * 5.0, c - u * 7.0, HOT, 2.4, 3.0)
+		G.fx.furrow(c + u * 2.0 - Vector3(u.z, 0, -u.x) * 3.8, c + u * 2.0 + Vector3(u.z, 0, -u.x) * 3.8, HOT, 2.4, 3.0)
 		_hit(G.circle(c, 6.6), 16.0, {w = 1.0, stag = 40.0, kb = 6.0, up = 11.0})
 		G.main.hitstop(0.16))
 
