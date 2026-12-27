@@ -1,5 +1,7 @@
 class_name Px
 ## Text styles for the UI. The lettering itself is Ink; these keep one call for body text and one for headings.
+## Every character the lettering has. Item files are checked against it.
+const KEYS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789,.!:+-%/'()?[]"
 ## Style rows: [highlight, main, shade, edge]. 0 bone, 1 gold, 2 blood, 3 counter blue
 const STY := [
 	[Color("ffffff"), Color("f3ead6"), Color("b8ab94"), Color("0b0910")],

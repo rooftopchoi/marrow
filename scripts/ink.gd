@@ -52,19 +52,7 @@ class Page extends Node2D:
 							pts.append_array([o + c - w - t, o + c + w - t, o + c + w + t, o + c - w + t])
 						var hull := Geometry2D.convex_hull(pts)
 						hull.remove_at(hull.size() - 1)
-						if layer < 2:
-							draw_colored_polygon(hull, Color.WHITE)
-							continue
-						# colour is per vertex, so slice the stroke into bands
-						for y in 8:
-							var y0 := 3.5 + y * 0.9
-							var band := PackedVector2Array([o + Vector2(-2, y0), o + Vector2(10, y0), o + Vector2(10, y0 + 0.9 if y < 7 else 13.0), o + Vector2(-2, y0 + 0.9 if y < 7 else 13.0)])
-							for part in Geometry2D.intersect_polygons(hull, band):
-								var cols := PackedColorArray()
-								for q in part:
-									cols.append(Color(1, 1, 1, clampf((q.y - o.y - 3.5) / 6.0, 0, 1)))
-								if part.size() > 2:
-									draw_polygon(part, cols)
+						draw_colored_polygon(hull, Color.WHITE)
 
 static func bake(host: Node) -> void:
 	if atlas or DisplayServer.get_name() == "headless":
@@ -76,7 +64,21 @@ static func bake(host: Node) -> void:
 	vp.transparent_bg = true
 	vp.msaa_2d = Viewport.MSAA_8X
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	vp.add_child(Page.new())
+	# Strokes overwrite each other instead of blending, so crossings do not shade the third layer twice.
+	var page := Page.new()
+	var sh := Shader.new()
+	sh.code = """shader_type canvas_item;
+render_mode unshaded, blend_disabled;
+uniform vec3 cell; // height of a letter cell and of a layer in pixels, pixels per unit
+void fragment() {
+	float y = mod(FRAGCOORD.y, cell.x) / cell.z - 5.5;
+	COLOR = vec4(1.0, 1.0, 1.0, FRAGCOORD.y > cell.y * 2.0 ? clamp(y / 6.0, 0.0, 1.0) : 1.0);
+}"""
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("cell", Vector3(CELL.y * PX, CELL.y * PX * rows, PX))
+	page.material = m
+	vp.add_child(page)
 	host.add_child(vp)
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
