@@ -111,12 +111,16 @@ func click(aim: Vector3, mouse: Vector2) -> bool:
 func nearest() -> void:
 	if ready_to_open():
 		return go_for(self)
+	var best := closest()
+	if best:
+		go_for(best)
+
+func closest() -> Drop:
 	var best: Drop = null
 	for q: Drop in drops:
 		if q.landed and (best == null or _far(q) < _far(best)):
 			best = q
-	if best:
-		go_for(best)
+	return best
 
 func go_for(what: Node3D) -> void:
 	want = what

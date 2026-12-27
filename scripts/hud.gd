@@ -84,6 +84,7 @@ func _draw() -> void:
 		0: _title()
 		5: _gallery()
 		_:
+			_prey()
 			_bottom()
 			_boss()
 			_combo()
@@ -91,6 +92,9 @@ func _draw() -> void:
 			if m.paused:
 				Px.head(self, size * 0.5 - Vector2(0, 40), "PAUSED", 0, 1.5)
 				Px.text(self, size * 0.5 + Vector2(0, 4), "ESC RESUME   M MUTE   TAB CONTROLS   F11 FULLSCREEN", DIM, 1, 1)
+				if m.keys:
+					Px.text(self, size * 0.5 + Vector2(0, 22), "ARROWS MOVE   A ATTACK   Q W E R V SKILLS", BONE, 1, 1)
+					Px.text(self, size * 0.5 + Vector2(0, 34), "SPACE OR D DASH   F DRINK   G LOOT   I CHARACTER", BONE, 1, 1)
 	_banners()
 	if m.fade > 0:
 		# iron shutter wipe
@@ -101,6 +105,20 @@ func _draw() -> void:
 			for i in int(size.x / 12) + 1:
 				draw_colored_polygon([Vector2(i * 12, h), Vector2(i * 12 + 12, h), Vector2(i * 12 + 6, h + 10)], INK)
 				draw_colored_polygon([Vector2(i * 12, size.y - h), Vector2(i * 12 + 12, size.y - h), Vector2(i * 12 + 6, size.y - h - 10)], INK)
+
+## Arrow keys only: four short arcs at the feet of whatever the next blow is aimed at.
+func _prey() -> void:
+	var e = G.main.prey
+	if not G.main.keys or G.main.state != 1 or not is_instance_valid(e) or e.dead or not e in G.foes:
+		return
+	var r: float = (e.radius + 0.28) * size.y / G.cam.size
+	var tilt := sin(-G.cam.rotation.x)
+	draw_set_transform(G.cam.unproject_position(G.flat(e.position)), 0.0, Vector2(1.0, tilt))
+	for i in 4:
+		var a := i * PI * 0.5 + PI * 0.25
+		draw_arc(Vector2.ZERO, r, a - 0.32, a + 0.32, 8, Color(0.03, 0.02, 0.05, 0.7), 2.6, true)
+		draw_arc(Vector2.ZERO, r, a - 0.28, a + 0.28, 8, Color(BONE, 0.9), 1.3, true)
+	draw_set_transform(Vector2.ZERO)
 
 func _bottom() -> void:
 	var h: Hero = G.hero
@@ -206,6 +224,8 @@ func _title() -> void:
 	_logo(Vector2(cx, 40))
 	Px.text(self, Vector2(cx, 118), "THE CITY MADE YOU HOLY. MAKE IT REGRET THAT.", BONE, 1, 1)
 	var rows := [["RIGHT MOUSE", "MOVE"], ["LEFT MOUSE", "THREE-HIT COMBO"], ["Q W E R", "SKILLS, AIMED AT THE CURSOR"], ["E", "BLUE GLOW? COUNTER FROM THE FRONT"], ["V", "LAST RITES, WHEN WRATH IS FULL"], ["SPACE  F", "DASH, TWO CHARGES  /  DRINK"], ["G", "PICK UP LOOT"], ["I", "CHARACTER"]]
+	if G.main.keys:
+		rows = [["ARROWS", "MOVE"], ["A", "HOLD: THREE-HIT COMBO"], ["Q W E R", "SKILLS. THE GAME AIMS FOR YOU"], ["E", "BLUE GLOW? COUNTER FROM THE FRONT"], ["V", "LAST RITES, WHEN WRATH IS FULL"], ["SPACE  D", "DASH THE WAY YOU WALK"], ["F  G", "DRINK  /  OPEN, PICK UP LOOT"], ["I  TAB", "CHARACTER  /  USE A MOUSE"]]
 	var y := 196.0
 	cx = 168
 	title_box.fit(Rect2(cx - 145, y, 278, rows.size() * 12 + 10))
@@ -213,7 +233,7 @@ func _title() -> void:
 		Px.text(self, Vector2(cx - 60, y + 6 + i * 12), rows[i][0], Color("4a8cff") if i == 3 else Color("fb9a24"), 1, 2)
 		Px.text(self, Vector2(cx - 48, y + 6 + i * 12), rows[i][1], Color("e8ebee"))
 	if int(t * 2.2) % 3 < 2:
-		Px.head(self, Vector2(cx, 300), "CLICK TO DESCEND", 1, 0.8)
+		Px.head(self, Vector2(cx, 300), "ENTER TO DESCEND" if G.main.keys else "CLICK TO DESCEND", 1, 0.8)
 	gal_btn = Rect2(cx - 62, 334, 124, 14)
 	Px.text(self, Vector2(cx, 337), "[G] CHARACTER GALLERY", Color.WHITE if gal_btn.has_point(get_local_mouse_position()) else DIM, 1, 1)
 
@@ -234,4 +254,4 @@ func _gallery() -> void:
 	var cx := size.x * 0.5
 	Px.head(self, Vector2(cx, size.y - 66), c[1], 1, 1.6)
 	Px.text(self, Vector2(cx, size.y - 32), c[2], BONE, 1, 1)
-	Px.text(self, Vector2(cx, 10), "ARROWS OR CLICK: NEXT    ESC: BACK    %d/%d" % [G.main.gal + 1, G.main.CAST.size()], DIM, 1, 1)
+	Px.text(self, Vector2(cx, 10), ("ARROWS: NEXT    ESC: BACK    %d/%d" if G.main.keys else "ARROWS OR CLICK: NEXT    ESC: BACK    %d/%d") % [G.main.gal + 1, G.main.CAST.size()], DIM, 1, 1)

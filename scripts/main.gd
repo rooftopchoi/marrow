@@ -12,6 +12,7 @@ const ROOMS := [
 ]
 const RAR := Items.RAR       # hud reads this
 const SAVE := "user://save.json"
+const SIGHT := 9.0           # how far the arrow keys look for something to aim at
 const GROW := 1.8            # enemy health per depth
 const ROOM_K := [1.0, 1.35, 0.45]   # and per room; the hero no longer grows inside a dungeon
 const CAST := [
@@ -33,6 +34,8 @@ var clock := 0.0
 var aim := Vector3.ZERO
 var paused := false
 var wasd := false
+var keys := true             # arrow keys, no mouse: the game aims, see _seek()
+var prey: Foe = null         # what it is aiming at
 var timers: Array = []
 var bullets: Array = []
 var stop_t := 0.0
@@ -173,8 +176,10 @@ func _ready() -> void:
 	G.hero.position = Vector3(-1.3, 0, -4.3)
 	G.hero.yaw = PI * 1.12
 	last_us = Time.get_ticks_usec()
+	controls(true, false)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--bot"):
+			controls(false, false)
 			bot = load("res://tools/bot.gd").new()
 			add_child(bot)
 			break
@@ -485,7 +490,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 						start_run()
 			St.GALLERY:
 				_show(gal + (1 if ev.button_index == MOUSE_BUTTON_LEFT else -1))
-	elif ev is InputEventKey and ev.pressed and not ev.echo:
+	elif ev is InputEventKey and ev.pressed and (not ev.echo or G.panel.open and ev.physical_keycode in CharPanel.ARROWS):
 		_key(ev.physical_keycode)
 
 func _key(k: int) -> void:
@@ -497,6 +502,8 @@ func _key(k: int) -> void:
 	if G.panel.open:
 		if k in [KEY_I, KEY_C, KEY_ESCAPE]:
 			G.panel.close()
+		elif keys:
+			G.panel.key(k)
 		return
 	if k in [KEY_I, KEY_C] and state in [St.TITLE, St.PLAY, St.DEAD] and not paused and fade_to == 0:
 		G.panel.show_up()
@@ -507,6 +514,8 @@ func _key(k: int) -> void:
 				start_run()
 			elif k == KEY_G:
 				gallery(true)
+			elif k == KEY_TAB:
+				next_controls()
 		St.GALLERY:
 			if k in [KEY_RIGHT, KEY_D, KEY_SPACE]:
 				_show(gal + 1)
@@ -523,25 +532,64 @@ func _key(k: int) -> void:
 			if paused:
 				return
 			if k == KEY_TAB:
-				wasd = not wasd
-				G.hero.wish = Vector3.ZERO
-				G.hud.toast("WASD MOVE, SKILLS ON 1 2 3 4" if wasd else "MOUSE MOVE, SKILLS ON Q W E R")
+				next_controls()
 			var map := {KEY_Q: "Q", KEY_W: "W", KEY_E: "E", KEY_R: "R", KEY_V: "V"}
 			if wasd:
 				map = {KEY_1: "Q", KEY_2: "W", KEY_3: "E", KEY_4: "R", KEY_V: "V"}
 			if map.has(k):
 				G.hero.cast(map[k], aim)
-			elif k == KEY_SPACE:
+			elif k == KEY_SPACE or keys and k == KEY_D: # many keyboards drop SPACE while two arrows are held
 				G.hero.dash(dash_to())
 			elif k == KEY_F:
 				G.hero.flask()
-			elif k == KEY_G and chest:
+			elif (k == KEY_G or keys and k == KEY_ENTER) and chest:
 				chest.nearest()
 
+## Arrow keys, then mouse, then WASD and mouse.
+func next_controls() -> void:
+	controls(wasd, not wasd and not keys)
+	G.hud.toast("ARROWS MOVE, A ATTACKS, SKILLS ON Q W E R" if keys else ("WASD MOVE, SKILLS ON 1 2 3 4" if wasd else "MOUSE MOVE, SKILLS ON Q W E R"))
+
+func controls(arrows: bool, letters: bool) -> void:
+	keys = arrows
+	wasd = letters
+	prey = null
+	G.hero.wish = Vector3.ZERO
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if keys else Input.MOUSE_MODE_VISIBLE
+
 func dash_to() -> Vector3:
-	if wasd and G.hero.wish != Vector3.ZERO:
+	if (wasd or keys) and G.hero.wish != Vector3.ZERO:
 		return G.hero.position + G.hero.wish * 5
-	return aim
+	return G.hero.position + G.hero.fwd() * 5 if keys else aim
+
+## Where a spinning hero drifts: the arrows steer him, otherwise he follows the aim.
+func drift_to() -> Vector3:
+	return dash_to() if keys and G.hero.wish != Vector3.ZERO else aim
+
+## With no pointer, aim at the foe he is heading for or facing. It stays on one foe until another is clearly better.
+func _seek() -> Vector3:
+	var h := G.flat(G.hero.position)
+	var held: bool = G.hero.wish != Vector3.ZERO
+	var d: Vector3 = G.hero.wish if held else G.hero.fwd()
+	var least := INF
+	var found: Foe = null
+	for e: Foe in G.foes:
+		var v := G.flat(e.position) - h
+		var far := v.length() - e.radius
+		if e.dead or e.spawn_t > 0 or far > SIGHT:
+			continue
+		var s := far + (1.0 - v.normalized().dot(d)) * (4.0 if held else 1.5) - (0.8 if e == prey else 0.0)
+		if s < least:
+			least = s
+			found = e
+	prey = found
+	return G.flat(found.position) if found else h + d * 4.0
+
+## Directions on the screen, turned to match the camera.
+func _steer(l: Key, r: Key, u: Key, d: Key) -> Vector3:
+	var x := float(Input.is_physical_key_pressed(r)) - float(Input.is_physical_key_pressed(l))
+	var y := float(Input.is_physical_key_pressed(u)) - float(Input.is_physical_key_pressed(d))
+	return (Vector3(1, 0, -1) * x + Vector3(-1, 0, -1) * y).normalized()
 
 func ground_at(m: Vector2) -> Vector3:
 	var o := G.cam.project_ray_origin(m)
@@ -551,14 +599,18 @@ func ground_at(m: Vector2) -> Vector3:
 func _held() -> void:
 	if bot:
 		return
+	if keys:
+		G.hero.wish = _steer(KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN)
+		aim = _seek()
+		if chest and chest.want and G.hero.wish.dot(chest.want.position - G.hero.position) < 0: # walking away calls the errand off
+			G.hero.moving = false
+			chest.want = null
+		if Input.is_physical_key_pressed(KEY_A):
+			G.hero.attack(aim)
+		return
 	aim = ground_at(get_viewport().get_mouse_position())
 	if wasd:
-		var v := Vector3.ZERO
-		var r := Vector3(1, 0, -1).normalized()
-		var u := Vector3(-1, 0, -1).normalized()
-		v += r * (float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)))
-		v += u * (float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
-		G.hero.wish = v.normalized()
+		G.hero.wish = _steer(KEY_A, KEY_D, KEY_W, KEY_S)
 	elif Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		G.hero.move_to(aim)
 		if chest:

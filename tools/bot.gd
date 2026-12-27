@@ -44,6 +44,7 @@ func _ready() -> void:
 		elif a.begins_with("--gear="): gear = v.to_int()
 		elif a.begins_with("--depth="): depth = v.to_int()
 		elif a == "--gallery": gal = true
+		elif a == "--arrows": G.main.controls(true, false)
 		elif a.begins_with("--stage="):
 			stage = v.split(",")
 			G.main.fixed_step = true
@@ -143,8 +144,8 @@ func _process(dt: float) -> void:
 			testing = true
 			_mech()
 		return
-	for q in ["panel", "rules"]: # --ui and --rules hand over to a test
-		if ("--ui" if q == "panel" else "--rules") in OS.get_cmdline_user_args():
+	for q in ["panel", "rules", "keys"]: # --ui, --rules and --keys hand over to a test
+		if ("--ui" if q == "panel" else "--" + q) in OS.get_cmdline_user_args():
 			if not jump and not testing and m.fade <= 0:
 				testing = true
 				add_child(load("res://tools/test_%s.gd" % q).new())
@@ -157,6 +158,8 @@ func _process(dt: float) -> void:
 	think -= dt
 	if think > 0: return
 	think = 0.07
+	if "--arrows" in OS.get_cmdline_user_args():
+		return _type()
 	var h: Hero = G.hero
 	var best = null
 	var bd := 1e9
@@ -193,6 +196,69 @@ func _process(dt: float) -> void:
 	elif bd < 6 and h.cds.Q <= 0: h.cast("Q", m.aim)
 	elif bd < 1.9 + best.radius: h.attack(m.aim)
 	else: h.move_to(m.aim)
+
+## --arrows: plays with key presses only, about as well as someone who holds A and steers.
+var down := {}
+var jumpy := false
+func _press(k: Key, on: bool) -> void:
+	if down.get(k, false) == on: return
+	down[k] = on
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	e.pressed = on
+	Input.parse_input_event(e)
+
+func _tap(k: Key) -> void:
+	_press(k, false)
+	_press(k, true)
+	_press(k, false)
+
+func _walk(v: Vector3) -> void:
+	var x := (v.x - v.z) * 0.7071
+	var y := (v.x + v.z) * 0.7071
+	var far := Vector2(x, y).length()
+	_press(KEY_RIGHT, x > far * 0.38 and far > 0.3)
+	_press(KEY_LEFT, x < -far * 0.38 and far > 0.3)
+	_press(KEY_DOWN, y > far * 0.38 and far > 0.3)
+	_press(KEY_UP, y < -far * 0.38 and far > 0.3)
+
+func _type() -> void:
+	var m = G.main
+	var h: Hero = G.hero
+	if m.bot:
+		m.bot = null
+		m.controls(true, false)
+	if jumpy:
+		jumpy = false
+		return _tap(KEY_SPACE)
+	var best: Foe = null
+	for e: Foe in G.foes:
+		if best == null or e.position.distance_to(h.position) < best.position.distance_to(h.position): best = e
+	if best == null:
+		_press(KEY_A, false)
+		if m.chest and m.chest.way != Vector3.INF and m.chest.drops.is_empty(): _walk(m.chest.way - h.position)
+		else:
+			_walk(Vector3.ZERO)
+			if m.chest and m.chest.want == null: _tap(KEY_G)
+		return
+	var v := G.flat(best.position - h.position)
+	var d := v.length()
+	if best.act == "sanctuary" and best.safe.size():
+		var g: Vector3 = best.safe[0] if best.safe[0].distance_to(h.position) < best.safe[1].distance_to(h.position) else best.safe[1]
+		_press(KEY_A, false)
+		return _walk(g - h.position)
+	if best.blue and d < 3.4 + best.radius and h.cds.E <= 0 and -v.normalized().dot(best.fwd()) > 0.6 and randf() < 0.5:
+		return _tap(KEY_E)
+	if best.act in ["slam", "sweep", "toll", "charge"] and best.act_t < 1.1 and d < 4.5 and h.dashes > 0 and randf() < 0.25:
+		jumpy = true # next time round, once the arrows have turned him
+		return _walk(v if best.act == "toll" else -v)
+	_walk(v if d > 1.7 + best.radius else Vector3.ZERO)
+	_press(KEY_A, d < 1.9 + best.radius)
+	if h.hp < h.max_hp * 0.4 and h.flasks > 0: _tap(KEY_F)
+	elif h.wrath >= 100: _tap(KEY_V)
+	elif d < 5 and h.cds.R <= 0: _tap(KEY_R)
+	elif d < 6 and h.cds.W <= 0: _tap(KEY_W)
+	elif d < 6 and h.cds.Q <= 0: _tap(KEY_Q)
 
 ## Asserts the counter and dash rules with everything else frozen out.
 func _mech() -> void:

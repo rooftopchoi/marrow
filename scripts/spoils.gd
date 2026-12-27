@@ -39,7 +39,9 @@ func _process(dt: float) -> void:
 		l[3] += dt
 	log_ = log_.filter(func(l): return l[3] < SHOWN)
 	_place()
-	var h: Drop = at(get_local_mouse_position()) if _live() else null
+	var h: Drop = null
+	if _live():
+		h = at(get_local_mouse_position()) if not G.main.keys else (G.main.chest.closest() if G.main.chest else null)
 	if h != hover:
 		if is_instance_valid(hover): hover.glow(false)
 		if h: h.glow(true)
@@ -91,7 +93,7 @@ func _draw() -> void:
 	var c: Chest = G.main.chest
 	if c:
 		if c.ready_to_open():
-			_tag(c.position + Vector3(0, 1.9, 0), "CLICK TO OPEN")
+			_tag(c.position + Vector3(0, 1.9, 0), "[G] OPEN" if G.main.keys else "CLICK TO OPEN")
 		elif c.way != Vector3.INF:
 			_tag(c.way + Vector3(0, 1.6, 0), "DESCEND", "DEPTH %d" % (G.main.depth + 1))
 	for g in tags:
@@ -110,7 +112,7 @@ func _draw() -> void:
 	if log_.size():
 		Look.text(self, Vector2(12, y + 3), "[I] EQUIP AND CRAFT", Color.WHITE)
 	elif tags.size():
-		Look.text(self, Vector2(12, y + 3), "CLICK LOOT OR PRESS [G]", Look.DIM)
+		Look.text(self, Vector2(12, y + 3), "[G] TAKE THE NEAREST" if G.main.keys else "CLICK LOOT OR PRESS [G]", Look.DIM)
 
 func l_col(l: Array) -> Color:
 	return Items.RAR[l[0].r][1].lightened(0.2)

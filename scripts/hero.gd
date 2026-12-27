@@ -181,7 +181,7 @@ func _hit(list: Array, mult: float, o := {}) -> int:
 # ------------------------------------------------------------------ basic combo
 func attack(at: Vector3) -> void:
 	if not can_act():
-		if lock < 0.14 and spin_t <= 0:
+		if lock < 0.14 and spin_t <= 0 and (buf_t <= 0 or buf in ["", "LMB"]): # holding attack never eats a queued skill or flask
 			buf = "LMB"
 			buf_t = 0.12
 		return
@@ -288,7 +288,11 @@ func _burn(a: Vector3) -> void:
 		_hit(G.foes.filter(func(e): return not e.dead and Geometry3D.get_closest_point_to_segment(G.flat(e.position), a, b).distance_to(G.flat(e.position)) < 0.9 + e.radius), rules.dash_burn, {w = 0.3, stag = 2.0, kb = 0.5, from = a, burn = true}))
 
 func flask() -> void:
-	if not can_act() or flasks <= 0 or hp >= max_hp:
+	if dead or flasks <= 0 or hp >= max_hp:
+		return
+	if not can_act():
+		buf = "F"
+		buf_t = 0.45
 		return
 	flasks -= 1
 	G.main.flasks += 1
@@ -394,7 +398,7 @@ func _spin(dt: float) -> void:
 	spin_t -= dt
 	spin_tick -= dt
 	rotation.y += dt * 24.0
-	var d := G.flat(G.main.aim - position)
+	var d := G.flat(G.main.drift_to() - position)
 	if d.length() > 0.8:
 		position += d.normalized() * dt * 4.8
 	if spin_tick <= 0:
@@ -537,6 +541,8 @@ func _process(dt: float) -> void:
 		buf = ""
 		if k == "LMB":
 			attack(G.main.aim)
+		elif k == "F":
+			flask()
 		else:
 			cast(k, G.main.aim)
 	var going := 0.0
