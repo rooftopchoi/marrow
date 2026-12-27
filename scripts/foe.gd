@@ -5,10 +5,16 @@ const DEF := {
 	"gunner": {hp = 6000.0, speed = 2.6, radius = 0.42, tall = 1.9, idle = "gunner_idle", dmg = 85.0, reach = 7.5, xp = 1, scale = 1.05, rate = 10.0},
 	"brute": {hp = 42000.0, speed = 2.1, radius = 0.75, tall = 2.5, idle = "brute_idle", dmg = 230.0, reach = 2.5, xp = 5, scale = 1.15, rate = 7.0},
 	"boss": {hp = 1000000.0, speed = 2.3, radius = 1.15, tall = 4.4, idle = "boss_idle", dmg = 280.0, reach = 4.2, xp = 50, scale = 1.75, rate = 5.5},
+	"clot": {hp = 5200.0, speed = 2.7, radius = 0.45, tall = 1.0, idle = "idle", dmg = 150.0, reach = 1.5, xp = 1, scale = 1.0, rate = 9.0},
+	# the fight in the fourth chamber, see heart.gd
+	"heart": {hp = 760000.0, speed = 0.0, radius = 1.6, tall = 4.2, idle = "idle", dmg = 260.0, reach = 99.0, xp = 50, scale = 1.0, rate = 5.5},
+	"artery": {hp = 40000.0, speed = 0.0, radius = 0.75, tall = 1.5, idle = "idle", dmg = 0.0, reach = 0.0, xp = 0, scale = 1.0, rate = 5.5},
 }
 var kind := "thug"
 var boss := false
 var big := false             # super-armour: no launch, no flinch
+var rooted := false          # never moves, whatever hits it
+var errand: Foe = null       # a clot on its way to the heart has no time for the digger
 var rig: Rig
 var hp := 1.0
 var max_hp := 1.0
@@ -50,12 +56,16 @@ var last := ""
 var sanct := [0.75, 0.25]    # hp fractions that trigger the safe-zone wipe
 var safe: Array = []
 const FRONT := 0.96          # half-angle of the counter arc; same value draws the blue horn
+const KNEEL := [2.2, 2.6]    # seconds on its knees after a counter: anyone, a boss
+const SOFT := 1.6            # what it takes while it is down
+const RIPOSTE := 2.5         # how much harder a counter hits
 
 func setup(k: String, mult: float, dm: float) -> void:
 	kind = k
 	var d: Dictionary = DEF[k]
-	boss = k == "boss"
-	big = boss or k == "brute"
+	boss = k in ["boss", "heart"]
+	rooted = k in ["heart", "artery"]
+	big = boss or k in ["brute", "artery"]
 	max_hp = d.hp * mult
 	hp = max_hp
 	hp_lag = hp
@@ -76,7 +86,7 @@ func setup(k: String, mult: float, dm: float) -> void:
 		rig.param("dye", Vector4(c * randf_range(0.94, 1.06), c, c * randf_range(0.92, 1.06), 1))
 	yaw = randf() * TAU
 	cd = randf_range(0.6, 1.8)
-	if big:
+	if big and k != "artery":
 		facing = MeshInstance3D.new()
 		facing.mesh = G.fx.plane
 		facing.material_override = G.fx._mat("ground")
@@ -89,6 +99,14 @@ func setup(k: String, mult: float, dm: float) -> void:
 		spawn_t = 2.4
 		cd = 1.0
 		rig.play("channel")
+
+## Called once it stands where it is going to stand.
+func settle() -> void:
+	pass
+
+## How much of a blow gets through.
+func soak() -> float:
+	return 1.0
 
 func chest() -> Vector3:
 	return position + Vector3(0, tall * 0.55, 0)
@@ -153,11 +171,11 @@ func hurt(a: float, o := {}) -> void:
 		G.nums.word(position + Vector3(0, tall + 0.4, 0), "ONLY FROM THE FRONT", 0, 0.7, 0.9)
 		G.sfx.play("deny", -6.0)
 	var crit: bool = randf() < G.hero.crit + (0.10 if is_back else 0.0) or countered
-	a *= randf_range(0.9, 1.1) * (G.hero.crit_dmg if crit else 1.0) * (G.hero.back if is_back else 1.0) * (1.6 * (1.0 + rules.kneel_dmg) if broken > 0 else 1.0)
+	a *= soak() * randf_range(0.9, 1.1) * (G.hero.crit_dmg if crit else 1.0) * (G.hero.back if is_back else 1.0) * (SOFT * (1.0 + rules.kneel_dmg) if broken > 0 else 1.0)
 	if hp < max_hp * 0.25:
 		a *= 1.0 + rules.execute
 	if countered:
-		a *= 2.5
+		a *= RIPOSTE
 	hp -= a
 	hurt_t = 2.5
 	flash = 0.45 if big else 0.75
@@ -193,14 +211,19 @@ func hurt(a: float, o := {}) -> void:
 		else:
 			stun = 0.32
 			rig.play("hurt")
-	if boss and not phase2 and hp < max_hp * 0.5 and broken <= 0:
-		phase2 = true
-		_stagger_check()
-	elif boss and check < 0 and broken <= 0 and sanct.size() and hp < max_hp * sanct[0] and act != "sanctuary":
-		sanct.pop_front()
-		_sanctuary()
+	if boss:
+		_milestones()
 	if hp <= 0:
 		_die(away, w)
+
+## What a boss does once its health has fallen far enough.
+func _milestones() -> void:
+	if not phase2 and hp < max_hp * 0.5 and broken <= 0:
+		phase2 = true
+		_stagger_check()
+	elif check < 0 and broken <= 0 and sanct.size() and hp < max_hp * sanct[0] and act != "sanctuary":
+		sanct.pop_front()
+		_sanctuary()
 
 ## Counter rule: you stand inside my front arc AND you are looking at me.
 func is_frontal() -> bool:
@@ -220,7 +243,7 @@ func _countered() -> void:
 	G.main.hitstop(0.16)
 	G.main.slow(0.35)
 	G.main.shake(0.8)
-	broken = (2.6 if boss else 2.2) * (1.0 + G.hero.rules.counter_time)
+	broken = KNEEL[1 if boss else 0] * (1.0 + G.hero.rules.counter_time)
 	G.hero.wrath = minf(100.0, G.hero.wrath + G.hero.rules.counter_wrath)
 	rig.play("kneel")
 
@@ -253,6 +276,8 @@ func _die(away: Vector3, w: float) -> void:
 	if G.hero.rites_t > 0:
 		G.main.rite_kills += 1
 	G.main.killed(self)
+	if kind == "artery":
+		Heart.burst(self)
 	if facing:
 		facing.visible = false
 	if boss:
@@ -260,7 +285,7 @@ func _die(away: Vector3, w: float) -> void:
 		G.main.boss_down(self)
 		return
 	G.sfx.play("squish", -7.0)
-	if w > 0.65 or randf() < 0.25:
+	if w > 0.65 or rooted or randf() < 0.25:
 		G.fx.shatter(chest(), 1.6 if big else 1.0)
 		G.main.shake(0.2)
 		queue_free()
@@ -276,7 +301,8 @@ func _process(dt: float) -> void:
 	rig.param("flash", flash)
 	hurt_t = maxf(0, hurt_t - dt)
 	hp_lag = move_toward(hp_lag, hp, dt * max_hp * 0.4) if hurt_t < 2.2 else hp_lag
-	position += kb * dt
+	if not rooted:
+		position += kb * dt
 	kb *= exp(-6.0 * dt)
 	if position.y > 0 or vy > 0:
 		vy -= 24.0 * dt
@@ -339,34 +365,65 @@ func _process(dt: float) -> void:
 			cd = randf_range(0.7, 1.3) if boss else (randf_range(1.3, 2.4) if big else randf_range(1.4, 3.2))
 			rig.stop()
 	elif not h.dead:
-		cd -= dt
-		var want := reach * 0.75
-		var slot := h.position + Vector3(cos(orbit), 0, sin(orbit)) * want
-		if boss:
-			slot = h.position
-		if kind == "gunner":
-			slot = h.position - to.normalized() * 6.5 + Vector3(-to.z, 0, to.x).normalized() * sin(orbit + G.main.clock * 0.5) * 2.0
-		var mv := G.flat(slot - position)
-		if boss and dist < reach * 0.6:
-			mv = Vector3.ZERO
-		if mv.length() > 0.35:
-			position += mv.normalized() * speed * dt * (1.35 if boss and dist > 7 else 1.0)
-			going = 1.0
-		yaw = lerp_angle(yaw, G.yaw_of(to), minf(1, dt * (2.6 if boss else (3.5 if big else 8.0))))
-		if cd <= 0 and dist < reach + 0.4 + (9.0 if boss else 0.0) + (4.0 if kind == "brute" else 0.0) and (big or G.main.token()):
-			call("_ai_" + kind, dist)
+		going = _brain(dt, to, dist)
 	for e in G.foes: # crowd separation
-		if e != self:
+		if e != self and not rooted and e != errand:
 			var o := G.flat(position - e.position)
 			var m: float = radius + e.radius
 			if o.length() < m and o.length() > 0.001:
 				position += o.normalized() * (m - o.length()) * (0.1 if big and not e.big else 0.5)
-	if not boss:
+	if rooted:
+		pass
+	elif not boss:
 		position = G.room.push_out(position, radius)
 	else:
 		position = Vector3(clampf(position.x, -5.4, 7.5), position.y, clampf(position.z, -5.4, 7.5))
 	rotation.y = lerp_angle(rotation.y, yaw, minf(1, dt * 14))
 	rig.update(dt, going, rate)
+
+## Nothing else is going on: walk, and strike when it is time. Returns how much the legs move.
+func _brain(dt: float, to: Vector3, dist: float) -> float:
+	var h: Hero = G.hero
+	var going := 0.0
+	cd -= dt
+	if rooted:
+		return 0.0
+	if is_instance_valid(errand):
+		return _go_home(dt)
+	var want := reach * 0.75
+	var slot := h.position + Vector3(cos(orbit), 0, sin(orbit)) * want
+	if boss:
+		slot = h.position
+	if kind == "gunner":
+		slot = h.position - to.normalized() * 6.5 + Vector3(-to.z, 0, to.x).normalized() * sin(orbit + G.main.clock * 0.5) * 2.0
+	var mv := G.flat(slot - position)
+	if boss and dist < reach * 0.6:
+		mv = Vector3.ZERO
+	if mv.length() > 0.35:
+		position += mv.normalized() * speed * dt * (1.35 if boss and dist > 7 else 1.0)
+		going = 1.0
+	yaw = lerp_angle(yaw, G.yaw_of(to), minf(1, dt * (2.6 if boss else (3.5 if big else 8.0))))
+	if cd <= 0 and dist < reach + 0.4 + (9.0 if boss else 0.0) + (4.0 if kind == "brute" else 0.0) and (big or G.main.token()):
+		call("_ai_" + kind, dist)
+	return going
+
+## A clot in the fourth chamber: straight to the heart, and into it.
+func _go_home(dt: float) -> float:
+	var v := G.flat(errand.position - position)
+	yaw = lerp_angle(yaw, G.yaw_of(v), minf(1, dt * 8.0))
+	position += v.normalized() * speed * 0.62 * dt
+	if v.length() < errand.radius + radius + 0.35:
+		errand.call("feed", self)
+	return 1.0
+
+## A clot has one idea: get close, swell up, burst.
+func _ai_clot(_d: float) -> void:
+	_begin("burst", "burst", 1.0)
+	_tele(3, position, 1.9, 0.85)
+	_at(0.87, func() -> void:
+		_slam(position, 1.9, 1.0)
+		G.fx.spill(chest(), Vector3.UP, 12, 1.2)
+		_die(Vector3.ZERO, 1.0))
 
 func _ai_thug(_d: float) -> void:
 	_begin("club", "club", 0.95)

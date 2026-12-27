@@ -12,7 +12,8 @@ uniform float hp = 1.0;
 uniform float lag = 1.0;
 uniform float dash = 2.0;
 uniform float dash_max = 2.0;
-uniform float flask = 3.0;
+uniform vec3 flask = vec3(1.0);
+uniform vec4 more;                      // 1: press it again. 2: now
 uniform float low = 0.0;
 const float AT[5] = {-60.0, -30.0, 0.0, 30.0, 60.0};
 const float ROW = 42.0;
@@ -73,9 +74,15 @@ void fragment() {
 			put(c, INK, fill(burst(q, s, floor(TIME * 7.0)) - 1.4, aa));
 			put(c, FLAME, fill(burst(q, s, floor(TIME * 7.0)), aa));
 		}
+		float mo = i < 4 ? more[i] : 0.0;
+		if (mo > 0.5) {
+			float s = (mo > 1.5 ? 25.0 : 18.5) + 1.2 * sin(TIME * 12.0), sd = floor(TIME * (mo > 1.5 ? 16.0 : 7.0));
+			put(c, INK, fill(burst(q, s, sd) - 1.4, aa));
+			put(c, mo > 1.5 ? vec3(1.0) : YEL, fill(burst(q, s, sd), aa));
+		}
 		float d = cutbox(q, vec2(12.6), 4.4);
 		put(c, INK, fill(d - 1.2, aa));
-		put(c, BONE, fill(d, aa));
+		put(c, mo > 0.5 ? YEL : BONE, fill(d, aa));
 		vec3 k = i == 2 ? vec3(0.055, 0.302, 0.451) : PLATE;
 		vec3 ic = i == 2 ? vec3(0.561, 0.878, 1.0) : BONE;
 		if (i == 4) {                                                    // fills like a grave does
@@ -86,6 +93,7 @@ void fragment() {
 		}
 		if (i == 1) k = mix(k, BLOOD * 0.55, step(6.6, q.y));
 		if (rest > 0.0) { k = mix(k, INK, 0.45); ic = mix(ic, PLATE, 0.66); }
+		if (mo > 1.5) { k = YEL; ic = INK; }
 		k = mix(k, ic, fill(icon(i, q), aa));
 		float down = 11.4 - 22.8 * (1.0 - rest);                         // red scratches, rubbed out from the top as it comes back
 		if (rest > 0.0) k = mix(k, BLOOD, step(-down, -q.y + 0.0) * step(0.62, fract((q.y + q.x * 0.35) * 0.30)) * step(-11.4, q.y));
@@ -107,7 +115,7 @@ void fragment() {
 	for (int i = 0; i < 3; i++) {
 		vec2 o = p - vec2(cx + 95.0 + (float(i) - 1.0) * 11.6, ROW - 1.0);
 		float d = min(cutbox(o - vec2(0.0, 1.8), vec2(4.3, 5.2), 2.6), box(o - vec2(0.0, -5.4), vec2(1.7, 2.6)));
-		bool on = float(i) < flask;
+		bool on = flask[i] > 0.5;
 		put(c, INK, fill(d - 1.4, aa));
 		put(c, on ? (o.y < -5.6 ? BONE : YEL) : PLATE, fill(d, aa));
 		if (on) put(c, vec3(1.0, 0.95, 0.75), fill(seg(o, vec2(-2.2, 0.4), vec2(-2.2, 4.0)) - 0.6, aa));

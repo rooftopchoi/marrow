@@ -24,6 +24,7 @@ const POSES := {
 	"spin": {p = Vector3(0, -0.18, 0), torso = Vector3(-10, -20, 8), head = Vector3(6, 20, 0), ar = Vector3(84, -66, 0), fr = Vector3(4, 0, 0), w = Vector3(-90, 0, 0), al = Vector3(80, 60, 0), fl = Vector3(20, 0, 0), lr = Vector3(10, 0, 22), sr = Vector3(-34, 0, 0), ll = Vector3(16, 0, -22), sl = Vector3(-40, 0, 0)},
 	"raise": {p = Vector3(0, 0.04, 0), torso = Vector3(12, 0, 0), head = Vector3(18, 0, 0), ar = Vector3(176, 0, 4), fr = Vector3(4, 0, 0), w = Vector3(-90, 0, 0), al = Vector3(-24, 0, -40), fl = Vector3(24, 0, 0), lr = Vector3(-10, 0, 14), ll = Vector3(12, 0, -14)},
 	"dash": {p = Vector3(0, -0.36, -0.1), torso = Vector3(-56, 14, 0), head = Vector3(46, 0, 0), ar = Vector3(-62, 0, 14), fr = Vector3(6, 0, 0), w = Vector3(-116, 0, 0), al = Vector3(-40, 0, -24), fl = Vector3(30, 0, 0), lr = Vector3(76, 0, 4), sr = Vector3(-84, 0, 0), ll = Vector3(-38, 0, -4), sl = Vector3(-30, 0, 0)},
+	"lamp": {p = Vector3(0, 0.05, 0), torso = Vector3(10, 14, 0), head = Vector3(16, -10, 0), ar = Vector3(-34, 0, 30), fr = Vector3(14, 0, 0), w = Vector3(-136, 0, 0), al = Vector3(170, 0, -8), fl = Vector3(6, 0, 0), lr = Vector3(-14, 0, 14), ll = Vector3(16, 0, -14), sl = Vector3(-10, 0, 0)},
 	"drink": {torso = Vector3(10, 0, 0), head = Vector3(26, 0, 0), ar = Vector3(-14, 0, 18), w = Vector3(-140, 0, 0), al = Vector3(120, -30, 0), fl = Vector3(110, 0, 0), lr = Vector3(-8, 0, 8), ll = Vector3(14, 0, -8), sl = Vector3(-10, 0, 0)},
 	# --- foes
 	"clubw": {p = Vector3(0, 0.02, 0.10), torso = Vector3(8, -42, 0), head = Vector3(4, 36, 0), ar = Vector3(188, 0, 10), fr = Vector3(42, 0, 0), w = Vector3(-60, 0, 0), al = Vector3(70, 0, -40), fl = Vector3(30, 0, 0), lr = Vector3(-20, 0, 8), sr = Vector3(-10, 0, 0), ll = Vector3(26, 0, -8), sl = Vector3(-34, 0, 0)},
@@ -50,6 +51,7 @@ const CLIPS := {
 	"raise": [[0.18, "raise"], [1.05, "raise"]],
 	"dash": [[0.04, "dash"], [0.24, "dash"]],
 	"drink": [[0.14, "drink"], [0.55, "drink"]],
+	"lamp": [[0.10, "lamp"], [0.50, "lamp"]],
 	"club": [[0.30, "clubw"], [0.52, "clubw"], [0.60, "clubs"], [0.95, "clubs"]],
 	"shoot": [[0.25, "aim"], [0.86, "aim"], [0.90, "recoil"], [1.2, "aim"]],
 	"slam": [[0.45, "a3w"], [0.95, "a3w"], [1.04, "a3s"], [1.7, "a3s"]],

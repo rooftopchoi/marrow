@@ -2,6 +2,8 @@
 
 Names in this text are Guttersaint's. Here every item has a name of its own, but the ids, numbers, recipes and odds are the same.
 
+Marrow has a second level, and its boss leaves a chest too. "Dungeon" below means one level: one boss, one chest, one set of deeds. A depth is two of them, and only the second boss opens the next depth.
+
 The list is in `data/items.json`. `node data/check.mjs` checks it and prints the drop and enchant numbers below.
 
 **The loop:** kill the Sexton, open one chest, wear or salvage what it holds, forge or enchant, go one depth deeper. There is never a choice of rewards. You steer the loot by how you fight.
@@ -46,7 +48,7 @@ Each chase item has one deed and forges one legendary. The chest gives one chase
 | Deed, counted per dungeon | Forges | Met by the bot |
 |---|---|---|
 | Counter 3 times | The Hand That Said No | 3 of 31 wins |
-| Stagger the Sexton 3 times | Kneel | 16 of 31 |
+| Stagger the boss 3 times | Kneel | 16 of 31 |
 | Deal 35% of your damage from behind | The Shadow's Debt | 2 of 31 |
 | Be hit 7 times or less | The Sexton's Own Head | 4 of 31 |
 | Drink 1 flask or less | Hot Marrow | 9 of 31 |

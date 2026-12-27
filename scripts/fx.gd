@@ -7,7 +7,7 @@ class Pool:
 	var i := 0
 	var cap := 0
 
-const ZONES := [3, 4, 5, 9, 11]      # what is about to hurt; see ground.gdshader
+const ZONES := [3, 4, 5, 9, 11, 12]  # what is about to hurt; see ground.gdshader
 var now := 1.0
 var spk: Pool
 var puf: Pool
@@ -305,14 +305,28 @@ func candles(pos: Vector3, life: float) -> MeshInstance3D:
 	live.append([m, 0.0, life, 0.0, m.basis])
 	return m
 
-func spike(pos: Vector3, yaw: float, s: float, life := 0.9) -> void:
+## One heartbeat going out along the ground, open at `gap` (a yaw). The caller moves it with wave_at().
+## Until it goes it is drawn scratched, like any danger that has not landed yet.
+func wave(pos: Vector3, gap: float, life: float, gone := true) -> MeshInstance3D:
+	var m := ground(12, pos, 1.0, Pal.DANGER, life, gap, 0.5)
+	m.set_instance_shader_parameter("tint", Vector4(1, 1, 1, 1.0 if gone else 0.0))
+	return m
+
+func wave_at(m: MeshInstance3D, r: float, wide: float) -> void:
+	m.scale = Vector3(r, 1, r)
+	m.set_instance_shader_parameter("arg", clampf(1.0 - wide / r, 0.0, 1.0))
+
+## Returns [node, age, life, place]. Whoever wants it gone early moves the age past the life.
+func spike(pos: Vector3, yaw: float, s: float, life := 0.9) -> Array:
 	var m := MeshInstance3D.new()
 	m.mesh = Art.spike()
 	add_child(m)
 	m.position = pos - Vector3(0, 2, 0)
 	m.rotation = Vector3(randf_range(-0.2, 0.2), yaw + randf_range(-0.4, 0.4), randf_range(-0.2, 0.2))
 	m.scale = Vector3.ONE * s
-	spikes.append([m, 0.0, life, pos])
+	var e := [m, 0.0, life, pos]
+	spikes.append(e)
+	return e
 
 func boom(pos: Vector3, r: float, col := Pal.HOT) -> void:
 	var p := pos + Vector3(0, 0.4, 0)

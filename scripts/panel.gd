@@ -5,7 +5,6 @@ extends Control
 ## and _do() carries out clicks through G.bag. Coordinates come from size, never a fixed screen.
 const COLS := 8
 const CELL := 25.0
-const ARROWS := {KEY_LEFT: Vector2.LEFT, KEY_RIGHT: Vector2.RIGHT, KEY_UP: Vector2.UP, KEY_DOWN: Vector2.DOWN}
 var open := false
 var tab := "BAG"
 var pick: Dictionary = {}        # the selected piece, if it is one the player owns
@@ -13,8 +12,7 @@ var plan := ""                   # the selected recipe on the forge tab
 var stone := ""                  # which stone the enchant button uses
 var scroll := {"BAG": 0, "FORGE": 0}
 var zones: Array = []            # [{r, act, arg}], topmost last
-var mouse := Vector2.ZERO        # with the arrow keys: the middle of the chosen zone
-var home := Vector2.ZERO         # where the arrow keys were in the list before they went to the buttons
+var mouse := Vector2.ZERO
 var held: Dictionary = {}        # being dragged
 var held_at := Vector2.ZERO
 var sure := ""                   # a button waiting for its second click
@@ -44,8 +42,6 @@ func show_up() -> void:
 	note_t = 0.0
 	if not pick.is_empty() and not G.bag.has(pick):
 		pick = {}
-	if G.main.keys:
-		_enter_tab()
 	G.sfx.play("clang", -14.0)
 
 func close() -> void:
@@ -129,9 +125,8 @@ func _mat_rows() -> int:
 func _layout() -> void:
 	zones = []
 	var w := minf(size.x - 12, 628)
-	var foot := 12.0 if G.main.keys else 0.0 # room for the key list
-	var h := minf(size.y - 12, 346) - foot
-	sheet = Rect2(((size - Vector2(w, h + foot)) * 0.5).round(), Vector2(w, h))
+	var h := minf(size.y - 12, 346)
+	sheet = Rect2(((size - Vector2(w, h)) * 0.5).round(), Vector2(w, h))
 	var y := sheet.position.y + 8
 	var hh := h - 16
 	left = Rect2(sheet.position.x + 8, y, 190, hh)
@@ -189,103 +184,7 @@ func _buttons() -> void:
 				_zone(Rect2(right.position.x + 1 + i * 24, right.end.y - 106, 20, 20), "stone", l[i].id)
 
 # ------------------------------------------------------------------ input
-func key(k: int) -> void:
-	_layout()
-	if ARROWS.has(k):
-		_step(ARROWS[k])
-	elif k == KEY_TAB:
-		tab = ["BAG", "FORGE", "DUNGEON"][(["BAG", "FORGE", "DUNGEON"].find(tab) + 1) % 3]
-		_enter_tab()
-		G.sfx.play("ui", -8.0)
-	elif k in [KEY_ENTER, KEY_SPACE, KEY_E]:
-		var z := _under()
-		var act: String = z.get("act", "")
-		if act != sure:
-			sure = ""
-		if act in ["piece", "worn"]:
-			if not z.arg is Dictionary:
-				return
-			pick = z.arg
-			if k == KEY_E:
-				_do("equip")
-			else:
-				home = mouse
-				_layout()
-				mouse = _find("equip").get_center()
-				G.sfx.play("ui", -10.0)
-		elif act == "recipe":
-			_do(act, z.arg)
-			home = mouse
-			_layout()
-			mouse = _find("forge").get_center()
-		elif act != "":
-			_do(act, z.arg)
-			if act == "salvage" and pick.is_empty():
-				mouse = home
-		_layout()
-		_settle()
-
-func _enter_tab() -> void:
-	_layout()
-	for act in {"BAG": ["piece", "worn"], "FORGE": ["recipe"], "DUNGEON": ["go"]}[tab]:
-		if _find(act) != Rect2():
-			mouse = _find(act).get_center()
-			break
-	home = mouse
-	_settle()
-
-func _choices() -> Array:
-	return zones.filter(func(z): return z.act != "close") # ESC does that
-
-## The list may have changed under the arrow keys: stay on the nearest thing.
-func _settle() -> void:
-	if _under().is_empty():
-		var l := _choices()
-		l.sort_custom(func(a, b): return a.r.get_center().distance_to(mouse) < b.r.get_center().distance_to(mouse))
-		mouse = l[0].r.get_center()
-
-## To the nearest zone that way. Lists longer than the page scroll at their first and last row.
-func _step(d: Vector2) -> void:
-	var from := _under()
-	var act: String = from.get("act", "")
-	sure = ""
-	if act in ["piece", "recipe"] and d.y != 0:
-		var row: Array = zones.filter(func(z): return z.act == act).map(func(z): return z.r.position.y)
-		var was: int = scroll[tab]
-		if from.r.position.y == (row.max() if d.y > 0 else row.min()):
-			scroll[tab] = maxi(0, was + int(d.y))
-			_layout() # keeps it within the list
-			if scroll[tab] != was:
-				return _settle()
-	if d == Vector2.LEFT and act in ["equip", "level", "enchant", "forge"]:
-		mouse = home
-		return _settle()
-	var a: Rect2 = from.get("r", Rect2(mouse, Vector2.ZERO))
-	var along := 0 if d.x != 0 else 1
-	var across := 1 - along
-	var least := INF
-	var to := mouse
-	for z in _choices():
-		var b: Rect2 = z.r
-		var ahead := b.position[along] - a.end[along] if d[along] > 0 else a.position[along] - b.end[along]
-		if ahead <= -2:
-			continue
-		var miss := maxf(a.position[across] - b.end[across], b.position[across] - a.end[across])
-		var far := ahead + absf(a.get_center()[across] - b.get_center()[across]) * 0.2
-		if miss > 0: # not straight ahead: only if nothing else is
-			far += 1000.0 + miss * 3.0
-		if far < least:
-			least = far
-			to = b.get_center()
-	if to != mouse:
-		if act in ["piece", "worn", "recipe"]:
-			home = mouse
-		mouse = to
-		G.sfx.play("ui", -18.0)
-
 func _gui_input(ev: InputEvent) -> void:
-	if G.main.keys: # the pointer is hidden; a brushed touchpad must not move the choice
-		return
 	if ev is InputEventMouse:
 		mouse = ev.position
 	if ev is InputEventMouseMotion:
@@ -432,12 +331,6 @@ func _draw() -> void:
 		"DUNGEON": _draw_dungeon()
 	_draw_right()
 	Look.text(self, _find("close").position + Vector2(3, 2), "X", Look.STRONG if _hot("close") else Look.DIM)
-	if G.main.keys:
-		var on := _under()
-		if on.size(): # the arrow keys' pointer
-			draw_rect(on.r.grow(2.6), Pal.INK, false, 3.4)
-			draw_rect(on.r.grow(2.6), Pal.BLOOD.lerp(Pal.FLAME, 0.5 + 0.5 * sin(t * 7.0)), false, 1.8)
-		Look.text(self, Vector2(size.x * 0.5, sheet.end.y + 6), "ARROWS CHOOSE    ENTER SELECT    E WEAR OR TAKE OFF    TAB NEXT PAGE    ESC CLOSE", Look.BONE, 1)
 	if note_t > 0:
 		var r := Rect2(sheet.get_center().x - Px.width(note) * 0.5 - 8, sheet.end.y - 9, Px.width(note) + 16, 15)
 		Look.box(self, r, note_c)
@@ -498,7 +391,7 @@ func _draw_bag() -> void:
 	Look.text(self, Vector2(top.x, my), "MATERIALS")
 	var more := ceili(l.size() / float(COLS)) - bag_rows()
 	if more > 0:
-		Look.text(self, Vector2(mid.end.x - 3, my), "MORE GEAR BELOW" if G.main.keys else "WHEEL: MORE GEAR", Look.HOT, 2)
+		Look.text(self, Vector2(mid.end.x - 3, my), "WHEEL: MORE GEAR", Look.HOT, 2)
 
 func _draw_forge() -> void:
 	var l := _recipes()
@@ -516,7 +409,7 @@ func _draw_forge() -> void:
 				Look.text(self, Vector2(z.r.end.x - 3, z.r.position.y + 6), "OK", Look.GOOD, 2)
 	var seen := zones.filter(func(z): return z.act == "recipe").size()
 	if l.size() > seen:
-		Look.text(self, Vector2(mid.get_center().x, mid.end.y - 11), ("%d-%d OF %d" if G.main.keys else "WHEEL: %d-%d OF %d") % [scroll.FORGE + 1, scroll.FORGE + seen, l.size()], Look.HOT, 1)
+		Look.text(self, Vector2(mid.get_center().x, mid.end.y - 11), "WHEEL: %d-%d OF %d" % [scroll.FORGE + 1, scroll.FORGE + seen, l.size()], Look.HOT, 1)
 
 func _draw_dungeon() -> void:
 	var b: Bag = G.bag
@@ -526,7 +419,7 @@ func _draw_dungeon() -> void:
 	Look.button(self, _find("more"), "+", b.start < b.deepest, _hot("more"))
 	Look.text(self, p + Vector2(w * 0.5, 2), "START AT DEPTH %d" % b.start, Look.STRONG, 1)
 	Look.text(self, p + Vector2(w * 0.5, 13), "DEEPEST REACHED: %d" % b.deepest, Look.DIM, 1)
-	Look.button(self, _find("go"), ("LEAVE THIS RUN? ENTER AGAIN" if G.main.keys else "LEAVE THIS RUN? CLICK AGAIN") if sure == "go" else "DESCEND NOW", true, _hot("go"))
+	Look.button(self, _find("go"), "LEAVE THIS RUN? CLICK AGAIN" if sure == "go" else "DESCEND NOW", true, _hot("go"))
 	var y := 50.0
 	var deeds: bool = Items.tables.chest.get("deeds", false)
 	var least: int = b.deepest - int(Items.tables.chest.get("full_within", 9999))
@@ -590,7 +483,7 @@ func _draw_right() -> void:
 		return
 	var it := _shown()
 	if it.is_empty() or not G.bag.has(it):
-		Look.para(self, p, "CHOOSE A PIECE TO COMPARE IT." if G.main.keys else "CLICK A PIECE TO COMPARE IT. DRAG IT, DOUBLE-CLICK OR RIGHT-CLICK TO WEAR IT.", w - 14)
+		Look.para(self, p, "CLICK A PIECE TO COMPARE IT. DRAG IT, DOUBLE-CLICK OR RIGHT-CLICK TO WEAR IT.", w - 14)
 	else:
 		_draw_piece(it)
 	if not pick.is_empty() and G.bag.has(pick):

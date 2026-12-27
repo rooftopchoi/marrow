@@ -1,11 +1,13 @@
 extends Node
 ## Dev tool. Plays by itself for balance logs and screenshots.
 ##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--depth=N] [--gear=N]
-##   --panel=BAG|FORGE|DUNGEON [--worn] opens the character panel, --chest skips to the chest, --ui tests the panel, --rules the item rules
+##   --panel=BAG|FORGE|DUNGEON [--worn] opens the character panel, --chest skips to the chest, --ui tests the panel, --rules the item rules,
+##   --mouse real clicks and keys, the tooltips and the second presses, --heart the boss of the second level
 ##   --wear=ID,ID puts on exactly those pieces at the depth's level
 ##   --title, --dead or --pause saves that screen and quits
 ##   --gear=N opens N chests of every depth above first and spends the loot sensibly
-##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,crowd,boss,edge,ui,num,arms --tag=x   same seed, foes and frames every run
+##   --force=A,B stages boss attacks on a timer: bluesweep, sanctuary, ... or, in room 4, beat, race, cough, jets, clots, clock
+##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,Q2,W2,E2,R2,crowd,boss,edge,ui,tips,num,arms --tag=x   same seed, foes and frames every run
 var shots := 0.0
 var secs := 60.0
 var room := 0
@@ -32,8 +34,11 @@ const STAGE := {
 	"edge": [1, 2, 3, 4],
 	"ui": [1, 2, 3, 4, 5, 6],
 	"num": [18, 20, 22, 25, 30, 40],
+	"Q2": [30, 38, 44, 48, 54, 66], "W2": [40, 60, 66, 70, 76, 90], "E2": [12, 30, 42, 46, 52, 64],
+	"R2": [30, 60, 64, 72, 100, 128, 137, 143, 152, 170],
 }
 var stage: PackedStringArray = []
+var in_room := -1
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -45,7 +50,6 @@ func _ready() -> void:
 		elif a.begins_with("--gear="): gear = v.to_int()
 		elif a.begins_with("--depth="): depth = v.to_int()
 		elif a == "--gallery": gal = true
-		elif a == "--arrows": G.main.controls(true, false)
 		elif a.begins_with("--stage="):
 			stage = v.split(",")
 			G.main.fixed_step = true
@@ -132,16 +136,20 @@ func _process(dt: float) -> void:
 						var b: Foe = G.foes[0]
 						b.broken = 0
 						b.cd = 6.0
-						if l[i] == "sanctuary": b._sanctuary()
+						if b is Heart: b._choose(l[i])
+						elif l[i] == "sanctuary": b._sanctuary()
 						else: b._ai_boss(0.0, l[i]))
 		return
 	if gal:
-		if shots > 0 and m.state == 5 and t > 4 + m.gal * 3.0 and m.gal < 4:
+		if shots > 0 and m.state == 5 and t > 4 + m.gal * 3.0 and m.gal < m.CAST.size() - 1:
 			m._show(m.gal + 1)
 		return
-	if m.state == 3:
+	if m.state == 3 and not testing:
 		_end("DIED")
 		return
+	if m.room_i != in_room:
+		if in_room >= 0: print("ROOM %d done t=%d hp %d%% flasks %d" % [in_room, m.clock, h_pct(), G.hero.flasks])
+		in_room = m.room_i
 	if m.depth > depth and not testing:
 		_end("CLEARED DEPTH")
 		return
@@ -151,7 +159,7 @@ func _process(dt: float) -> void:
 			testing = true
 			_mech()
 		return
-	for q in ["panel", "rules", "keys"]: # --ui, --rules and --keys hand over to a test
+	for q in ["panel", "rules", "mouse", "heart"]: # --ui, --rules, --mouse and --heart hand over to a test
 		if ("--ui" if q == "panel" else "--" + q) in OS.get_cmdline_user_args():
 			if not jump and not testing and m.fade <= 0:
 				testing = true
@@ -165,11 +173,13 @@ func _process(dt: float) -> void:
 	think -= dt
 	if think > 0: return
 	think = 0.07
-	if "--arrows" in OS.get_cmdline_user_args():
-		return _type()
 	var h: Hero = G.hero
+	if _twice(h):
+		return
 	var best = null
 	var bd := 1e9
+	if G.foes.any(func(e): return e is Heart):
+		return _fight_heart(h, G.foes.filter(func(e): return e is Heart)[0])
 	for e in G.foes:
 		var d: float = e.position.distance_to(h.position)
 		if d < bd:
@@ -195,6 +205,13 @@ func _process(dt: float) -> void:
 		elif m.chest and m.chest.way != Vector3.INF and m.chest.t > linger and m.chest.drops.is_empty():
 			h.move_to(m.chest.way)
 		return
+	_blows(h, best, bd)
+
+func h_pct() -> int:
+	return int(G.hero.hp / G.hero.max_hp * 100)
+
+func _blows(h: Hero, best: Foe, bd: float) -> void:
+	var m = G.main
 	m.aim = best.position
 	if h.hp < h.max_hp * 0.4 and h.flasks > 0: h.flask()
 	elif h.wrath >= 100: h.cast("V", m.aim)
@@ -204,68 +221,63 @@ func _process(dt: float) -> void:
 	elif bd < 1.9 + best.radius: h.attack(m.aim)
 	else: h.move_to(m.aim)
 
-## --arrows: plays with key presses only, about as well as someone who holds A and steers.
-var down := {}
-var jumpy := false
-func _press(k: Key, on: bool) -> void:
-	if down.get(k, false) == on: return
-	down[k] = on
-	var e := InputEventKey.new()
-	e.physical_keycode = k
-	e.pressed = on
-	Input.parse_input_event(e)
+## The second presses, about as well as somebody who has read the tooltips.
+func _twice(h: Hero) -> bool:
+	for k: String in h.again.keys():
+		var g: Dictionary = h.again[k]
+		if (h.ripe(k) and randf() < 0.35) if g.at >= 0 else (g.t > 0.2 and randf() < 0.4 and h.can_act()):
+			h.cast(k, G.main.aim)
+			return true
+	return false
 
-func _tap(k: Key) -> void:
-	_press(k, false)
-	_press(k, true)
-	_press(k, false)
-
-func _walk(v: Vector3) -> void:
-	var x := (v.x - v.z) * 0.7071
-	var y := (v.x + v.z) * 0.7071
-	var far := Vector2(x, y).length()
-	_press(KEY_RIGHT, x > far * 0.38 and far > 0.3)
-	_press(KEY_LEFT, x < -far * 0.38 and far > 0.3)
-	_press(KEY_DOWN, y > far * 0.38 and far > 0.3)
-	_press(KEY_UP, y < -far * 0.38 and far > 0.3)
-
-func _type() -> void:
+## The fourth chamber: gaps, clots, arteries, and then the heart itself.
+func _fight_heart(h: Hero, e: Heart) -> void:
 	var m = G.main
-	var h: Hero = G.hero
-	if m.bot:
-		m.bot = null
-		m.controls(true, false)
-	if jumpy:
-		jumpy = false
-		return _tap(KEY_SPACE)
-	var best: Foe = null
-	for e: Foe in G.foes:
-		if best == null or e.position.distance_to(h.position) < best.position.distance_to(h.position): best = e
-	if best == null:
-		_press(KEY_A, false)
-		if m.chest and m.chest.way != Vector3.INF and m.chest.drops.is_empty(): _walk(m.chest.way - h.position)
-		else:
-			_walk(Vector3.ZERO)
-			if m.chest and m.chest.want == null: _tap(KEY_G)
+	if e.spawn_t > 0:
 		return
-	var v := G.flat(best.position - h.position)
+	var v := G.flat(h.position - e.position)
 	var d := v.length()
-	if best.act == "sanctuary" and best.safe.size():
-		var g: Vector3 = best.safe[0] if best.safe[0].distance_to(h.position) < best.safe[1].distance_to(h.position) else best.safe[1]
-		_press(KEY_A, false)
-		return _walk(g - h.position)
-	if best.blue and d < 3.4 + best.radius and h.cds.E <= 0 and -v.normalized().dot(best.fwd()) > 0.6 and randf() < 0.5:
-		return _tap(KEY_E)
-	if best.act in ["slam", "sweep", "toll", "charge"] and best.act_t < 1.1 and d < 4.5 and h.dashes > 0 and randf() < 0.25:
-		jumpy = true # next time round, once the arrows have turned him
-		return _walk(v if best.act == "toll" else -v)
-	_walk(v if d > 1.7 + best.radius else Vector3.ZERO)
-	_press(KEY_A, d < 1.9 + best.radius)
-	if h.hp < h.max_hp * 0.4 and h.flasks > 0: _tap(KEY_F)
-	elif h.wrath >= 100: _tap(KEY_V)
-	elif d < 5 and h.cds.R <= 0: _tap(KEY_R)
-	elif d < 6 and h.cds.W <= 0: _tap(KEY_W)
-	elif d < 6 and h.cds.Q <= 0: _tap(KEY_Q)
+	var on := func(a: float, r: float) -> Vector3: return G.flat(e.position) + G.dir_of(a) * r
+	for w: Array in e.waves: # a ring about to arrive: through it, unless he stands in the gap
+		if d > w[1] - 0.6 and d < w[1] + 1.5 and absf(angle_difference(G.yaw_of(v), w[3])) > Heart.GAP * 0.8:
+			if h.dashes > 0 and randf() < 0.55:
+				m.aim = e.position
+				h.dash(m.aim)
+				return
+	if e.act == "race" and e.waves.size() + e.tele.size() > 0: # walk with the gap
+		var next: float = e.waves[-1][3] if e.waves.size() else G.yaw_of(v)
+		h.move_to(on.call(next, clampf(d, 3.2, 5.0)))
+		if absf(angle_difference(G.yaw_of(v), next)) > 0.25:
+			return
+	if e.arm_t > 0 or e.act == "clock":
+		h.move_to(on.call(e.arm_yaw + PI * 0.5 + e.arm_way * 0.3, 3.4))
+		if absf(angle_difference(G.yaw_of(v), e.arm_yaw + PI * 0.5)) > 0.8 and absf(angle_difference(G.yaw_of(v), e.arm_yaw - PI * 0.5)) > 0.8:
+			return
+	if e.act == "jets" and randf() < 0.6:
+		for i in 12:
+			if e._on_ray(G.yaw_of(v), 12.0) and e.tele.any(func(q): return is_instance_valid(q) and absf(angle_difference(q.rotation.y, G.yaw_of(v))) < 0.25):
+				h.move_to(on.call(G.yaw_of(v) + TAU / 12.0, d))
+				return
+	if e.blue and h.cds.E <= 0 and d < 2.6 + e.radius and e.is_frontal() and randf() < 0.5:
+		m.aim = e.position
+		h.cast("E", m.aim)
+		return
+	if e.act == "cough":
+		if e.blue and h.cds.E <= 0:
+			h.move_to(e.position + e.fwd() * (e.radius + 1.6))
+			h.face(e.position)
+			return
+		if absf(angle_difference(G.yaw_of(v), e.yaw)) < 1.2 and h.dashes > 0 and randf() < 0.3:
+			m.aim = h.position + v.normalized().rotated(Vector3.UP, 1.5) * 5.0
+			h.dash(m.aim)
+			return
+	var best: Foe = e
+	if e.broken <= 0:
+		var l: Array = G.foes.filter(func(f): return f.errand == e and f.position.distance_to(e.position) < 6.0)
+		if l.is_empty(): l = e.veins.filter(func(f): return is_instance_valid(f) and not f.dead)
+		l.sort_custom(func(a, b): return a.position.distance_to(h.position) < b.position.distance_to(h.position))
+		if l.size(): best = l[0]
+	_blows(h, best, best.position.distance_to(h.position))
 
 ## Asserts the counter and dash rules with everything else frozen out.
 func _mech() -> void:
@@ -365,7 +377,6 @@ func _ui() -> void:
 		h.dashes = [2, 1, 1, 2, 2, 0][i]
 		h.dash_cd = [0.0, 0.9, 0.3, 0.0, 0.0, 1.2][i]
 		h.flasks = [3, 3, 2, 2, 1, 0][i]
-		m.wasd = i == 5
 		for k in h.cds: h.cds[k] = 0.0
 		if i == 1 or i == 5:
 			h.cds.Q = 3.4
@@ -378,7 +389,6 @@ func _ui() -> void:
 		if i == 3: b._open_counter(1.0)
 		await _wait(8 if i != 4 else 40)
 		get_viewport().get_texture().get_image().save_png("res://shots/%s_ui%d.png" % [tag, i + 1])
-	m.wasd = false
 
 ## Plays each skill on the same frozen crowd and saves the same frames, for before/after sheets.
 func _stage() -> void:
@@ -387,6 +397,19 @@ func _stage() -> void:
 	for s in stage:
 		if s == "ui":
 			await _ui()
+			continue
+		if s == "tips": # every tooltip
+			for e in G.foes: e.queue_free()
+			G.foes.clear()
+			m.wave_i = 99
+			m.wave_t = -99.0
+			h.flasks = 2
+			await _wait(200)
+			for k in ["Q", "W", "E", "R", "V", "DASH", "2", "3"]:
+				G.hud.tip.pin = k
+				await _wait(4)
+				get_viewport().get_texture().get_image().save_png("res://shots/%s_tip%s.png" % [tag, k])
+			G.hud.tip.pin = ""
 			continue
 		if s == "arms": # the three looks of the weapon: in play, then up close in the gallery
 			for close in [false, true]:
@@ -440,7 +463,7 @@ func _stage() -> void:
 			G.hud.intro_t = 9.0
 		else:
 			for i in 7:
-				_dummy("thug", h.position + f * (2.0 + (i % 3) * 1.3) + r * ((i % 4) - 1.5) * 0.95)
+				_dummy("thug" if m.room_i != 3 else "clot", h.position + f * (2.0 + (i % 3) * 1.3) + r * ((i % 4) - 1.5) * 0.95)
 			_dummy("brute", h.position + f * 4.6 + r * 1.6)
 		if s == "crowd":
 			_dummy("gunner", h.position + f * 6.0 - r * 2.5)
@@ -461,11 +484,21 @@ func _stage() -> void:
 			"V":
 				h.wrath = 100.0
 				h.cast("V", m.aim)
-			_: h.cast(s, m.aim)
+			"E2":
+				G.foes[7].position = h.position + f * 2.4
+				G.foes[7].cd = 999.0
+				G.foes[7].act = "test"
+				G.foes[7].act_t = 9.0
+				G.foes[7]._open_counter(1.0)
+				h.cast("E", m.aim)
+			_: h.cast(s.left(1), m.aim)
 		var c := 0
 		for i in STAGE[s].size():
 			while c < STAGE[s][i]:
 				if s == "LMB" and h.can_act() and c < 50: h.attack(m.aim)
+				if s.length() == 2: # the second press, at its moment
+					var k := s.left(1)
+					if h.again.has(k) and (h.ripe(k) and h.again[k].t > h.again[k].at if h.again[k].at >= 0 else h.again[k].t > 0.08): h.cast(k, m.aim)
 				await get_tree().process_frame
 				c += 1
 			await RenderingServer.frame_post_draw

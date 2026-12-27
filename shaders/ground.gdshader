@@ -6,8 +6,9 @@ uniform sampler2D noise_t : repeat_enable, filter_linear;
 uniform vec4 safe[2];                  // the candle rings while the lights are out: x, z, radius
 instance uniform vec4 tint = vec4(1.0);
 instance uniform float prog = 0.0;
-instance uniform int kind = 0; // 0 shock 1 crack 2 rings 3 tele-circle 4 tele-cone 5 tele-line 6 blot 7 facing 8 candle ring 9 tele-donut 10 gash 11 lights out
+instance uniform int kind = 0; // 0 shock 1 crack 2 rings 3 tele-circle 4 tele-cone 5 tele-line 6 blot 7 facing 8 candle ring 9 tele-donut 10 gash 11 lights out 12 heartbeat 13 the way through it
 instance uniform float arg = 0.0;
+const float GAP = 0.40;                // half the gap in a heartbeat, in radians. The same as Heart.GAP
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 // a row of teeth standing on a line. u runs along it in teeth, d is metres in from the line, l how long they are
@@ -86,6 +87,32 @@ void fragment() {
 		c = mix(RED * mix(0.42, 1.0, full), INK, pen);
 		c = mix(c, CREAM, white * (1.0 - pen));
 		if (kind == 5 && m < 0.3) c = mix(RED, CREAM, step(abs(q.x), 0.35) * full);                  // a bolt's path is only a line
+	} else if (kind == 12) {
+		// a heartbeat going out: a ring of teeth with one way through. tint.a 0: it has not left yet
+		float w = (1.0 - arg) * m, side = (abs(ang) - GAP) * r * m;
+		float d = min(min((r - arg) * m, (1.0 - r) * m), side);
+		float bite = teeth(ang / 6.2831853 * 72.0, (1.0 - r) * m, w * 0.62);
+		float in_ = smoothstep(-px, px, d);
+		float white = max(1.0 - smoothstep(0.09 - px, 0.09, d), bite);
+		float full = max(step(0.5, tint.a), step((r - arg) / (1.0 - arg), prog));
+		float hatch = step(0.5, fract((wp.x - wp.z) * 1.7));
+		float pen = ln(d - 0.09, 0.022, px) * (1.0 - bite);
+		a = in_ * max(max(white, pen), max(full, hatch * 0.86));
+		c = mix(mix(RED * mix(0.42, 1.0, full), INK, pen), CREAM, white * (1.0 - pen));
+		float rim = step(-0.05, (r - arg) * m) * step(-0.05, (1.0 - r) * m) * step(-0.05, side);    // ink round all of it
+		c = mix(INK, c, in_);
+		a = max(a, rim * (1.0 - in_));
+	} else if (kind == 13) {
+		// and where that is: two chalk lines in lamp yellow, with arrows between them
+		float side = (abs(ang) - GAP) * r * m, out_ = r * m;
+		float on = step(2.6, out_) * step(r, min(1.0, prog * 7.0)) * step(prog, 0.97);
+		float dash_ = step(fract(out_ * 0.62), 0.74);
+		float across = abs(ang) * r * m;
+		float v = fract((out_ + across * 0.9) * 0.42 - prog * 2.0);
+		float arrow = step(v, 0.16) * step(across, 0.62), arrow_o = step(v, 0.22) * step(0.94, v + 1.0 - step(v, 0.22)) * step(across, 0.72);
+		float chalk = max(ln(side, 0.075, px) * dash_, arrow);
+		a = on * max(max(ln(side, 0.135, px) * step(fract(out_ * 0.62 + 0.03), 0.80), arrow_o), chalk);
+		c = mix(INK, t, chalk);
 	} else if (kind == 11) {
 		// the god's nerves, once nobody is looking: red veins over everything the candles do not reach
 		float far = 1e3;

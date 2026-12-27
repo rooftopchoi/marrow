@@ -3,7 +3,7 @@ render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "lamp.gdshaderinc"
 // The ground: the hide of a dead god, paved where people live.
 uniform sampler2D noise_t : repeat_enable, filter_linear_mipmap;
-uniform int mode = 0;       // 0 street, 1 square, 2 the Jaw, 3 title
+uniform int mode = 0;       // 0 street, 1 square, 2 the Jaw, 3 title, 4 the Gullet, 5 the Fourth Chamber
 varying vec3 wp;
 varying vec3 v_h;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -47,6 +47,16 @@ void fragment() {
 		d = rings(p - vec2(0.6, 0.6), 1.42, 0.52, id);
 		gone = step(7.5, id.y) + step(5.5, id.y) * step(0.45, h2(id).x) + step(0.965, h2(id).x);
 		if (id.y < 1.0) { s1 = vec3(0.788, 0.706, 0.557); s2 = s1; }
+	} else if (mode == 4) {                                               // the lining of a throat: long folds, each as wide as a man is tall
+		vec2 q = vec2(p.x - p.y, p.x + p.y) * 0.7071;
+		q.y += sin(q.x * 0.42) * 0.55 + (n2 - 0.5) * 0.7;
+		d = slab(q, vec2(4.6, 1.15), 1.0, id);
+		gone = step(0.93, h2(id).x);
+		s1 = vec3(0.468, 0.318, 0.300); s2 = vec3(0.545, 0.385, 0.350);
+	} else if (mode == 5) {                                               // muscle, laid in rings round where the heart sits
+		d = rings(p + vec2(1.0) + (n2 - 0.5) * 0.35, 1.70, 0.30, id);
+		gone = step(0.96, h2(id).x);
+		s1 = vec3(0.420, 0.270, 0.286); s2 = vec3(0.500, 0.330, 0.330);
 	} else {
 		d = rings(p - (mode == 3 ? vec2(3.0, -3.0) : vec2(0.0)), 1.36, 0.46, id);
 		gone = step(7.5, id.y) + step(6.5, id.y) * step(0.40, h2(id).x) + step(0.95, h2(id).x);

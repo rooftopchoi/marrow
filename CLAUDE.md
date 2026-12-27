@@ -1,7 +1,7 @@
 # Marrow: notes for agents
 
 Godot 4.7.2, GDScript only. `main.tscn` is a stub; everything is built from `scripts/main.gd`.
-The rules, numbers and ids are Guttersaint's. Only what is seen and read differs. Sound is still Guttersaint's.
+The rules, numbers and ids came from Guttersaint. Marrow's own: mouse-only movement, three separate bottles, the second presses (`SK.*.again`), and the second level with its boss.
 
 ## Setup in a new worktree or clone
 `.godot/` is not committed, so class names do not resolve until you import once:
@@ -14,31 +14,35 @@ The rules, numbers and ids are Guttersaint's. Only what is seen and read differs
     bash tools/run.sh 25 --headless --fixed-fps 60 -- --bot --room=2 --mech   # counter and dash rules, must all PASS
     bash tools/run.sh 50 --headless --fixed-fps 60 -- --bot --room=0 --rules  # item rules
     bash tools/run.sh 40 --headless --fixed-fps 60 -- --bot --room=1 --ui     # character panel
-    bash tools/run.sh 50 --headless --fixed-fps 60 -- --bot --room=0 --keys   # keyboard play
+    bash tools/run.sh 55 --headless --fixed-fps 60 -- --bot --room=1 --mouse --secs=150   # real clicks and keys, tooltips against measured damage, second presses
+    bash tools/run.sh 55 --headless --fixed-fps 60 -- --bot --room=4 --heart --secs=200   # rules of the Heart, exits, falling
     bash tools/run.sh 40 --headless --script res://tools/test_gear.gd         # bag, chest, forge
     node data/check.mjs                                                       # items.json
     bash tools/run.sh 45 --headless --fixed-fps 30 -- --bot --room=2 --secs=170   # balance run of one room
     bash tools/run.sh 25 --fixed-fps 60 -- --bot --room=1 --stage=crowd,boss --tag=a  # the same frames every run, into shots/
     bash tools/run.sh 15 -- --bot --title --tag=a                             # or --dead, --pause
 
-The headless ones can run side by side. First argument of `run.sh` is a hard timeout in seconds.
-Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss). Other bot flags are listed at the top of `tools/bot.gd`.
+The headless ones can run side by side. First argument of `run.sh` is a hard timeout in seconds. `--mouse --only=skills,twice` runs parts of that test.
+Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourth Chamber (boss). `-- --room=N` without `--bot` starts a real game there. `--stage=Q2,W2,E2,R2,tips` shows the second presses and the tooltips. Other bot flags are listed at the top of `tools/bot.gd`.
 `--panel=BAG|FORGE|DUNGEON` needs `--room=1` or more. Always look at screenshots for visual changes. Headless runs do not draw.
 
 ## Map
 | File | Owns |
 |---|---|
 | `scripts/pal.gd` | Every colour in the world, by what it means |
-| `scripts/main.gd` | State machine, `ROOMS`, `CAST`, waves, input, hit-stop, slow-mo, camera |
-| `scripts/hero.gd` | Hero stats, skills, dash charges, the ends of the scarf |
-| `scripts/foe.gd` | Enemy and boss AI, telegraphs, stagger, counter, damage formula |
+| `scripts/main.gd` | State machine, `ROOMS`, `LEVELS`, `BOSS`, `CAST`, waves, input (`order`, `_held`, `swing`), hit-stop, slow-mo, camera |
+| `scripts/hero.gd` | Hero stats, `SK` (every number of every skill), second presses (`_offer`, `_again`, `ripe`), bottles, dash charges, the ends of the scarf |
+| `scripts/foe.gd` | Enemy and boss AI, telegraphs, stagger, counter, damage formula, clots. Hooks for a boss of its own: `settle`, `soak`, `_milestones`, `_brain` |
+| `scripts/heart.gd` | THE HEART: arteries, beats, jets, cough, clots |
 | `scripts/rig.gd` | Shared skeleton, `POSES` and `CLIPS`, size of each model |
 | `scripts/hand_rig.gd` | Skeleton of the Left Hand: the same pose names, played by five fingers. `Art.rig(kind)` picks the right one |
+| `scripts/lump_rig.gd` | Skeleton of things without bones: heart, arteries, clots. Parts that swell one after the other |
 | `scripts/art.gd` | Character and object models, shared materials |
 | `scripts/room.gd` | The places, the title scene, the lamps (`_light`, `flash`, `vigils`, `hush`), `SOLIDS` |
 | `scripts/fx.gd` | Particles, slashes, ground marks |
 | `scripts/nums.gd` | Damage numbers |
 | `scripts/hud.gd`, `altar.gd` | HUD and title / health, skills, dashes and flasks |
+| `scripts/tip.gd` | Tooltips over the skills, the dash and the bottles. Holds words, never numbers |
 | `scripts/look.gd`, `plate.gd` | Character panel and loot labels: colours, plates, icons, bars |
 | `scripts/ink.gd`, `px.gd` | Lettering, drawn in code / text styles |
 | `scripts/items.gd`, `bag.gd`, `chest.gd`, `drop.gd`, `panel.gd`, `spoils.gd` | Loot, crafting and their screens |
@@ -62,6 +66,9 @@ Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss). Other bot flags are liste
 - Forward is -Z. Yaw comes from `G.yaw_of(dir)`.
 - Delay gameplay with `G.main.after()`, not timers, so hit-stop and slow-mo apply.
 - Boss attacks: `_begin()`, then `_tele()` to draw the danger zone, then `_at()` for the hit. `_at` is cancelled by a counter or stagger.
+- A new way through danger (the gap in a beat) is lamp yellow on the ground.
+- A skill's numbers go in `Hero.SK`, not in its code: the tooltip reads them from there.
+- A second press is `_offer(key, free, act)`. Timed ones have `at` and `tol` in `SK`, and the HUD draws the two rings by itself.
 - Every boss hit must be telegraphed. Counterable attacks call `_open_counter(1.0)`: one second of blue, frontal only (`Foe.is_frontal`).
 - `:=` fails on values read from `G.*` or untyped variables. Write the type.
 - Target hardware is integrated graphics at 60 FPS.

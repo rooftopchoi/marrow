@@ -264,7 +264,7 @@ func _ready() -> void:
 	h.position = c.way + (Vector3.ZERO - c.way).normalized() * 2.0
 	h.move_to(c.way)
 	await _wait(2.5)
-	ok("the exit leads one depth down", m.depth == deep + 1 and m.room_i == 0 and m.chest == null)
+	ok("the exit of the first boss leads to the second level, at the same depth", m.depth == deep and m.room_i == 3 and m.chest == null)
 	var same: bool = loot.mats.keys().all(func(k): return b.count(k) == loot.mats[k])
 	ok("loot left behind arrives in the bag, exactly once", b.items.size() == loot.gear.size() and same and b.owed.is_empty(), "%d pieces" % b.items.size())
 	# the exit must not swallow someone standing where it appears
@@ -319,8 +319,10 @@ func _ready() -> void:
 	m.chest.open()
 	await _wait(6.0)
 	ok("the chest still throws every piece", m.chest.drops.size() > 0 and m.chest.drops.size() == b.owed.size(), "%d on the floor" % m.chest.drops.size())
-	m.enter(0)
-	var d: Dictionary = m.deeds()
-	ok("a new dungeon starts every deed at zero", Items.DEEDS.all(func(k): return d.has(k) and d[k] == 0), str(d))
+	for l in m.LEVELS:
+		m.counters += 3
+		m.enter(l)
+		var d: Dictionary = m.deeds()
+		ok("level %d starts every deed at zero" % (m.LEVELS.find(l) + 1), Items.DEEDS.all(func(k): return d.has(k) and d[k] == 0), str(d))
 	print("RESULT %s" % ("ALL PASS" if fails == 0 else "%d FAILED" % fails))
 	get_tree().quit()

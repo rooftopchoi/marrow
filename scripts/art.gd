@@ -59,11 +59,11 @@ static func foe(kind: String) -> Dictionary:
 		turn = (turn + 1) % 4
 		var v := turn
 		return _once("thug%d" % v, func() -> Dictionary: return Kit.smooth_all(_thug(v), 50.0))
-	return _once(kind, func() -> Dictionary: return Kit.smooth_all({"gunner": _gunner, "brute": _brute, "boss": _boss}[kind].call(), 50.0))
+	return _once(kind, func() -> Dictionary: return Kit.smooth_all({"gunner": _gunner, "brute": _brute, "boss": _boss, "clot": _clot, "heart": _heart, "artery": _artery}[kind].call(), 50.0))
 
-## The skeleton that fits this figure. The Left Hand has fingers where the others have limbs.
+## The skeleton that fits this figure. The Left Hand has fingers where the others have limbs, and some have neither.
 static func rig(kind: String) -> Rig:
-	return HandRig.new() if kind == "boss" else Rig.new()
+	return HandRig.new() if kind == "boss" else (LumpRig.new() if kind in ["clot", "heart", "artery"] else Rig.new())
 
 ## A flame standing at the origin of wherever the kit is.
 static func flame(k: Kit, s := 1.0) -> void:
@@ -397,6 +397,164 @@ static func _boss() -> Dictionary:
 					k.home().mat([PULP, Color("4d7a4a")][0], 0, 1).blob(Vector3(0, r0 * 1.10, -0.55), Vector3(0.20, 0.17, 0.20), 10, 7)
 				d["f%d%d%d" % [kind, s, ring]] = k.mesh(toon)
 	d.dims = {hip = 1.0}
+	return d
+
+## THE CLOT: a lump of what used to be going round, with two eyes and one thought.
+static func _clot() -> Dictionary:
+	var d := {}
+	var dark := Color("6a1a1c")
+	var k := Kit.new()
+	k.mat(PULP, 0, 1).blob(Vector3(0, 0.40, 0), Vector3(0.50, 0.44, 0.48), 18, 12)
+	for q: Array in [[0.30, 0.62, 0.10, 0.24], [-0.32, 0.50, 0.14, 0.26], [0.06, 0.74, 0.18, 0.22], [-0.16, 0.24, -0.34, 0.20], [0.34, 0.20, -0.22, 0.22], [0.0, 0.18, 0.36, 0.26]]:
+		k.blob(Vector3(q[0], q[1], q[2]), Vector3.ONE * q[3], 12, 8)
+	k.mat(dark, 0, 1)
+	k.tube([Vector3(-0.42, 0.66, -0.10), Vector3(-0.08, 0.90, -0.02), Vector3(0.34, 0.74, -0.16)], [0.03, 0.055, 0.03], 6)
+	k.tube([Vector3(0.10, 0.92, 0.16), Vector3(0.40, 0.60, 0.32), Vector3(0.46, 0.26, 0.16)], [0.03, 0.05, 0.02], 6)
+	k.mat(INK, 0, 1)
+	for s: float in [-1.0, 1.0]:
+		k.orb(Vector3(s * 0.17, 0.48, -0.42), Vector3(0.115, 0.13, 0.09), Kit.one(INK), 12, 8)
+	k.mat(FLAME, 0, 1, 1.0)
+	for s: float in [-1.0, 1.0]:
+		k.blob(Vector3(s * 0.16, 0.49, -0.50), Vector3(0.05, 0.065, 0.03), 8, 6)
+	k.mat(BONE, 0, 1)                                                                                               # what it has picked up on the way
+	k.horn(Vector3(0.22, 0.70, 0.10), Vector3(0.34, 0.98, 0.10), Vector3(0.30, 1.16, 0.0), 0.06, 7, 4)
+	k.horn(Vector3(-0.30, 0.62, 0.20), Vector3(-0.52, 0.82, 0.26), Vector3(-0.66, 0.84, 0.18), 0.055, 7, 4)
+	d.body = k.mesh(toon)
+	d.dims = {parts = [["body", Vector3.ZERO, 0.0, 0.10]], own = 0.9, hops = true}
+	return d
+
+## An artery, rooted where it stands. Local -Z is where the heart hangs, Heart.ROOTS metres away.
+static func _artery() -> Dictionary:
+	var d := {}
+	var pale := Color("c2564a")
+	var k := Kit.new()                                                                                              # the knot: this is what gets cut
+	k.mat(Pal.NAIL, 0, 1).rev([Vector2(1.02, 0.0), Vector2(0.86, 0.16), Vector2(0.62, 0.34), Vector2(0.50, 0.5)], 18, Kit.one(Pal.NAIL))
+	k.mat(pale, 0, 1).blob(Vector3(0, 0.78, 0), Vector3(0.66, 0.60, 0.66), 18, 12)
+	k.mat(Pal.STEEL, 0, 1)
+	for i in 5:                                                                                                     # somebody tried to nail it shut
+		var a := TAU * i / 5.0 + 0.4
+		k.tube([Vector3(cos(a) * 0.50, 0.84, sin(a) * 0.50), Vector3(cos(a) * 0.92, 1.06, sin(a) * 0.92)], [0.045, 0.045], 6)
+		k.at(Vector3(cos(a) * 0.94, 1.07, sin(a) * 0.94)).ball(Vector3.ZERO, 0.095, 8)
+		k.home()
+	k.mat(BONE, 0, 1)
+	for i in 8:
+		var a := TAU * i / 8.0
+		k.horn(Vector3(cos(a) * 0.92, -0.05, sin(a) * 0.92), Vector3(cos(a) * 1.10, 0.22, sin(a) * 1.10), Vector3(cos(a) * 0.92, 0.48, sin(a) * 0.92), 0.13, 7, 4)
+	d.knot = k.mesh(toon)
+	var parts := [["knot", Vector3.ZERO, 0.30, 0.10]]
+	var bow := func(u: float) -> Vector3: return Vector3(0, 0.95 + sin(u * PI * 0.62) * 2.35, -u * (Heart.ROOTS - 0.9))
+	for i in 6:                                                                                                     # the tube, in lengths, so that a beat can be seen going down it
+		k = Kit.new()
+		var m: Vector3 = bow.call((i + 0.5) / 6.0)
+		var pts := []
+		var rad := []
+		for q in 5:
+			pts.append(bow.call((i - 0.04 + q * 0.27) / 6.0) - m)
+			rad.append(0.30 + 0.03 * i)
+		k.mat(PULP if i % 2 else Color("8a2420"), 0, 1).tube(pts, rad, 14)
+		k.mat(Pal.NAIL, 0, 1).tube([pts[1].lerp(pts[2], 0.3), pts[2]], [0.335 + 0.03 * i, 0.335 + 0.03 * i], 14)
+		d["t%d" % i] = k.mesh(toon)
+		parts.append(["t%d" % i, m, 0.25 - i * 0.04, 0.34])
+	d.dims = {parts = parts, own = 1.35}
+	return d
+
+## Where the outside of the heart is, this far round and this high up.
+static func _skin(a: float, y: float) -> Vector3:
+	var o := Vector3(cos(a), 0, sin(a))
+	var c := Vector3(0.156 * y, y, 0)                                                                                # it leans
+	var prof := [[0.0, 0.55], [0.62, 1.12], [1.32, 1.48], [1.95, 1.52], [2.50, 1.22], [2.78, 0.60]]
+	var r := 0.5
+	for i in prof.size() - 1:
+		if y >= prof[i][0] and y <= prof[i + 1][0]:
+			r = lerpf(prof[i][1], prof[i + 1][1], (y - prof[i][0]) / (prof[i + 1][0] - prof[i][0]))
+	var s := Vector3(1.06, 1.12, 1.10)                                                                              # the smaller half in front, see _heart
+	var u := (c - Vector3(0.66, 1.62, -0.34)) / s
+	var w := o / s
+	var h := pow(u.dot(w), 2) - w.length_squared() * (u.length_squared() - 1.0)
+	if h > 0:
+		r = maxf(r, (-u.dot(w) + sqrt(h)) / w.length_squared())
+	return c + o * (r + 0.02)
+
+## THE HEART. People have been leaving things in it for a very long time.
+static func _heart() -> Dictionary:
+	var d := {}
+	var dark := Color("7a201d")
+	var pale := Color("c2564a")
+	var k := Kit.new()                                                                                              # the two big chambers, tip down in the ground
+	k.at(Vector3(0, 0, 0), Vector3(0, 0, -9)).mat(PULP, 0, 1)
+	k.rev([Vector2(0.0, -0.3), Vector2(0.55, 0.0), Vector2(1.12, 0.62), Vector2(1.48, 1.32), Vector2(1.52, 1.95), Vector2(1.22, 2.50), Vector2(0.60, 2.78), Vector2(0, 2.80)], 26, Kit.one(PULP))
+	k.home().mat(Color("ab3a30"), 0, 1).blob(Vector3(0.66, 1.62, -0.34), Vector3(1.06, 1.12, 1.10), 20, 14)
+	k.mat(dark, 0, 1)
+	for v: Array in [                                                                                               # veins: [degrees round, height] with minus 90 in front, down over the outside
+			[[-62, 2.45], [-50, 2.05], [-34, 1.65], [-30, 1.2], [-44, 0.75], [-60, 0.45]], [[-46, 1.95], [-26, 1.85], [-8, 1.5], [0, 1.0]], [[-32, 1.4], [-14, 1.1], [-16, 0.7]],
+			[[-118, 2.45], [-130, 2.05], [-146, 1.65], [-142, 1.2], [-126, 0.8]], [[-134, 1.95], [-158, 1.8], [-174, 1.4], [-168, 0.95]], [[-145, 1.45], [-160, 1.1], [-156, 0.7]],
+			[[40, 2.45], [52, 2.0], [44, 1.5], [58, 0.95]], [[110, 2.45], [98, 1.95], [112, 1.5], [104, 0.9]], [[50, 1.9], [72, 1.6], [80, 1.1]], [[152, 2.3], [146, 1.8], [160, 1.4], [150, 0.9]]]:
+		var pts := []
+		var rad := []
+		for i in v.size() * 3 - 2:
+			var a: Array = v[i / 3]
+			var b: Array = v[mini(i / 3 + 1, v.size() - 1)]
+			pts.append(_skin(deg_to_rad(lerpf(a[0], b[0], (i % 3) / 3.0)), lerpf(a[1], b[1], (i % 3) / 3.0)))
+			rad.append(lerpf(0.10, 0.035, i / (v.size() * 3.0 - 3.0)))
+		k.tube(pts, rad, 7)
+	d.low = k.mesh(toon)
+	k = Kit.new()                                                                                                   # the two small ones, and what goes out of the top
+	k.mat(dark, 0, 1)
+	k.blob(Vector3(0.92, 0.12, 0.10), Vector3(0.80, 0.66, 0.84), 18, 12)
+	k.blob(Vector3(-0.94, 0.02, 0.16), Vector3(0.74, 0.60, 0.80), 18, 12)
+	k.mat(pale, 0, 1).tube([Vector3(0.10, 0.0, 0.10), Vector3(0.10, 0.95, 0.12), Vector3(-0.36, 1.46, 0.20), Vector3(-0.96, 1.30, 0.34), Vector3(-1.16, 0.72, 0.52)], [0.52, 0.46, 0.44, 0.38, 0.34], 16)
+	k.mat(Color("7f5a72"), 0, 1).tube([Vector3(0.48, 0.1, -0.30), Vector3(0.62, 0.92, -0.28), Vector3(1.10, 1.30, -0.10)], [0.40, 0.36, 0.34], 14)
+	for q: Array in [[Vector3(1.02, 1.24, -0.13), Vector3(1.20, 1.37, -0.06), 0.42], [Vector3(-1.13, 0.80, 0.50), Vector3(-1.20, 0.60, 0.55), 0.41]]:  # cut ends, capped in bone
+		k.mat(BONE, 0, 1).tube([q[0], q[1]], [q[2], q[2]], 14)
+		k.mat(INK, 0, 1).blob(q[1], Vector3.ONE * q[2] * 0.66, 12, 8)
+	k.mat(BONE, 0, 1).at(Vector3(0.10, 1.02, 0.12), Vector3(0, 0, 8)).hoop(0.50, 0.10, 22, 7)
+	k.at(Vector3(-0.10, 1.62, 0.14))                                                                                # it has been on fire since before the town had a name
+	flame(k, 4.4)
+	k.at(Vector3(0.22, 1.42, 0.06), Vector3(0, 0, -16))
+	flame(k, 2.6)
+	k.at(Vector3(-0.46, 1.46, 0.20), Vector3(0, 0, 18))
+	flame(k, 2.8)
+	k.home()
+	candle(k, Vector3(0.92, 0.70, 0.06), 0.34, 1.5)
+	candle(k, Vector3(1.18, 0.56, 0.36), 0.20, 1.4)
+	candle(k, Vector3(-0.98, 0.52, -0.22), 0.26, 1.4)
+	d.top = k.mesh(toon)
+	k = Kit.new()                                                                                                   # the wound in front: this is where it looks at you from
+	k.at(Vector3(0, 0, 0), Vector3(8, 0, 0))
+	k.mat(pale, 0, 1).blob(Vector3(0, 0, 0.10), Vector3(0.74, 0.86, 0.34), 20, 12)
+	k.mat(INK, 0, 1).blob(Vector3(0, 0, -0.10), Vector3(0.60, 0.71, 0.30), 20, 12)
+	k.mat(BONE, 0, 1).blob(Vector3(0, 0, -0.17), Vector3(0.52, 0.62, 0.30), 20, 12)                                  # the valve: three leaves that no longer quite meet
+	k.mat(INK, 0, 1)
+	for i in 3:
+		var b := Basis(Vector3.BACK, TAU * i / 3.0)
+		var pts := []
+		for q in 5:
+			var e: Vector3 = b * Vector3(0, -0.60 * q / 4.0, 0)
+			pts.append(Vector3(e.x, e.y, -0.17 - 0.30 * sqrt(maxf(0.0, 1.0 - pow(e.x / 0.52, 2) - pow(e.y / 0.62, 2)))))
+		k.tube(pts, [0.17, 0.12, 0.075, 0.05, 0.03], 8)
+	k.mat(FLAME, 0, 1, 1.0).blob(Vector3(0, 0, -0.60), Vector3(0.085, 0.10, 0.06), 10, 7)
+	d.wound = k.mesh(toon)
+	k = Kit.new()                                                                                                   # a crown of thorns, worn low
+	k.mat(IRON, 0, 1).at(Vector3.ZERO, Vector3(5, 0, -7)).hoop(1.60, 0.085, 34, 7)
+	k.at(Vector3(0, 0.12, 0), Vector3(-6, 40, 6)).hoop(1.58, 0.065, 34, 6)
+	k.home().mat(BONE, 0, 1)
+	for i in 15:
+		var a := TAU * i / 15.0
+		if absf(angle_difference(a, -PI * 0.5)) < 0.40:                                                                # not across the wound
+			continue
+		var o := Vector3(cos(a), 0, sin(a))
+		var y := 0.10 * sin(i * 2.3)
+		k.horn(o * 1.56 + Vector3(0, y, 0), o * 1.92 + Vector3(0, y + 0.10, 0), o * 2.22 + Vector3(0, y + (0.34 if i % 2 else -0.14), 0), 0.12, 7, 4)
+	d.thorns = k.mesh(toon)
+	k = Kit.new()                                                                                                   # the cup of ribs it was set down in
+	k.mat(BONE, 0, 1)
+	for i in 11:
+		var a := TAU * i / 11.0 + 0.2
+		var o := Vector3(cos(a), 0, sin(a))
+		k.horn(o * 1.15 + Vector3(0, -0.15, 0), o * 1.72 + Vector3(0, 0.30, 0), o * 1.46 + Vector3(0, 1.02 + 0.16 * (i % 3), 0), 0.20, 8, 6)
+	k.mat(Pal.NAIL, 0, 1).rev([Vector2(1.52, 0.0), Vector2(1.34, 0.16), Vector2(0.9, 0.24)], 22, Kit.one(Pal.NAIL))
+	d.cup = k.mesh(toon)
+	d.dims = {parts = [["low", Vector3.ZERO, 0.12, 0.085], ["top", Vector3(0, 2.62, 0.10), 0.0, 0.075], ["wound", Vector3(-0.06, 1.62, -1.42), 0.14, 0.12], ["thorns", Vector3(0, 1.02, 0), 0.13, 0.04], ["cup", Vector3.ZERO, 0.0, 0.0]]}
 	return d
 
 ## The spade. look 0: as issued. 1 (from +3): gilt edge and a row of teeth. 2 (+5): black iron, with the lamp burning in it.

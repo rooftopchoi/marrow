@@ -11,6 +11,8 @@ const SOLIDS := {
 		[-7.858, 2.5245, 0.4212], [5.9372, -8.234, 0.3456]],
 	"jaw": [[-8.0, -8.0, 0.9], [-8.3, 5.8, 0.9], [6.2, -8.3, 0.9], [-8.1, -4.6, 0.75], [-8.1, -3.0, 0.75], [-8.1, -1.4, 0.75],
 		[-4.6, -8.2, 0.75], [-2.8, -8.2, 0.75], [-1.0, -8.2, 0.75]],
+	"gullet": [[-7.6, -7.6, 1.75], [-2.2, -8.4, 0.45], [-8.4, -1.6, 0.45], [2.6, -8.3, 0.85], [-8.3, 3.0, 0.85], [7.4, -7.0, 0.95], [-7.0, 7.6, 0.95]],
+	"heart": [],               # the heart brings its own
 	"title": [],
 }
 const MAX := 16                   # lamps the shaders know about
@@ -39,7 +41,7 @@ func build(th: String, sd: int) -> void:
 	rng.seed = sd * 77 + 31
 	for s: Array in SOLIDS[th]:
 		solids.append([Vector3(s[0], 0, s[1]), s[2]])
-	Art.ground.set_shader_parameter("mode", {"street": 0, "square": 1, "jaw": 2, "title": 3}[th])
+	Art.ground.set_shader_parameter("mode", {"street": 0, "square": 1, "jaw": 2, "title": 3, "gullet": 4, "heart": 5}[th])
 	_sun()
 	k = Kit.new()
 	if th == "title":
@@ -112,7 +114,7 @@ func _process(dt: float) -> void:
 	flashes = flashes.filter(func(f): return f[2] < f[3])
 	for i in lamps.size():
 		var l: Array = lamps[i]
-		var due: bool = G.flat(l[0] - hero).length() < NEAR if theme != "jaw" else t > 0.9 + i * 0.22      # the Jaw lights itself for the occasion
+		var due: bool = G.flat(l[0] - hero).length() < NEAR if not theme in ["jaw", "heart"] else t > 0.9 + i * 0.22      # a boss's room lights itself for the occasion
 		if not l[4] and due:
 			l[4] = true
 			if t > 1.0 and l[3]:
@@ -135,6 +137,18 @@ func push_out(p: Vector3, r: float) -> Vector3:
 		if o.length() < m:
 			p += (o.normalized() if o.length() > 0.01 else Vector3.RIGHT) * (m - o.length())
 	return Vector3(clampf(p.x, -R + 0.4, R + 0.6), p.y, clampf(p.z, -R + 0.4, R + 0.6))
+
+## Which way to walk from p to go d-wards: straight, or along the side of whatever is in the way.
+func around(p: Vector3, d: Vector3, r: float) -> Vector3:
+	var n := d.normalized()
+	for s in solids:
+		var o := G.flat(s[0] - p)
+		if o.length() > s[1] + r + 0.12 or n.dot(o) <= 0:
+			continue
+		var i := o.normalized()
+		var side := Vector3(-i.z, 0, i.x)
+		n = side if n.dot(side) >= 0 else -side
+	return n
 
 func _light(p: Vector3, reach: float, awake := false) -> void:
 	lamps.append([p, reach, 1.0 if awake else 0.0, null, awake])
@@ -404,6 +418,72 @@ func _jaw() -> void:
 	_lamp(Vector3(10.9, 0, 2.4), 7.6)
 	_lamp(Vector3(2.4, 0, 10.9), 7.6)
 	_candles(Vector3(10.6, 0, 10.0), 5, 0.6, 5.4)
+
+## A boulder of something it could not keep down. Not a stone, whatever they tell you.
+func _lump(p: Vector3, r: float, c := BON2) -> void:
+	k.at(p, Vector3(rng.randf_range(-14, 14), rng.randf() * 360, 0)).mat(c, 0, 1).blob(Vector3(0, r * 0.62, 0), Vector3(r, r * 0.86, r * 0.92), 16, 10)
+	for i in 4:
+		var a := TAU * i / 4 + rng.randf()
+		k.blob(Vector3(cos(a) * r * 0.62, r * (0.5 + 0.5 * rng.randf()), sin(a) * r * 0.62), Vector3.ONE * r * rng.randf_range(0.34, 0.5), 10, 6)
+	k.home()
+
+## The wall of the throat from a to b: folds of red hide, and a hoop of gristle wherever it was made to stretch.
+func _throat(a: Vector3, b: Vector3, n: int, h: float) -> void:
+	var out := Vector3(-1, 0, 0) if absf(a.x - b.x) < absf(a.z - b.z) else Vector3(0, 0, -1)
+	var w := a.distance_to(b) / n
+	for i in n:
+		var p := a.lerp(b, (i + 0.5) / n)
+		var y := h * (0.92 + 0.10 * sin(i * 2.1))
+		k.home().mat(Pal.ROOF if i % 2 else Color("8a332c"), 0, 1).blob(p + out * 1.7 + Vector3(0, y * 0.36, 0), Vector3(w * 0.74, y * 0.72, w * 0.74), 16, 10)
+		k.mat(Color("64211f"), 0, 1).blob(p + out * 3.6 + Vector3(0, y * 0.8, 0), Vector3(w * 0.9, y * 0.7, w * 0.9), 14, 9)
+		if i < n - 1:
+			var q := a.lerp(b, (i + 1.0) / n)
+			_rib(q + out * 0.2, q - out * 2.5, h * 0.92, 0.30)
+
+## THE GULLET. Down past the teeth, where everything it ever swallowed is still waiting to be digested.
+func _gullet() -> void:
+	_throat(Vector3(-11.0, 0, -10.0), Vector3(-11.0, 0, 13.0), 7, 5.2)
+	_throat(Vector3(-10.0, 0, -11.0), Vector3(13.0, 0, -11.0), 7, 5.2)
+	k.home()
+	_house(Vector3(-7.6, -1.30, -7.6), 45, 3.3, 3.5, true, 5.6)                                     # somebody was still in
+	_lamp(Vector3(-2.2, 0, -8.4), 7.4, true)
+	_lamp(Vector3(-8.4, 0, -1.6), 7.4)
+	_lump(Vector3(2.6, 0, -8.3), 0.92)
+	_lump(Vector3(-8.3, 0, 3.0), 0.92, Color("bfa277"))
+	_lump(Vector3(7.4, 0, -7.0), 1.04)
+	_lump(Vector3(-7.0, 0, 7.6), 1.04, Color("bfa277"))
+	_cart(Vector3(11.4, -0.30, -4.6), 68)
+	for i in 5:
+		_grave(Vector3(-10.0 + (i % 2) * 0.9, 0, 5.2 + i * 0.95), 70, 0.95)
+	_vertebra(Vector3(5.4, -0.2, -10.2), 20, 0.9)
+	_candles(Vector3(4.6, 0, -9.7), 7, 0.6, 5.2)
+	_candles(Vector3(-9.8, 0, 0.6), 7, 0.6, 5.2)
+	_candles(Vector3(9.9, 0, -8.8), 6, 0.6, 5.2)
+	_lamp(Vector3(10.9, 0, 2.2), 7.0)
+	_lamp(Vector3(1.8, 0, 11.2), 7.0)
+
+## THE FOURTH CHAMBER. The cage it was kept in, two lungs that gave up, and the people who came to listen.
+func _heart() -> void:
+	for i in 7:                                                                                     # the cage, open toward the viewer
+		var a := deg_to_rad(225.0 + lerpf(-84.0, 84.0, i / 6.0))
+		var o := Vector3(cos(a), 0, sin(a))
+		_rib(Heart.SEAT + o * 11.2, Heart.SEAT + o * 7.4, 8.2 - absf(i - 3) * 0.6, 0.52)
+	k.home().mat(Color("5a2a34"), 0, 1)                                                              # lungs
+	for q: Array in [[Vector3(-16.0, 1.0, -4.0), Vector3(3.4, 5.6, 5.4)], [Vector3(-4.0, 1.0, -16.0), Vector3(5.4, 5.6, 3.4)]]:
+		k.blob(q[0], q[1], 26, 16)
+	for i in 6:                                                                                     # the spine
+		_vertebra(Vector3(-12.2, -0.4 + i * 1.5, -12.2), 45, 1.9)
+	for i in 9:                                                                                     # pews, more or less: they knelt here to listen
+		var a := lerpf(0.10, 1.47, i / 8.0)
+		_grave(Heart.SEAT + Vector3(cos(a), 0, sin(a)) * 12.4, 90 - rad_to_deg(a), 0.9)
+	_candles(Vector3(-9.2, 0, -9.2), 15, 1.5, 6.6, true)
+	_candles(Vector3(-9.6, 0, 2.2), 9, 0.9, 4.6)
+	_candles(Vector3(2.2, 0, -9.6), 9, 0.9, 4.6)
+	_candles(Vector3(9.8, 0, -5.0), 7, 0.7, 4.4)
+	_candles(Vector3(-5.0, 0, 9.8), 7, 0.7, 4.4)
+	_lamp(Vector3(10.9, 0, 3.0), 5.4)
+	_lamp(Vector3(3.0, 0, 10.9), 5.4)
+	_light(Heart.SEAT + Vector3(0, 3.4, 0), 6.4)                                                     # the flame on top of it. Every beat throws more, see Heart
 
 # ------------------------------------------------------------------ title
 ## In the title the camera sits low. r: right on screen, f: away from the viewer.
