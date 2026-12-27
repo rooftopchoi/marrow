@@ -7,6 +7,9 @@ static var cam: Camera3D
 static var hero
 static var hud
 static var room
+static var bag: Bag
+static var spoils
+static var panel
 static var foes: Array = []
 
 static func flat(v: Vector3) -> Vector3:

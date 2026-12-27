@@ -1,12 +1,18 @@
 extends Node
 ## Dev tool. Plays by itself for balance logs and screenshots.
-##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--gear=N]
+##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--depth=N] [--gear=N]
+##   --panel=BAG|FORGE|DUNGEON [--worn] opens the character panel, --chest skips to the chest, --ui tests the panel, --rules the item rules
+##   --wear=ID,ID puts on exactly those pieces at the depth's level
+##   --gear=N opens N chests of every depth above first and spends the loot sensibly
+##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,crowd,boss,edge --tag=x   same seed, foes and frames every run
 var shots := 0.0
 var secs := 60.0
 var room := 0
 var tag := "s"
 var gal := false
 var gear := 0
+var depth := 1
+var linger := 0.0 # --chest: seconds to stand by the open chest
 var t := 0.0
 var st := 0.0
 var n := 0
@@ -17,6 +23,14 @@ var lus := 0
 var testing := false
 var worst: Array = []
 var ms: Array = []
+## Frames to save after each staged cast, at 60 a second (run with --fixed-fps 60).
+const STAGE := {
+	"Q": [3, 7, 11, 16, 24, 40], "W": [8, 16, 20, 28, 40, 64], "E": [3, 6, 9, 13, 20, 34],
+	"R": [6, 18, 40, 100, 112, 126], "V": [24, 60, 90, 128, 150, 176], "LMB": [6, 9, 27, 46, 50, 58],
+	"crowd": [30, 44, 58, 72, 90, 110], "boss": [20, 40, 62, 80, 96, 120],
+	"edge": [1, 2, 3, 4],
+}
+var stage: PackedStringArray = []
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -26,11 +40,17 @@ func _ready() -> void:
 		elif a.begins_with("--room="): room = v.to_int()
 		elif a.begins_with("--tag="): tag = v
 		elif a.begins_with("--gear="): gear = v.to_int()
+		elif a.begins_with("--depth="): depth = v.to_int()
 		elif a == "--gallery": gal = true
+		elif a.begins_with("--stage="):
+			stage = v.split(",")
+			G.main.fixed_step = true
+			seed(11)
 
 func _process(dt: float) -> void:
 	var m = G.main
 	var r := minf(dt / maxf(Engine.time_scale, 0.01), 0.1)
+	if G.panel.open: r = 1.0 / 60.0 # the panel stops the game clock, not the bot's
 	t += r
 	st += r
 	if t > 3:
@@ -45,6 +65,7 @@ func _process(dt: float) -> void:
 		n += 1
 		get_viewport().get_texture().get_image().save_png("res://shots/%s%02d.png" % [tag, n])
 	if t > secs:
+		print("STUCK? hero %s goal %s moving %s lock %.1f foes %d chest %s" % [G.hero.position, G.hero.goal, G.hero.moving, G.hero.lock, G.foes.size(), [m.chest.position, m.chest.opened, m.chest.way] if m.chest else "none"])
 		_end("TIMEUP")
 		return
 	if not started:
@@ -54,16 +75,26 @@ func _process(dt: float) -> void:
 				m.gallery(true)
 			else:
 				m.start_run()
-				jump = room > 0 or gear > 0
+				jump = room > 0 or gear > 0 or depth > 1 or Array(OS.get_cmdline_user_args()).any(func(a): return a.begins_with("--wear="))
 		return
 	if jump and m.state == 1 and m.fade_to == 0:
 		jump = false
-		for i in maxi(gear, room):
-			m.room_i = mini(i, 2)
-			m._offer()
-			G.hud.pick_t = 1
-			m.fade_to = 0
-			m.pick(0)
+		G.bag.deepest = depth
+		m.depth = depth
+		for d in range(1, maxi(2, depth)): # the chests a player would have opened on the way here
+			G.bag.deepest = mini(d + 1, depth)
+			for i in gear:
+				G.bag.gain(G.bag.open_chest(d))
+				Shopper.spend(G.bag)
+		for a in OS.get_cmdline_user_args(): # --wear=teeth,eye[,...] : exactly this outfit, at this depth's level
+			if a.begins_with("--wear="):
+				G.bag.worn.clear()
+				for id in a.get_slice("=", 1).split(","):
+					var it := Items.make(id, Items.LV_START + (depth - 1) * Items.LV_DEPTH + 4)
+					G.bag._own(it)
+					G.bag.worn[Items.def(it).slot] = it
+				G.bag.changed.emit()
+		G.hero.hp = G.hero.max_hp
 		m.fade_to = 0.0
 		m.fade_cb = Callable()
 		m.enter(room)
@@ -71,6 +102,18 @@ func _process(dt: float) -> void:
 			G.hero.wrath = 100
 		if "--check" in OS.get_cmdline_user_args():
 			m.after(5.5, func() -> void: G.foes[0].hp = G.foes[0].max_hp * 0.5)
+		if "--chest" in OS.get_cmdline_user_args(): # skip the fight and go straight to the loot
+			linger = 12.0
+			m.wave_i = 99
+			G.bag.owe(G.bag.open_chest(m.depth, {"counters": 3, "staggers": 2}))
+			m.after(1.0, func() -> void: m.drop_chest(Vector3(-0.5, 0, 2.5)))
+		for a in OS.get_cmdline_user_args(): # --panel=BAG|FORGE|DUNGEON : a full bag, panel open, for screenshots
+			if a.begins_with("--panel="):
+				Samples.fill(G.bag)
+				G.panel.show_up()
+				G.panel.tab = a.get_slice("=", 1)
+				G.panel.pick = G.bag.weapon() if "--worn" in OS.get_cmdline_user_args() else G.panel._bag_list()[1]
+				G.panel.plan = G.panel._recipes()[-1].id if G.panel.tab == "FORGE" and G.panel._recipes().size() else ""
 		for a in OS.get_cmdline_user_args(): # --force=sanctuary,bluesweep,litany : stage boss attacks on a timer
 			if a.begins_with("--force="):
 				var l := a.get_slice("=", 1).split(",")
@@ -81,8 +124,6 @@ func _process(dt: float) -> void:
 						b.cd = 6.0
 						if l[i] == "sanctuary": b._sanctuary()
 						else: b._ai_boss(0.0, l[i]))
-		if "--pick" in OS.get_cmdline_user_args():
-			m.after(1.0, m._offer)
 		return
 	if gal:
 		if shots > 0 and m.state == 5 and t > 4 + m.gal * 3.0 and m.gal < 4:
@@ -91,16 +132,25 @@ func _process(dt: float) -> void:
 	if m.state == 3:
 		_end("DIED")
 		return
-	if m.state == 2 and G.hud.pick_t > (1.2 if shots > 0 else 0.4):
-		print("picked %s  atk %d  t=%d" % [m.cards[0].id, G.hero.atk, m.clock])
-		m.pick(0)
-		if m.room_i == 2: _end("CLEARED DEPTH")
+	if m.depth > depth and not testing:
+		_end("CLEARED DEPTH")
 		return
 	if m.state != 1: return
 	if "--mech" in OS.get_cmdline_user_args():
 		if not jump and not testing and m.fade <= 0:
 			testing = true
 			_mech()
+		return
+	for q in ["panel", "rules"]: # --ui and --rules hand over to a test
+		if ("--ui" if q == "panel" else "--rules") in OS.get_cmdline_user_args():
+			if not jump and not testing and m.fade <= 0:
+				testing = true
+				add_child(load("res://tools/test_%s.gd" % q).new())
+			return
+	if stage.size():
+		if not jump and not testing and m.fade <= 0:
+			testing = true
+			_stage()
 		return
 	think -= dt
 	if think > 0: return
@@ -125,7 +175,14 @@ func _process(dt: float) -> void:
 			m.aim = h.position + (h.position - e.position).normalized() * (5 if e.act != "toll" else -5) + Fx.rdir()
 			h.dash(m.aim)
 			return
-	if best == null: return
+	if best == null:
+		if m.chest and m.chest.ready_to_open():
+			m.chest.nearest()
+		elif m.chest and m.chest.want == null and m.chest.t > linger and m.chest.drops.any(func(d): return d.landed):
+			m.chest.nearest()
+		elif m.chest and m.chest.way != Vector3.INF and m.chest.t > linger and m.chest.drops.is_empty():
+			h.move_to(m.chest.way)
+		return
 	m.aim = best.position
 	if h.hp < h.max_hp * 0.4 and h.flasks > 0: h.flask()
 	elif h.wrath >= 100: h.cast("V", m.aim)
@@ -181,9 +238,93 @@ func _mech() -> void:
 	print("DASH double-tap used %d of 2, third press blocked: %s" % [2 - h.dashes, h.dashes == 0 and h.dash_t <= 0])
 	get_tree().quit()
 
+func _wait(frames: int) -> void:
+	for i in frames: await get_tree().process_frame
+
+func _dummy(k: String, p: Vector3, freeze := true) -> Foe:
+	G.main.spawn(k, p)
+	var e: Foe = G.foes[-1]
+	e.position = p
+	e.spawn_t = 0.0
+	e.rig.param("dissolve", 0.0)
+	e.rig.stop()
+	e.yaw = G.yaw_of(G.hero.position - p)
+	e.rotation.y = e.yaw
+	if freeze:
+		e.speed = 0.0
+		e.cd = 999.0
+	return e
+
+## Plays each skill on the same frozen crowd and saves the same frames, for before/after sheets.
+func _stage() -> void:
+	var m = G.main
+	var h: Hero = G.hero
+	for s in stage:
+		if s == "edge": # hero in each corner of the room, to check what the camera shows past the walls
+			for i in 4:
+				h.position = Vector3(9.0 if i % 2 else -9.0, 0, 9.0 if i > 1 else -9.0)
+				m.aim = h.position * 2.0
+				await _wait(90)
+				get_viewport().get_texture().get_image().save_png("res://shots/%s_edge%d.png" % [tag, i + 1])
+			continue
+		seed(11)
+		for e in G.foes: e.queue_free()
+		G.foes.clear()
+		G.fx.clear()
+		m.wave_i = 99
+		m.wave_t = -99.0
+		m.hold_t = 0.0
+		G.hud.ann_t = 9.0
+		h.dead = false
+		h.visible = true
+		h.hp = h.max_hp
+		h.position = Vector3(1.2, 0, 1.2)
+		h.yaw = PI * 0.25
+		h.moving = false
+		m.aim = Vector3(-2.2, 0, -2.2)
+		m.focus = h.position
+		for k in h.cds: h.cds[k] = 0.0
+		var f := Vector3(-1, 0, -1).normalized()
+		var r := Vector3(1, 0, -1).normalized()
+		if s == "boss":
+			_dummy("boss", h.position + f * 3.6)
+			m.hold_t = 0.0
+			G.hud.intro_t = 9.0
+		else:
+			for i in 7:
+				_dummy("thug", h.position + f * (2.0 + (i % 3) * 1.3) + r * ((i % 4) - 1.5) * 0.95)
+			_dummy("brute", h.position + f * 4.6 + r * 1.6)
+		if s == "crowd":
+			_dummy("gunner", h.position + f * 6.0 - r * 2.5)
+			for i in 6: _dummy("thug", h.position + r * (2.6 if i % 2 else -2.6) + f * (i * 0.7 - 1.0))
+		await _wait(50)
+		match s:
+			"LMB": h.attack(m.aim)
+			"crowd":
+				G.foes[7]._ai_brute(0.0)
+				for i in 3: G.foes[i]._ai_thug(0.0)
+				h.cast("R", m.aim)
+			"boss":
+				G.foes[0]._ai_boss(0.0, "bluesweep")
+				m.after(0.4, func() -> void: h.cast("W", m.aim))
+			"V":
+				h.wrath = 100.0
+				h.cast("V", m.aim)
+			_: h.cast(s, m.aim)
+		var c := 0
+		for i in STAGE[s].size():
+			while c < STAGE[s][i]:
+				if s == "LMB" and h.can_act() and c < 50: h.attack(m.aim)
+				await get_tree().process_frame
+				c += 1
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("res://shots/%s_%s%d.png" % [tag, s, i + 1])
+		await _wait(80)
+	get_tree().quit()
+
 func _end(s: String) -> void:
 	var m = G.main
 	ms.sort()
-	print("RESULT %s room %d wave %d t=%d hp %d/%d flasks %d counters %d best %d back%% %d kills %d fps_avg %.0f fps_1pct %.0f" % [s, m.room_i, m.wave_i, m.clock, G.hero.hp, G.hero.max_hp, G.hero.flasks, m.counters, m.best, m.backs / maxf(m.total, 1) * 100, m.kills, ms.size() / maxf(ms.reduce(func(a, b): return a + b, 0.0), 0.01), 1.0 / maxf(ms[int(ms.size() * 0.99)] if ms.size() else 1.0, 0.001)])
+	print("RESULT %s depth %d room %d wave %d t=%d atk %d hp %d/%d flasks %d counters %d best %d back%% %d kills %d fps_avg %.0f fps_1pct %.0f" % [s, depth, m.room_i, m.wave_i, m.clock, G.hero.atk, G.hero.hp, G.hero.max_hp, G.hero.flasks, m.counters, m.best, m.backs / maxf(m.total, 1) * 100, m.kills, ms.size() / maxf(ms.reduce(func(a, b): return a + b, 0.0), 0.01), 1.0 / maxf(ms[int(ms.size() * 0.99)] if ms.size() else 1.0, 0.001)])
 	print("hitches ", worst.slice(0, 24))
 	get_tree().quit()
