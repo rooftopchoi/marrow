@@ -114,13 +114,13 @@ func _ready() -> void:
 	e = _foe()
 	for k in h.cds: h.cds[k] = 5.0
 	e._break()
-	ok("THE SEXTON'S OWN HEAD: a stagger resets Q W E R", ["Q", "W", "E", "R"].all(func(k): return h.cds[k] == 0))
+	ok("THIMBLE OF A GOD: a stagger resets Q W E R", ["Q", "W", "E", "R"].all(func(k): return h.cds[k] == 0))
 
 	_wear("counter_wrath")
 	e = _foe()
 	h.wrath = 10.0
 	e._countered()
-	ok("SAINT'S REBUTTAL: a counter fills 35 wrath", _near(h.wrath, 45.0), str(h.wrath))
+	ok("THE POLITE LAMP: a counter fills 35 wrath", _near(h.wrath, 45.0), str(h.wrath))
 
 	b.worn.clear()
 	b.changed.emit()
@@ -130,7 +130,7 @@ func _ready() -> void:
 	_wear("counter_time")
 	e = _foe()
 	e._countered()
-	ok("THE HAND THAT SAID NO: twice as long on their knees", _near(e.broken / a, 2.0), "%.1f to %.1f s" % [a, e.broken])
+	ok("THE LAMP THAT SAID NO: twice as long on their knees", _near(e.broken / a, 2.0), "%.1f to %.1f s" % [a, e.broken])
 	await _wait(0.8)
 
 	_wear("dash_burn")
@@ -141,7 +141,7 @@ func _ready() -> void:
 	h.dash_t = 0.0
 	h.dash(Vector3(0, 0, -6.0))
 	await _wait(0.5)
-	ok("CINDER STEPS: burns what the dash passed, not what it missed", e.hp < e.max_hp and side.hp == side.max_hp, "%d damage" % (e.max_hp - e.hp))
+	ok("CANDLE CLOGS: burns what the dash passed, not what it missed", e.hp < e.max_hp and side.hp == side.max_hp, "%d damage" % (e.max_hp - e.hp))
 
 	_wear("dash_extra")
 	_foe("thug", Vector3(6, 0, 6))

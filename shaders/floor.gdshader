@@ -1,0 +1,80 @@
+shader_type spatial;
+render_mode ambient_light_disabled, specular_disabled, fog_disabled;
+#include "lamp.gdshaderinc"
+// The ground: the hide of a dead god, paved where people live.
+uniform sampler2D noise_t : repeat_enable, filter_linear_mipmap;
+uniform int mode = 0;       // 0 street, 1 square, 2 the Jaw, 3 title
+varying vec3 wp;
+varying vec3 v_h;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+// one course of slabs. returns the distance to the joint in metres and an id
+float slab(vec2 p, vec2 s, float shift, out vec2 id) {
+	float row = floor(p.y / s.y);
+	float x = p.x / s.x + fract(row * 0.5) * shift + h1(row) * 0.16;
+	id = vec2(floor(x), row);
+	vec2 f = vec2(fract(x), fract(p.y / s.y));
+	return min(min(f.x, 1.0 - f.x) * s.x, min(f.y, 1.0 - f.y) * s.y);
+}
+float rings(vec2 p, float w, float n, out vec2 id) {
+	float r = length(p);
+	float i = floor(r / w);
+	float m = max(5.0, floor((i + 0.5) * w * n));
+	float a = (atan(p.y, p.x) / 6.2831853 + 0.5) * m + i * 0.37;
+	id = vec2(mod(floor(a), m), i);
+	float f = fract(a), g = fract(r / w);
+	return i < 1.0 ? (1.0 - g) * w : min(min(f, 1.0 - f) / m * 6.2831853 * r, min(g, 1.0 - g) * w);
+}
+void fragment() {
+	vec2 p = wp.xz;
+	float px = (fwidth(wp.x) + fwidth(wp.z)) * 0.5;
+	float n = texture(noise_t, p * 0.045).r, n2 = texture(noise_t, p * 0.16 + 0.3).r;
+	// hide: blotches with a vein drawn round each
+	float g = (textureLod(noise_t, p * 0.045, 2.6).r * 0.8 + textureLod(noise_t, p * 0.12 + 0.3, 2.6).r * 0.25) * 4.4;
+	vec3 c = lin(vec3(0.541, 0.353, 0.314)) * (fract(g) > 0.62 ? 1.22 : (fract(g) > 0.30 ? 1.0 : 0.84));
+	float gw = fwidth(g) + 1e-5;
+	float e = min(min(abs(fract(g) - 0.62), abs(fract(g) - 0.30)), min(fract(g), 1.0 - fract(g)));
+	float line = (1.0 - smoothstep(0.8, 1.7, e / gw)) * 0.65;
+	vec2 id = vec2(0.0);
+	float d = -1.0;
+	vec3 s1 = vec3(0.561, 0.439, 0.376), s2 = vec3(0.608, 0.486, 0.412);
+	float gone = 0.0;
+	if (mode == 0) {
+		vec2 q = vec2(p.x, p.y - 0.6 - sin(p.x * 0.30) * 0.5);
+		d = slab(q, vec2(1.5, 1.28), 1.0, id);
+		gone = step(3.85, abs(q.y)) + step(0.90, h2(id).x) + step(2.55, abs(q.y)) * step(0.42, h2(id + 3.0).y);
+		s1 = vec3(0.725, 0.624, 0.486); s2 = vec3(0.804, 0.722, 0.561);
+	} else if (mode == 1) {
+		d = rings(p - vec2(0.6, 0.6), 1.42, 0.52, id);
+		gone = step(7.5, id.y) + step(5.5, id.y) * step(0.45, h2(id).x) + step(0.965, h2(id).x);
+		if (id.y < 1.0) { s1 = vec3(0.788, 0.706, 0.557); s2 = s1; }
+	} else {
+		d = rings(p - (mode == 3 ? vec2(3.0, -3.0) : vec2(0.0)), 1.36, 0.46, id);
+		gone = step(7.5, id.y) + step(6.5, id.y) * step(0.40, h2(id).x) + step(0.95, h2(id).x);
+		s1 = vec3(0.500, 0.380, 0.340); s2 = vec3(0.573, 0.451, 0.388);
+	}
+	if (gone < 0.5) {
+		vec2 h = h2(id + 11.0);
+		float edge = 0.035 + (n2 - 0.5) * 0.10;                       // worn edges
+		vec3 st = lin(mix(s1, s2, h.x)) * (h.y > 0.86 ? 0.80 : 1.0);
+		vec2 ci;
+		float cr = h.y < 0.22 ? cracks(p * 0.9 + h * 7.0, ci) : 1.0;  // some are broken
+		float chip = step(0.80, texture(noise_t, p * 0.42 + h).r + step(d, 0.16) * 0.10);
+		st *= mix(1.0, 0.66, chip);
+		line = max(ln(d - edge, 0.026, px), (1.0 - smoothstep(0.012, 0.012 + px, cr)) * 0.8);
+		c = d > edge ? st : c * 0.55;
+		// light from the top left picks out the near lip of every stone
+		c = mix(c, st * 0.55, ln(d - edge - 0.055, 0.022, px) * 0.75);
+	}
+	c = mix(c, INK, clamp(line, 0.0, 1.0) * 0.86);
+	float wob = (texture(noise_t, p * 0.17).r - 0.5) * 0.22;
+	float lit = lit_of(lamplight(wp, vec3(0.0, 1.0, 0.0)), wob, vec2(dot(wp, INV_VIEW_MATRIX[0].xyz), dot(wp, INV_VIEW_MATRIX[1].xyz)));
+	// in the dark only the joints between stones are left, as thin scratches
+	float ghost = line * step(gone, 0.5) * step(0.52, n2) * 0.05 * (1.0 - lit);
+	v_h = SHADE * 1.25;
+	ALBEDO = c * lit;
+	ROUGHNESS = 1.0;
+	EMISSION = mix(INK + CREAM * ghost, c * v_h, lit);
+}
+void light() {
+	if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += (vec3(1.0) - v_h) * smoothstep(0.40, 0.60, ATTENUATION);
+}

@@ -1,6 +1,6 @@
 class_name Ink
-## Broad-nib lettering, drawn in code. Each glyph is a few pen strokes on a 10-unit cap height;
-## the pen never turns, which gives the thick-and-thin of a scribe's hand. Baked once to an atlas.
+## Lettering cut like old poster type, drawn in code. Each glyph is a few strokes of a broad nib on a 10-unit cap
+## height, thick one way and thin the other, with wedge serifs where upright strokes end. Baked once to an atlas.
 const G_ := {
 	"0": [[3.2,.6, 1,2.6, 1,7.4, 3.2,9.4, 5.4,7.4, 5.4,2.6, 3.2,.6]], "1": [[1.2,2.2, 3,.6, 3,9.2], [1.4,9.4, 4.8,9.4]],
 	"2": [[1,2.6, 2.6,.7, 4.6,1.2, 5.2,3, 4,5.2, 1,9.2, 5.6,9.2]], "3": [[1,1.6, 3,.6, 5,1.8, 4.6,3.8, 2.6,4.7, 5.2,5.8, 5.2,8, 3,9.5, .8,8.4]],
@@ -36,23 +36,34 @@ class Page extends Node2D:
 	func _draw() -> void:
 		draw_set_transform(Vector2.ZERO, 0, Vector2(PX, PX))
 		var rows := ceili(float(Ink.keys.size()) / COLS)
-		var th := deg_to_rad(38)
-		var u := Vector2(cos(th), -sin(th))
-		var v := Vector2(sin(th), cos(th))
-		# row block 0: the letter, 1: the same strokes fattened as a dark edge, 2: the letter fading in towards its base
+		# row block 0: the letter, 1: the same strokes fattened as an outline, 2: the letter fading in towards its base
 		for layer in LAYERS:
-			var w := u * (0.88 if layer != 1 else 1.80)
-			var t := v * (0.30 if layer != 1 else 1.25)
+			var w := 0.98 if layer != 1 else 1.95
+			var t := 0.52 if layer != 1 else 1.50         # serifs are thinner than stems
 			for i in Ink.keys.size():
 				var o := Vector2(i % COLS, i / COLS + layer * rows) * CELL + Vector2(2, 2)
 				for s: Array in G_[Ink.keys[i]]:
-					for k in range(0, s.size() - 2, 2):
-						var pts := PackedVector2Array()
-						for c: Vector2 in [Vector2(s[k], s[k + 1]), Vector2(s[k + 2], s[k + 3])]:
-							pts.append_array([o + c - w - t, o + c + w - t, o + c + w + t, o + c - w + t])
-						var hull := Geometry2D.convex_hull(pts)
-						hull.remove_at(hull.size() - 1)
-						draw_colored_polygon(hull, Color.WHITE)
+					var pts: Array = []
+					for k in range(0, s.size(), 2):
+						pts.append(Vector2(s[k], s[k + 1]))
+					for k in pts.size() - 1:
+						_stem(o + pts[k], o + pts[k + 1], w, 0.44 if layer != 1 else 1.44)
+					if Ink.keys[i] in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ": # slab serifs wherever an upright stroke ends
+						for e: Array in [[pts[0], pts[1]], [pts[-1], pts[-2]]]:
+							var d: Vector2 = e[1] - e[0]
+							if absf(d.x) < absf(d.y) * 0.45 and absf(d.y) > 2.4 and (e[0].y < 1.2 or e[0].y > 9.0):
+								_stem(o + e[0] + Vector2(-1.35, 0.10 * signf(e[1].y - e[0].y)), o + e[0] + Vector2(1.35, 0), t, t)
+
+	## A nib held at a slant, w wide and n thin, drawn from a to b.
+	func _stem(a: Vector2, b: Vector2, w: float, thin: float) -> void:
+		var pts := PackedVector2Array()
+		for i in 14:
+			var u := (Vector2.from_angle(TAU * i / 14.0) * Vector2(w, thin)).rotated(-0.42)
+			pts.append(a + u)
+			pts.append(b + u)
+		var hull := Geometry2D.convex_hull(pts)
+		hull.remove_at(hull.size() - 1)
+		draw_colored_polygon(hull, Color.WHITE)
 
 static func bake(host: Node) -> void:
 	if atlas or DisplayServer.get_name() == "headless":
@@ -109,7 +120,7 @@ static func width(s: String, h: float) -> float:
 
 ## h is the cap height. al: 0 left, 1 centre, 2 right. `foot` shades the letters towards their base.
 ## The canvas item needs texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS.
-static func text(ci: CanvasItem, p: Vector2, s: String, h: float, col := Color.WHITE, al := 0, edge := Color(0.02, 0.015, 0.03, 0.9), foot := Color(0, 0, 0, 0)) -> void:
+static func text(ci: CanvasItem, p: Vector2, s: String, h: float, col := Color.WHITE, al := 0, edge := Color(Pal.INK, 0.95), foot := Color(0, 0, 0, 0)) -> void:
 	if atlas == null or s == "":
 		return
 	s = s.to_upper()

@@ -9,7 +9,7 @@ const DEF := {
 var kind := "thug"
 var boss := false
 var big := false             # super-armour: no launch, no flinch
-var rig := Rig.new()
+var rig: Rig
 var hp := 1.0
 var max_hp := 1.0
 var hp_lag := 1.0
@@ -67,12 +67,13 @@ func setup(k: String, mult: float, dm: float) -> void:
 	rate = d.rate
 	orbit = randf() * TAU
 	stag_max = 170.0 if boss else 45.0
+	rig = Art.rig(k)
 	add_child(rig)
 	rig.setup(Art.foe(k), d.idle)
-	rig.scale = Vector3.ONE * d.scale * (randf_range(0.94, 1.08) if not big else 1.0)
+	rig.scale = Vector3.ONE * d.scale * Rig.size(k) * (randf_range(0.94, 1.08) if not big else 1.0)
 	if k == "thug":
-		var c := randf_range(0.75, 1.25)
-		rig.param("dye", Vector4(c * randf_range(0.8, 1.2), c, c * randf_range(0.8, 1.15), 1))
+		var c := randf_range(0.88, 1.06)
+		rig.param("dye", Vector4(c * randf_range(0.94, 1.06), c, c * randf_range(0.92, 1.06), 1))
 	yaw = randf() * TAU
 	cd = randf_range(0.6, 1.8)
 	if big:
@@ -96,9 +97,11 @@ func fwd() -> Vector3:
 	return G.dir_of(yaw)
 
 func _tele(kindi: int, p: Vector3, r: float, t: float, y := 0.0, arg := 0.0, l := 0.0) -> void:
-	tele.append(G.fx.ground(kindi, p, r, Color(0.85, 0.05, 0.04), t, y, arg, l))
+	tele.append(G.fx.ground(kindi, p, r, Pal.DANGER, t, y, arg, l))
 
 func _cancel() -> void:
+	if act == "sanctuary" and G.room:
+		G.room.wake()
 	act = ""
 	act_id += 1
 	charging = false
@@ -157,12 +160,12 @@ func hurt(a: float, o := {}) -> void:
 		a *= 2.5
 	hp -= a
 	hurt_t = 2.5
-	flash = 0.45 if big else 1.0
+	flash = 0.45 if big else 0.75
 	var style := 3 if countered else (2 if is_back and big else 0)
 	G.nums.hit(position + Vector3(0, tall * 0.92, 0), a, crit, style if style != 2 or not crit else 2, w, "BACK ATTACK" if is_back and big and w > 0.3 else "")
 	G.main.tally(a, is_back)
-	G.fx.star(chest() + (G.cam.global_basis.z * 0.6), Color(1.3, 0.7, 0.2) if not countered else Hero.COLD, 0.5 + w * 0.9)
-	G.fx.blood(chest(), away, int(3 + w * 9), 0.7 + w * 0.6)
+	G.fx.star(chest() + (G.cam.global_basis.z * 0.6), Hero.HOT if not countered else Hero.COLD, 0.5 + w * 0.9)
+	G.fx.spill(chest(), away, int(3 + w * 9), 0.7 + w * 0.6)
 	G.sfx.play("hit", -9.0 + w * 4.0)
 	if crit:
 		G.sfx.play("crit", -12.0)
@@ -212,7 +215,7 @@ func _countered() -> void:
 	G.fx.star(chest(), Hero.COLD, 3.0)
 	G.fx.sparks(chest(), Hero.COLD, 40, 17.0, Vector3.UP, 1.2, 0.10, 0.6)
 	G.sfx.play("counter", 0.0)
-	G.main.flash(Color(0.6, 0.85, 1.0), 0.7)
+	G.main.flash(Pal.CREAM, 0.6)
 	G.main.ink(0.10)
 	G.main.hitstop(0.16)
 	G.main.slow(0.35)
@@ -234,8 +237,8 @@ func _break() -> void:
 			G.hero.pop[k] = 1.0
 	rig.play("kneel")
 	G.nums.word(position + Vector3(0, tall + 0.5, 0), "STAGGERED!", 1, 1.4 if boss else 1.0, 1.4)
-	G.fx.ring(position, Color(1.3, 0.9, 0.3), radius * 5.0, 0.5)
-	G.fx.sparks(chest(), Color(1.3, 0.9, 0.3), 34, 14.0, Vector3.UP, 1.2, 0.09, 0.6)
+	G.fx.ring(position, Pal.PRIZE, radius * 5.0, 0.5)
+	G.fx.sparks(chest(), Pal.PRIZE, 34, 14.0, Vector3.UP, 1.2, 0.09, 0.6)
 	G.sfx.play("break", -1.0)
 	G.main.shake(0.7)
 	G.main.hitstop(0.12)
@@ -258,14 +261,14 @@ func _die(away: Vector3, w: float) -> void:
 		return
 	G.sfx.play("squish", -7.0)
 	if w > 0.65 or randf() < 0.25:
-		G.fx.gib(chest(), 1.6 if big else 1.0)
+		G.fx.shatter(chest(), 1.6 if big else 1.0)
 		G.main.shake(0.2)
 		queue_free()
 		return
 	kb = away * (5.0 + w * 9.0)
 	vy = 4.0 + w * 5.0
 	rig.play("air")
-	G.fx.blood(chest(), away, 14, 1.3)
+	G.fx.spill(chest(), away, 14, 1.3)
 
 # ------------------------------------------------------------------ brain
 func _process(dt: float) -> void:
@@ -311,7 +314,7 @@ func _process(dt: float) -> void:
 	if broken > 0:
 		broken -= dt
 		if randf() < dt * 10:
-			G.fx.sparks(chest(), Color(1.3, 0.9, 0.3), 2, 4.0)
+			G.fx.sparks(chest(), Pal.PRIZE, 2, 4.0)
 		if broken <= 0:
 			rig.stop()
 			cd = 0.5
@@ -371,7 +374,7 @@ func _ai_thug(_d: float) -> void:
 	_at(0.42, func() -> void: kb = fwd() * 9.0)
 	_at(0.55, func() -> void:
 		G.sfx.play("slash", -15.0)
-		G.fx.chop(position + Vector3(0, 0.8, 0), yaw, Color(0.5, 0.5, 0.6), 1.5, 0.16)
+		G.fx.chop(position + Vector3(0, 0.8, 0), yaw, Pal.FOEHIT, 1.5, 0.16)
 		_strike(position, 1.8, 1.0, 110))
 
 func _ai_gunner(_d: float) -> void:
@@ -380,14 +383,13 @@ func _ai_gunner(_d: float) -> void:
 	_at(0.86, func() -> void:
 		G.sfx.play("shot", -8.0)
 		var m := position + fwd() * 1.3 + Vector3(0, 1.15, 0)
-		G.fx.star(m, Color(1.3, 0.8, 0.2), 0.8)
-		G.fx.light(m, Color(1, 0.7, 0.3), 3.0, 4.0, 0.1)
+		G.fx.star(m, Pal.FOEHIT, 0.8)
 		G.main.shoot(m, fwd() * 8.0, dmg))
 
 func _open_counter(t: float) -> void:
 	blue = true
 	facing.set_instance_shader_parameter("arg", 1.0)
-	rig.param("glow", Vector4(0.15, 0.5, 1.6, 0.75))
+	rig.param("glow", Pal.GLOW)
 	G.fx.ring(position, Hero.COLD, radius * 3.5, 0.35)
 	G.fx.inward(chest(), Hero.COLD, 18, tall * 0.8, 0.3)
 	G.sfx.play("glint", -4.0)
@@ -417,8 +419,8 @@ func _ai_brute(d: float) -> void:
 		_at(1.02, func() -> void: _slam(p, 2.0, 1.0))
 
 func _slam(p: Vector3, r: float, m: float) -> void:
-	G.fx.boom(p, r * 0.8, Color(0.62, 0.16, 0.05))
-	G.fx.ring(p, Color(1.0, 0.2, 0.08), r * 1.3, 0.4)
+	G.fx.boom(p, r * 0.8, Pal.FOEHIT)
+	G.fx.ring(p, Pal.FOEHIT, r * 1.3, 0.4)
 	G.sfx.play("boom", -4.0)
 	G.main.shake(0.5)
 	_strike(p, r, m)
@@ -433,7 +435,7 @@ func _ai_boss(d: float, force := "") -> void:
 			_begin("sweep", "sweep", 1.55)
 			_tele(4, position, 5.0, 0.95, yaw, 1.45)
 			_at(0.97, func() -> void:
-				G.fx.slash(position + Vector3(0, 1.3, 0), yaw, Color(1.1, 0.35, 0.06), 5.2, 200, 0.28, 0.0, 0.45)
+				G.fx.slash(position + Vector3(0, 1.3, 0), yaw, Pal.FOEHIT, 5.2, 200, 0.28, 0.0, 0.45)
 				G.sfx.play("heavy", 0.0)
 				G.main.shake(0.4)
 				_strike(position, 5.0, 1.0, 166))
@@ -443,7 +445,7 @@ func _ai_boss(d: float, force := "") -> void:
 					rig.play("slash2", 0.5)
 					_tele(4, position, 5.0, 0.42, yaw, 1.45))
 				_at(1.58, func() -> void:
-					G.fx.slash(position + Vector3(0, 1.3, 0), yaw, Color(1.1, 0.35, 0.06), 5.2, 200, 0.28, 0.0, 0.45, true)
+					G.fx.slash(position + Vector3(0, 1.3, 0), yaw, Pal.FOEHIT, 5.2, 200, 0.28, 0.0, 0.45, true)
 					G.sfx.play("heavy", 0.0)
 					G.main.shake(0.4)
 					_strike(position, 5.0, 1.0, 166))
@@ -452,7 +454,7 @@ func _ai_boss(d: float, force := "") -> void:
 			_tele(4, position, 5.4, 1.27, yaw, 1.45)
 			_at(0.22, func() -> void: _open_counter(1.0))
 			_at(1.29, func() -> void:
-				G.fx.slash(position + Vector3(0, 1.3, 0), yaw, Color(0.25, 0.6, 1.3), 5.6, 200, 0.28, 0.0, 0.45)
+				G.fx.slash(position + Vector3(0, 1.3, 0), yaw, Pal.COLD, 5.6, 200, 0.28, 0.0, 0.45)
 				G.sfx.play("heavy", 0.0)
 				G.main.shake(0.5)
 				_strike(position, 5.4, 1.4, 166))
@@ -494,17 +496,17 @@ func _ai_boss(d: float, force := "") -> void:
 			_at(1.30, func() -> void:
 				G.sfx.play("bell", 0.0)
 				G.main.shake(0.7)
-				G.fx.ring(position, Color(1.2, 0.5, 0.1), 7.8, 0.45)
+				G.fx.ring(position, Pal.FOEHIT, 7.8, 0.45)
 				for i in 14:
 					var a := i * TAU / 14
-					G.fx.fire(position + Vector3(cos(a), 0.05, sin(a)) * 5.2, Color(0.9, 0.25, 0.03), 2, 1.0, 0.5, 1.5)
+					G.fx.puffs(position + Vector3(cos(a), 0.05, sin(a)) * 5.2, Pal.DUST, 2, 1.0, 0.5, 1.5)
 				if G.flat(G.hero.position - position).length() > 3.0:
 					_strike(position, 7.5, 1.0))
 
 ## Wipe mechanic: the whole floor burns except two shafts of light.
 func _sanctuary() -> void:
 	_begin("sanctuary", "channel", 3.9)
-	G.hud.announce("SANCTUARY", "STAND IN THE LIGHT")
+	G.hud.announce("LIGHTS OUT", "STAND BY THE CANDLES")
 	G.sfx.play("bell", 0.0)
 	var h: Vector3 = G.flat(G.hero.position)
 	var a0 := randf() * TAU
@@ -518,24 +520,25 @@ func _sanctuary() -> void:
 				break
 		p = Vector3(clampf(p.x, -7, 7), 0, clampf(p.z, -7, 7))
 		safe.append(p)
-	_tele(3, position, 16.0, 3.0)
+	G.fx.vigil(safe, 2.0)
+	_tele(11, position, 16.0, 3.0)
 	for p: Vector3 in safe:
-		tele.append(G.fx.ground(2, p, 1.8, Color(1.3, 1.0, 0.45), 3.0))
-		tele.append(G.fx.ground(8, p, 2.0, Color(1.4, 1.2, 0.6), 3.0))
+		tele.append(G.fx.ground(8, p, 2.0, Pal.PRIZE, 3.0))
+		tele.append(G.fx.candles(p, 3.0))
 		for k in 8:
-			_at(k * 0.36, func() -> void: G.fx.beam(p, Color(1.2, 0.85, 0.35), 0.35, 9.0, 0.5))
+			_at(k * 0.36, func() -> void: G.fx.sparks(p + Fx.rdir() * Vector3(1.6, 0, 1.6), Pal.PRIZE, 3, 2.5, Vector3.UP, 0.4, 0.07, 0.8))
 	for k in 3:
 		_at(0.6 + k * 0.8, func() -> void: G.sfx.play("bell", -8.0 + k * 3.0))
 	_at(3.0, func() -> void:
 		G.sfx.play("boom", 2.0)
 		G.main.shake(1.0)
-		G.main.flash(Color(1, 0.45, 0.15), 0.7)
+		G.main.flash(Pal.RED, 0.6)
 		for k in 16:
 			var q := Vector3(randf_range(-8, 8), 0, randf_range(-8, 8))
 			if safe.all(func(s): return s.distance_to(q) > 2.4):
 				G.fx.boom(q, 1.6)
 		if safe.any(func(s): return s.distance_to(G.flat(G.hero.position)) < 2.1):
-			G.nums.word(G.hero.position + Vector3(0, 2.3, 0), "SPARED", 1, 0.8)
+			G.nums.word(G.hero.position + Vector3(0, 2.3, 0), "STILL LIT", 1, 0.8)
 		else:
 			G.hero.invuln = 0
 			G.hero.wound(G.hero.max_hp * 0.6, position))
@@ -545,7 +548,7 @@ func _stagger_check() -> void:
 	check = 9.0
 	stag = 0
 	rig.play("channel")
-	G.hud.announce("STAGGER CHECK", "BREAK THE GAUGE BEFORE THE BELL TOLLS")
+	G.hud.announce("THE GRIP", "BREAK IT BEFORE IT CLOSES")
 	G.sfx.play("bell", 0.0)
 	G.main.shake(0.6)
 	_tele(3, position, 14.0, 9.0)
@@ -555,8 +558,8 @@ func _check_tick(dt: float) -> void:
 	check -= dt
 	if int(check) != b:
 		G.sfx.play("bell", -7.0)
-		G.fx.ring(position, Color(1.1, 0.25, 0.08), 7.0, 0.8)
-		G.fx.inward(chest(), Color(1.2, 0.4, 0.1), 16, 4.0, 0.5)
+		G.fx.ring(position, Pal.FOEHIT, 7.0, 0.8)
+		G.fx.inward(chest(), Pal.FOEHIT, 16, 4.0, 0.5)
 		G.main.shake(0.2)
 	if check < 0:
 		check = -1.0
@@ -565,8 +568,8 @@ func _check_tick(dt: float) -> void:
 		act_t = 1.6
 		rig.play("toll", 2.0)
 		G.sfx.play("boom", 2.0)
-		G.main.flash(Color(1, 0.5, 0.2), 0.8)
+		G.main.flash(Pal.RED, 0.6)
 		G.main.shake(1.0)
-		G.fx.ring(position, Color(1.3, 0.5, 0.1), 15.0, 0.7)
+		G.fx.ring(position, Pal.FOEHIT, 15.0, 0.7)
 		G.hero.invuln = 0
 		G.hero.wound(G.hero.max_hp * 0.7, position)

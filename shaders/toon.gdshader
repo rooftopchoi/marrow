@@ -1,38 +1,44 @@
 shader_type spatial;
-#include "toon.gdshaderinc"
-uniform sampler2D grime : repeat_enable, filter_linear;
-uniform float hemi = 1.0;
-instance uniform vec4 glow = vec4(0.0);      // rgb + amount: counter flash, rage
+render_mode ambient_light_disabled, specular_disabled, cull_disabled, fog_disabled;
+#include "lamp.gdshaderinc"
+// Flat colour and one solid black-plum shadow. Scenery exists only where a lamp reaches; figures always show.
+uniform sampler2D noise_t : repeat_enable, filter_linear;
+uniform float world = 0.0;                   // 1: scenery
+instance uniform vec4 glow = vec4(0.0);      // rgb + amount: solid colour, for the counter window
 instance uniform float flash = 0.0;
-instance uniform float dissolve = 0.0;
+instance uniform float dissolve = 0.0;       // eaten by the dark
 instance uniform vec4 dye = vec4(1.0);
-instance uniform float heat = 1.0;           // emissive multiplier
+instance uniform float heat = 1.0;           // above 1 the steel of the spade turns white and gold
+varying vec3 v_h;
+varying float v_on;
+varying vec3 wp;
 varying vec3 op;
-varying vec3 on;
-void vertex() { op = VERTEX; on = NORMAL; v_metal = UV.x; v_wet = 0.0; }
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; op = VERTEX; }
 void fragment() {
-	vec3 a = abs(on);
-	vec2 q = a.y > a.x && a.y > a.z ? op.xz : (a.x > a.z ? op.zy : op.xy);
-	float g = texture(grime, q * 0.42).r;
-	float f = texture(grime, q * 1.9 + 0.17).r;
-	vec3 base = pow(COLOR.rgb, vec3(2.2)) * dye.rgb;
-	// painted wear: broad stains, then fine scratches that catch on metal
-	base *= mix(0.55, 1.28, smoothstep(0.30, 0.70, g));
-	base *= mix(0.78, 1.20, smoothstep(0.35, 0.65, f));
-	base = mix(base, base * vec3(1.25, 0.80, 0.58), smoothstep(0.55, 0.72, g) * v_metal * 0.6);
-	if (dissolve > 0.0 && g < dissolve * 0.75 + 0.12) discard;
-	ALBEDO = base;
+	if (!FRONT_FACING) NORMAL = -NORMAL;
+	vec3 c = lin(COLOR.rgb) * dye.rgb;
+	float solid = clamp(COLOR.a, 0.0, 1.0);
+	float lit = 1.0;
+	if (world > 0.5) {
+		float wob = (texture(noise_t, wp.xz * 0.17 + wp.y * 0.13).r - 0.5) * 0.22;
+		lit = max(lit_of(lamplight(wp, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), wob, vec2(dot(wp, INV_VIEW_MATRIX[0].xyz), dot(wp, INV_VIEW_MATRIX[1].xyz))), solid);
+	}
+	if (dissolve > 0.0) {
+		float g = texture(noise_t, op.xy * 0.45 + op.z * 0.3).r - dissolve * 0.75 - 0.12;
+		if (g < 0.0) discard;
+		c = mix(INK, c, step(0.06, g));
+	}
+	if (heat > 1.0) c = mix(c, vec3(1.0, 0.86, 0.42), step(0.55, c.r) * step(0.40, c.b) * clamp(heat - 1.0, 0.0, 1.0));
+	c = mix(c, lin(glow.rgb), glow.a * (0.62 + 0.38 * step(0.05, abs(c.r - c.b))));
+	float f = step(0.30, flash);
+	c = mix(c, vec3(1.0), f);
+	solid = max(solid, f);
+	v_h = mix(mix(SHADE, vec3(0.22, 0.20, 0.55), glow.a), vec3(1.0), solid);
+	v_on = lit;
+	ALBEDO = c * lit;
 	ROUGHNESS = 1.0;
-	METALLIC = 0.0;
-	vec3 dn = vec3(dFdx(f), dFdy(f), 0.0) * v_metal;
-	NORMAL = normalize(NORMAL - dn * 1.6);
-	vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-	AO = mix(0.30, 1.0, clamp(wn.y * 0.5 + 0.5, 0.0, 1.0));
-	float fr = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	vec3 em = pow(COLOR.rgb, vec3(2.2)) * COLOR.a * 2.6 * heat;
-	em += (base + 0.02) * vec3(0.70, 0.84, 1.0) * smoothstep(0.55, 0.95, fr) * smoothstep(-0.1, 0.5, wn.y) * 0.95 * hemi;
-	em += base * 0.15 * hemi; // cold fill
-	em = mix(em, em * 0.4 + glow.rgb * (0.10 + 1.7 * smoothstep(0.30, 0.90, fr)), glow.a); // light gathers at the edges, the form stays readable
-	EMISSION = em + (base * 2.2 + 0.05) * smoothstep(0.0, 0.5, flash) + vec3(1.35, 1.2, 1.0) * smoothstep(0.45, 1.0, flash) * (0.06 + 0.75 * fr * fr);
-	if (dissolve > 0.0) EMISSION += vec3(1.8, 0.5, 0.05) * (1.0 - smoothstep(0.0, 0.05, g - dissolve * 0.75 - 0.12));
+	EMISSION = mix(INK, c * v_h, lit);
+}
+void light() {
+	if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += (vec3(1.0) - v_h) * smoothstep(0.18, 0.21, dot(NORMAL, LIGHT)) * smoothstep(0.40, 0.60, ATTENUATION);
 }

@@ -2,8 +2,8 @@ class_name Kit
 extends RefCounted
 ## Procedural kitbash mesh builder. Everything appended lands in ONE surface, so a
 ## whole tower or monster is a single draw call.
-## Vertex channels: COLOR.rgb albedo (sRGB), COLOR.a emission, UV = metal/rough,
-## UV2 = leg phase / leg weight (consumed by the walk cycle in the vertex shader).
+## Vertex channels: COLOR.rgb flat colour (sRGB), COLOR.a 1 = ignores light. Forms are flat colour with clean
+## edges: the light puts one hard shadow on them and the pen (shaders/pen.gdshader) draws every contour.
 
 var v := PackedVector3Array()
 var n := PackedVector3Array()
@@ -67,11 +67,11 @@ func poly(pts: Array, hint: Vector3, color: Color) -> void:
 	for i in range(1, p.size() - 1):
 		_tri(b, b + i, b + i + 1, nn)
 
-## Chamfered box. Chamfers get a brighter "worn edge" colour: cheap edge-wear.
+## Chamfered box.
 func box(ctr: Vector3, size: Vector3, bev := 0.04, taper := Vector2.ONE) -> Kit:
 	var h := size * 0.5
 	bev = minf(bev, minf(h.x, minf(h.y, h.z)) * 0.9)
-	var worn := col.lerp(Color(0.85, 0.86, 0.88), 0.38) if emit <= 0.0 else col
+	var worn := col
 	var P := func(s: Vector3, axis: int) -> Vector3:
 		var q := Vector3(s.x * (h.x - bev), s.y * (h.y - bev), s.z * (h.z - bev))
 		q[axis] = s[axis] * h[axis]
@@ -117,8 +117,6 @@ func lathe(prof: Array, sides := 12, smooth := true) -> Kit:
 		var b: Vector2 = prof[i + 1]
 		var d := (b - a).normalized()
 		var worn := col
-		if emit <= 0.0 and a.distance_to(b) < 0.09:
-			worn = col.lerp(Color(0.85, 0.86, 0.88), 0.3)
 		for s in sides:
 			var t0 := TAU * s / sides
 			var t1 := TAU * (s + 1) / sides
@@ -204,6 +202,110 @@ func blob(ctr: Vector3, rad: Vector3, segs := 12, rings := 8, low := -1.0, ridge
 			_tri(a, d, e, n[a] + n[d])
 	return self
 
+## Surface of revolution with one flat colour per facet: paint(u 0..1 around, i segment) -> Color.
+## Normals stay smooth, so stripes, halves and spirals sit on a clean round form.
+func rev(prof: Array, sides: int, paint: Callable) -> Kit:
+	for i in prof.size() - 1:
+		var a: Vector2 = prof[i]
+		var b: Vector2 = prof[i + 1]
+		var d := (b - a).normalized()
+		for s in sides:
+			var t0 := TAU * s / sides
+			var t1 := TAU * (s + 1) / sides
+			var n0 := (xf.basis * Vector3(cos(t0) * d.y, -d.x, sin(t0) * d.y)).normalized()
+			var n1 := (xf.basis * Vector3(cos(t1) * d.y, -d.x, sin(t1) * d.y)).normalized()
+			var cc: Color = paint.call((s + 0.5) / sides, i)
+			var i0 := _push(xf * Vector3(cos(t0) * a.x, a.y, sin(t0) * a.x), n0, cc)
+			var i1 := _push(xf * Vector3(cos(t1) * a.x, a.y, sin(t1) * a.x), n1, cc)
+			var i2 := _push(xf * Vector3(cos(t1) * b.x, b.y, sin(t1) * b.x), n1, cc)
+			var i3 := _push(xf * Vector3(cos(t0) * b.x, b.y, sin(t0) * b.x), n0, cc)
+			_tri(i0, i1, i2, n0 + n1)
+			_tri(i0, i2, i3, n0 + n1)
+	return self
+
+## Ellipsoid painted per facet: paint(u around, v 0 top .. 1 bottom) -> Color.
+func orb(ctr: Vector3, rad: Vector3, paint: Callable, segs := 24, rings := 16) -> Kit:
+	for i in rings:
+		for s in segs:
+			var q := []
+			for o: Vector2i in [Vector2i(s, i), Vector2i(s + 1, i), Vector2i(s + 1, i + 1), Vector2i(s, i + 1)]:
+				var ph := PI * o.y / rings
+				var th := TAU * o.x / segs
+				q.append(Vector3(sin(ph) * cos(th), cos(ph), sin(ph) * sin(th)))
+			var cc: Color = paint.call((s + 0.5) / segs, (i + 0.5) / rings)
+			var id := []
+			for o: Vector3 in q:
+				id.append(_push(xf * (ctr + o * rad), (xf.basis * Vector3(o.x / rad.x, o.y / rad.y, o.z / rad.z)).normalized(), cc))
+			var out: Vector3 = n[id[0]] + n[id[2]]
+			_tri(id[0], id[1], id[2], out)
+			_tri(id[0], id[2], id[3], out)
+	return self
+
+## Plain ball in the current colour.
+func ball(ctr: Vector3, r: float, segs := 18) -> Kit:
+	return blob(ctr, Vector3(r, r, r), segs, int(segs * 0.6))
+
+## Hoop around local Y.
+func hoop(R: float, r: float, segs := 36, sides := 8, paint := Callable()) -> Kit:
+	for s in segs:
+		var cc: Color = paint.call((s + 0.5) / segs) if paint.is_valid() else col
+		for q in sides:
+			var id := []
+			for o: Vector2i in [Vector2i(s, q), Vector2i(s + 1, q), Vector2i(s + 1, q + 1), Vector2i(s, q + 1)]:
+				var a := TAU * o.x / segs
+				var b := TAU * o.y / sides
+				var d := Vector3(cos(a), 0, sin(a))
+				var nn := d * cos(b) + Vector3.UP * sin(b)
+				id.append(_push(xf * (d * R + nn * r), (xf.basis * nn).normalized(), cc))
+			var out: Vector3 = n[id[0]] + n[id[2]]
+			_tri(id[0], id[1], id[2], out)
+			_tri(id[0], id[2], id[3], out)
+	return self
+
+## Convex outline in the local XY plane, extruded along Z. Edge colour can differ from the faces.
+func slab(pts: Array, th: float, edge := Color(0, 0, 0, 0)) -> Kit:
+	var h := th * 0.5
+	var mid := Vector2.ZERO
+	for p: Vector2 in pts:
+		mid += p / pts.size()
+	for s: float in [-1.0, 1.0]:
+		poly(pts.map(func(p: Vector2) -> Vector3: return Vector3(p.x, p.y, s * h)), Vector3(0, 0, s), col)
+	for i in pts.size():
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[(i + 1) % pts.size()]
+		var m := (a + b) * 0.5 - mid
+		poly([Vector3(a.x, a.y, -h), Vector3(b.x, b.y, -h), Vector3(b.x, b.y, h), Vector3(a.x, a.y, h)], Vector3(m.x, m.y, 0), edge if edge.a > 0 else col)
+	return self
+
+static func one(c: Color) -> Callable:
+	return func(_u: float, _v: float) -> Color: return c
+
+## Arm or leg segment hanging down local -Y.
+func limb(l: float, r0: float, r1: float, r2: float, c: Color, sides := 10) -> Kit:
+	return rev([Vector2(0, 0.04), Vector2(r0 * 0.8, 0.03), Vector2(r0, -l * 0.08), Vector2(r1, -l * 0.5), Vector2(r2, -l * 0.95), Vector2(0, -l)], sides, one(c))
+
+## Pleated skirt or coat. `open` leaves a gap at the front.
+func skirt(y0: float, r0: float, y1: float, r1: float, c: Color, trim: Color, folds := 10, open := 0.0, n := 40, amp := 0.10) -> Kit:
+	for i in n:
+		var u0 := float(i) / n
+		var u1 := float(i + 1) / n
+		if open > 0 and (u0 < open or u1 > 1.0 - open): continue
+		var a0 := TAU * u0 - PI / 2
+		var a1 := TAU * u1 - PI / 2
+		var last := []
+		for j in 5:
+			var f := j / 4.0
+			var r := lerpf(r0, r1, pow(f, 0.8))
+			var w := amp * f * r1
+			var y := lerpf(y0, y1, f)
+			var q0 := r + sin(u0 * TAU * folds) * w
+			var q1 := r + sin(u1 * TAU * folds) * w
+			var row := [Vector3(cos(a0) * q0, y, sin(a0) * q0), Vector3(cos(a1) * q1, y, sin(a1) * q1)]
+			if last.size():
+				mat(trim if j == 4 else c, metal, rough).poly([last[0], last[1], row[1], row[0]], Vector3(row[0].x, 0.15, row[0].z), col)
+			last = row
+	return self
+
 func mesh(material: Material) -> ArrayMesh:
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
@@ -217,3 +319,34 @@ func mesh(material: Material) -> ArrayMesh:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	m.surface_set_material(0, material)
 	return m
+
+## The same mesh with normals shared across soft edges, so round things shade in one clean curve.
+static func smooth(mesh: ArrayMesh, deg := 50.0) -> ArrayMesh:
+	var a := mesh.surface_get_arrays(0)
+	var p: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var q: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var same := {}
+	for i in p.size():
+		var key := Vector3i((p[i] * 2000.0).round())
+		if same.has(key): same[key].append(i)
+		else: same[key] = [i]
+	var out := q.duplicate()
+	var lim := cos(deg_to_rad(deg))
+	for key in same:
+		var g: Array = same[key]
+		if g.size() == 1: continue
+		for i: int in g:
+			var sum := Vector3.ZERO
+			for j: int in g:
+				if q[i].dot(q[j]) > lim: sum += q[j]
+			out[i] = sum.normalized()
+	a[Mesh.ARRAY_NORMAL] = out
+	var r := ArrayMesh.new()
+	r.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	r.surface_set_material(0, mesh.surface_get_material(0))
+	return r
+
+static func smooth_all(d: Dictionary, deg := 50.0) -> Dictionary:
+	for part in d:
+		if d[part] is ArrayMesh: d[part] = smooth(d[part], deg)
+	return d

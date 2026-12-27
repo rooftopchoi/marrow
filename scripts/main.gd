@@ -2,13 +2,14 @@ extends Node3D
 enum St {TITLE, PLAY, PICK, DEAD, WIN, GALLERY}   # PICK is unused; the numbers are read elsewhere
 const PITCH := 48.0          # camera elevation in play; portraits (title, gallery) sit lower
 const PITCH_LOW := 42.0
+const PITCH_TITLE := 9.0     # the title looks along the ground at the horizon
 const RES := [720.0, 648.0, 576.0] # heights the 3D world may render at; the UI always draws at window resolution
 const VIEW := 10.0           # metres of height on screen at zoom 1
 ## Each room: name, subtitle, theme, seed, waves of [kind, count]
 const ROOMS := [
-	{name = "GALLOWS ROW", sub = "I. WHERE THE CITY HANGS ITS SAINTS", theme = "street", seed = 0, waves = [[["thug", 7]], [["thug", 8], ["gunner", 3]], [["thug", 8], ["gunner", 2], ["brute", 1]]]},
-	{name = "THE TALLOW MARKET", sub = "II. EVERYTHING HERE WAS SOMEONE", theme = "street", seed = 1, waves = [[["thug", 10], ["gunner", 3]], [["brute", 2], ["thug", 6]], [["thug", 12], ["gunner", 4], ["brute", 1]]]},
-	{name = "CATHEDRAL OF RUST", sub = "III. HE STILL RINGS FOR THE DEAD", theme = "chapel", seed = 2, waves = [[["boss", 1]]]},
+	{name = "RIB STREET", sub = "I. MIND THE THIRD RIB", theme = "street", seed = 0, waves = [[["thug", 7]], [["thug", 8], ["gunner", 3]], [["thug", 8], ["gunner", 2], ["brute", 1]]]},
+	{name = "MOLAR SQUARE", sub = "II. MARKET DAY, EVERY DAY, STILL", theme = "square", seed = 1, waves = [[["thug", 10], ["gunner", 3]], [["brute", 2], ["thug", 6]], [["thug", 12], ["gunner", 4], ["brute", 1]]]},
+	{name = "THE JAW", sub = "III. IT IS NOT CLOSED FOR THE NIGHT", theme = "jaw", seed = 2, waves = [[["boss", 1]]]},
 ]
 const RAR := Items.RAR       # hud reads this
 const SAVE := "user://save.json"
@@ -16,11 +17,11 @@ const SIGHT := 9.0           # how far the arrow keys look for something to aim 
 const GROW := 1.8            # enemy health per depth
 const ROOM_K := [1.0, 1.35, 0.45]   # and per room; the hero no longer grows inside a dungeon
 const CAST := [
-	["hero", "THE GUTTERSAINT", "CANONISED BY MISTAKE. ARMED ON PURPOSE.", "hero_idle"],
-	["thug", "GUTTERLING", "HUNGER WITH A NAILED CLUB", "thug_idle"],
-	["gunner", "CHOIRMAN", "HE SINGS IN LEAD", "gunner_idle"],
-	["brute", "THE TALLOWMAN", "MAKES CANDLES. DO NOT ASK FROM WHAT.", "brute_idle"],
-	["boss", "THE SEXTON", "A DROWNED BISHOP WITH A BELL FOR A HEAD", "boss_idle"],
+	["hero", "THE GRAVEDIGGER", "PAID BY THE HOLE. THIS ONE IS FOR A GOD.", "hero_idle"],
+	["thug", "CANDLE-HEAD", "STAYED FOR THE VIGIL. STILL HERE.", "thug_idle"],
+	["gunner", "THE BELLOWS NUN", "HER CROSSBOW USED TO BREATHE", "gunner_idle"],
+	["brute", "THE MOLAR", "PULLED ITSELF OUT. HOLDS A GRUDGE.", "brute_idle"],
+	["boss", "THE LEFT HAND", "NOBODY HAS FOUND THE RIGHT ONE", "boss_idle"],
 ]
 const SHOW := {"hero": ["slash1", "slash2", "slash3", "reap", "punch"], "thug": ["club"], "gunner": ["shoot"], "brute": ["slam", "charge"], "boss": ["sweep", "slam", "toll"]}
 
@@ -73,8 +74,8 @@ var mark := {}               # the counters above as they stood when this dungeo
 var dun_best := 0.0
 var busy := false            # this press of the button already picked something up
 var chest: Chest             # stands in the last room once the boss is dead
-var post: ShaderMaterial      # vignette, hurt, flash, dark: a plain overlay
-var shock: ColorRect          # colour split and ink: visible only while they run
+var post: ShaderMaterial      # hurt, flash, dark: a plain overlay
+var shock: ColorRect          # colours out of register, and three inks for Last Rites: visible only while they run
 var fl := 0.0
 var fl_col := Color.WHITE
 var hurt := 0.0
@@ -94,24 +95,13 @@ func _ready() -> void:
 	# bots get a bag of their own and never touch the player's save
 	G.bag = Bag.new("" if Array(OS.get_cmdline_user_args()).any(func(a): return a.begins_with("--bot")) else SAVE)
 	Art.build()
-	Art.bake(self)
 	Ink.bake(self)
-	Forge.bake(self)
 	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.012, 0.010, 0.020)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.46, 0.44, 0.60)
-	env.ambient_light_energy = 0.85
+	env.background_color = Pal.INK
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 0.95
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	env.adjustment_enabled = true
-	env.adjustment_color_correction = Art.grade_lut()
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -126,10 +116,7 @@ func _ready() -> void:
 	var qm := QuadMesh.new()
 	qm.size = Vector2(2, 2)
 	q.mesh = qm
-	var om := ShaderMaterial.new()
-	om.shader = load("res://shaders/outline.gdshader")
-	om.render_priority = -100
-	q.material_override = om
+	q.material_override = Art.pen
 	q.extra_cull_margin = 16000
 	q.position.z = -5
 	G.cam.add_child(q)
@@ -172,9 +159,11 @@ func _ready() -> void:
 	over.add_child(G.panel)
 	G.hero = Hero.new()
 	add_child(G.hero)
-	load_room(0)
-	G.hero.position = Vector3(-1.3, 0, -4.3)
-	G.hero.yaw = PI * 1.12
+	load_room(0, true)
+	G.hero.position = Room.at(1.5, -3.6)
+	G.hero.yaw = PI * 0.35
+	focus = Room.at(0, 0, 3.35)
+	zoom = 0.9
 	last_us = Time.get_ticks_usec()
 	controls(true, false)
 	for a in OS.get_cmdline_user_args():
@@ -212,7 +201,7 @@ func _pace(rdt: float) -> void:
 		pace_late = 0
 
 # ------------------------------------------------------------------ rooms & flow
-func load_room(i: int) -> void:
+func load_room(i: int, poster := false) -> void: # poster: the title scene, with room i behind it only in name
 	room_i = i
 	for e in G.foes:
 		e.queue_free()
@@ -222,7 +211,7 @@ func load_room(i: int) -> void:
 	bullets.clear()
 	timers.clear()
 	if G.bag.deliver() > 0:
-		G.hud.toast("THE LOOT YOU LEFT IS IN YOUR BAG")
+		G.hud.toast("WHAT YOU LEFT IS IN YOUR BAG")
 	if chest:
 		chest.clear()
 		chest.queue_free()
@@ -233,9 +222,7 @@ func load_room(i: int) -> void:
 	var r: Dictionary = ROOMS[i]
 	G.room = Room.new()
 	add_child(G.room)
-	G.room.build(r.theme, r.seed)
-	G.fx.weather(r.theme == "chapel")
-	env.ambient_light_color = Color(0.46, 0.44, 0.60) if r.theme == "street" else Color(0.46, 0.46, 0.62)
+	G.room.build("title" if poster else r.theme, r.seed)
 	G.hero.position = Vector3(1.5, 0, 1.5)
 	G.hero.goal = G.hero.position
 	G.hero.moving = false
@@ -315,14 +302,14 @@ func spawn(k: String, p: Vector3) -> void:
 		e.yaw = PI * 1.25
 		hold_t = 2.3
 		hold_at = p
-		G.hud.boss_intro("THE SEXTON", "BELLRINGER OF THE DROWNED PARISH")
+		G.hud.boss_intro("THE LEFT HAND", "IT HAS BEEN FEELING AROUND FOR YOU")
 		G.sfx.play("bell", 2.0)
 		G.sfx.play("roar", 0.0)
 		shake(0.7)
 		G.fx.boom(p, 3.0)
 	else:
-		G.fx.fire(p + Vector3(0, 0.3, 0), Color(0.30, 0.05, 0.10), 4, 0.8, 0.5, 1.5)
-		G.fx.ground(2, p, 0.9, Color(0.8, 0.06, 0.05), 0.6)
+		G.fx.puffs(p + Vector3(0, 0.3, 0), Pal.INK, 4, 0.8, 0.5, 1.5)
+		G.fx.ground(2, p, 0.9, Pal.BONE, 0.6)
 	e.position = G.room.push_out(p, e.radius)
 	e.rotation.y = e.yaw
 
@@ -340,7 +327,7 @@ func boss_down(e: Foe) -> void:
 	slow(1.4)
 	ink(0.35)
 	shake(1.0)
-	flash(Color(1, 0.9, 0.75), 0.9)
+	flash(Pal.CREAM, 0.9)
 	hold_t = 3.4
 	hold_at = e.position
 	G.sfx.play("bell", 3.0)
@@ -349,19 +336,19 @@ func boss_down(e: Foe) -> void:
 			var o := Fx.rdir() * 1.6
 			if is_instance_valid(e):
 				G.fx.boom(e.position + Vector3(o.x, 0, o.z), randf_range(1.2, 2.2))
-				G.fx.gib(e.position + Vector3(o.x, 1.5 + absf(o.y), o.z), 1.0)
+				G.fx.shatter(e.position + Vector3(o.x, 1.5 + absf(o.y), o.z), 1.0)
 				G.sfx.play("boom", -4.0)
 				shake(0.4))
 	after(1.9, func() -> void:
 		if is_instance_valid(e):
-			G.fx.gib(e.chest(), 3.0)
+			G.fx.shatter(e.chest(), 3.0)
 			G.fx.boom(e.position, 5.0)
 			e.queue_free()
 		G.sfx.play("boom", 2.0)
-		flash(Color(1, 0.6, 0.3), 0.8)
+		flash(Pal.CREAM, 0.8)
 		shake(1.0))
 	after(2.6, func() -> void:
-		G.hud.announce("THE BELL IS SILENT", "SPOILS OF THE SEXTON")
+		G.hud.announce("LAID TO REST", "THE HAND HAS LET GO")
 		G.sfx.play("level", -2.0))
 	G.bag.owe(G.bag.open_chest(depth, deeds())) # before the next depth unlocks
 	G.bag.unlock(depth + 1)
@@ -401,6 +388,7 @@ func gallery(on: bool) -> void:
 	goto(func() -> void:
 		if on:
 			load_room(2)
+			G.room.flood()
 			state = St.GALLERY
 			G.hero.position = Vector3(0, -50, 0)
 			G.hero.visible = false
@@ -409,22 +397,22 @@ func gallery(on: bool) -> void:
 			gal_rig.queue_free()
 			state = St.TITLE
 			G.hero.visible = true
-			load_room(0)
-			G.hero.position = Vector3(-1.3, 0, -4.3)
-			G.hero.yaw = PI * 1.12)
+			load_room(0, true)
+			G.hero.position = Room.at(1.5, -3.6)
+			G.hero.yaw = PI * 0.35)
 
 func _show(i: int) -> void:
 	gal = posmod(i, CAST.size())
 	if gal_rig and is_instance_valid(gal_rig):
 		gal_rig.queue_free()
 	var c: Array = CAST[gal]
-	gal_rig = Rig.new()
+	gal_rig = Art.rig(c[0])
 	add_child(gal_rig)
 	gal_rig.setup(Art.hero() if c[0] == "hero" else Art.foe(c[0]), c[3])
-	gal_rig.scale = Vector3.ONE * (1.75 if c[0] == "boss" else 1.0)
+	gal_rig.scale = Vector3.ONE * (1.75 if c[0] == "boss" else 1.0) * Rig.size(c[0])
 	gal_t = -1.4
 	gal_rig.rotation.y = PI * 1.25 - 0.5
-	G.fx.ring(Vector3.ZERO, Color(1.1, 0.4, 0.08), 3.0, 0.5)
+	G.fx.ring(Vector3.ZERO, Pal.HOT, 3.0, 0.5)
 	G.sfx.play("clang", -8.0)
 
 # ------------------------------------------------------------------ feel
@@ -470,7 +458,8 @@ func token() -> bool:
 func shoot(p: Vector3, v: Vector3, d: float) -> void:
 	var m := MeshInstance3D.new()
 	var k := Kit.new()
-	k.mat(Color(1, 0.75, 0.3), 0, 0.3, 1.0).blob(Vector3.ZERO, Vector3(0.13, 0.13, 0.22), 7, 5)
+	k.mat(Pal.RED, 0, 1, 1.0).horn(Vector3(0, 0, -0.10), Vector3(0, 0, -0.25), Vector3(0, 0, -0.42), 0.13, 8, 2) # a tooth, thrown hard
+	k.mat(Pal.CREAM, 0, 1, 1.0).horn(Vector3(0, 0, -0.10), Vector3(0, 0, 0.18), Vector3(0, 0, 0.44), 0.13, 8, 3)
 	m.mesh = Art._once("bullet", func() -> Mesh: return k.mesh(Art.toon))
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
@@ -673,7 +662,7 @@ func _process(dt: float) -> void:
 					if wave_i < ROOMS[room_i].waves.size():
 						between = 1.1
 						_spawn_wave()
-					elif ROOMS[room_i].theme != "chapel":
+					elif ROOMS[room_i].theme != "jaw":
 						advance()
 		St.GALLERY:
 			gal_t += dt
@@ -695,7 +684,7 @@ func _process(dt: float) -> void:
 	if shock.visible:
 		shock.material.set_shader_parameter("split", splt)
 		shock.material.set_shader_parameter("ink", 1.0 if ink_t > 0 else 0.0)
-	post.set_shader_parameter("dark", maxf(maxf(dark * 0.7, 0.75 if paused or G.panel.open else 0.0), 0.6 if state == St.DEAD else 0.0))
+	post.set_shader_parameter("dark", maxf(maxf(dark * 0.3, 0.75 if paused or G.panel.open else 0.0), 0.6 if state == St.DEAD else 0.0))
 
 func _bullets(dt: float) -> void:
 	for i in range(bullets.size() - 1, -1, -1):
@@ -706,7 +695,7 @@ func _bullets(dt: float) -> void:
 		if G.flat(b[0].position - G.hero.position).length() < 0.5 and not G.hero.dead:
 			gone = G.hero.wound(b[2], b[0].position - b[1]) or gone
 		if gone:
-			G.fx.star(b[0].position, Color(1.2, 0.6, 0.1), 0.5)
+			G.fx.star(b[0].position, Pal.FOEHIT, 0.5)
 			b[0].queue_free()
 			bullets.remove_at(i)
 
@@ -717,8 +706,8 @@ func _camera(rdt: float) -> void:
 	var z := 1.0
 	match state:
 		St.TITLE:
-			want = Vector3(-3.6 + sin(tt * 0.2) * 0.25, 0, -4.4 + cos(tt * 0.17) * 0.25)
-			z = 0.67
+			want = Room.at(sin(tt * 0.2) * 0.25, 0, 3.35 + sin(tt * 0.15) * 0.08)
+			z = 0.90
 		St.GALLERY:
 			want = Vector3(0, 0, 0)
 			z = 0.69 if gal == 4 else 0.39
@@ -745,7 +734,7 @@ func _camera(rdt: float) -> void:
 	var px: float = G.cam.size / RES[res_i]
 	var sh: float = 9.0 * RES[res_i] / 360.0 * s
 	var at := focus + Vector3(0, 0.35 if state != St.GALLERY else (1.8 if gal == 4 else 0.75), 0)
-	var el := deg_to_rad(PITCH_LOW if state in [St.TITLE, St.GALLERY] else PITCH)
+	var el := deg_to_rad(PITCH_TITLE if state == St.TITLE else (PITCH_LOW if state == St.GALLERY else PITCH))
 	G.cam.basis = Basis.looking_at(-Vector3(cos(el) * sqrt(0.5), sin(el), cos(el) * sqrt(0.5)), Vector3.UP)
 	# snap to whole texels so static art never shimmers
 	var b := G.cam.basis

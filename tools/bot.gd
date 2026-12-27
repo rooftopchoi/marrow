@@ -3,6 +3,7 @@ extends Node
 ##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--depth=N] [--gear=N]
 ##   --panel=BAG|FORGE|DUNGEON [--worn] opens the character panel, --chest skips to the chest, --ui tests the panel, --rules the item rules
 ##   --wear=ID,ID puts on exactly those pieces at the depth's level
+##   --title, --dead or --pause saves that screen and quits
 ##   --gear=N opens N chests of every depth above first and spends the loot sensibly
 ##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,crowd,boss,edge,ui,num,arms --tag=x   same seed, foes and frames every run
 var shots := 0.0
@@ -56,6 +57,12 @@ func _process(dt: float) -> void:
 	if G.panel.open: r = 1.0 / 60.0 # the panel stops the game clock, not the bot's
 	t += r
 	st += r
+	for w: String in ["title", "dead", "pause"]: # --title, --dead, --pause: one picture of that screen
+		if "--" + w in OS.get_cmdline_user_args():
+			if t > 2.0 and not testing:
+				testing = true
+				_screen(w)
+			return
 	if t > 3:
 		var us := Time.get_ticks_usec()
 		var q := (us - lus) * 1e-6
@@ -304,6 +311,20 @@ func _mech() -> void:
 	for i in 20: await get_tree().process_frame
 	h.dash(m.aim)
 	print("DASH double-tap used %d of 2, third press blocked: %s" % [2 - h.dashes, h.dashes == 0 and h.dash_t <= 0])
+	get_tree().quit()
+
+func _screen(w: String) -> void:
+	var m = G.main
+	if w != "title":
+		m.start_run()
+		await get_tree().create_timer(2.5, true, false, true).timeout
+		if w == "dead":
+			G.hero.dead = true
+			m.fallen()
+		else:
+			m.paused = true
+		await get_tree().create_timer(2.2, true, false, true).timeout
+	get_viewport().get_texture().get_image().save_png("res://shots/%s_%s.png" % [tag, w])
 	get_tree().quit()
 
 func _wait(frames: int) -> void:

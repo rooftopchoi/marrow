@@ -1,6 +1,7 @@
-# Guttersaint: notes for agents
+# Marrow: notes for agents
 
 Godot 4.7.2, GDScript only. `main.tscn` is a stub; everything is built from `scripts/main.gd`.
+The rules, numbers and ids are Guttersaint's. Only what is seen and read differs. Sound is still Guttersaint's.
 
 ## Setup in a new worktree or clone
 `.godot/` is not committed, so class names do not resolve until you import once:
@@ -9,37 +10,56 @@ Godot 4.7.2, GDScript only. `main.tscn` is a stub; everything is built from `scr
     "$GODOT" --headless --path . --import
 
 ## Check your work
-    bash tools/check.sh                                                    # ~3 s, compile errors. Run after every edit
+    bash tools/check.sh                                                       # ~3 s, compile errors. Run after every edit
     bash tools/run.sh 25 --headless --fixed-fps 60 -- --bot --room=2 --mech   # counter and dash rules, must all PASS
+    bash tools/run.sh 50 --headless --fixed-fps 60 -- --bot --room=0 --rules  # item rules
+    bash tools/run.sh 40 --headless --fixed-fps 60 -- --bot --room=1 --ui     # character panel
+    bash tools/run.sh 50 --headless --fixed-fps 60 -- --bot --room=0 --keys   # keyboard play
+    bash tools/run.sh 40 --headless --script res://tools/test_gear.gd         # bag, chest, forge
+    node data/check.mjs                                                       # items.json
     bash tools/run.sh 45 --headless --fixed-fps 30 -- --bot --room=2 --secs=170   # balance run of one room
-    bash tools/run.sh 26 -- --bot --room=1 --shots=1 --secs=17 --tag=m     # screenshots into shots/
-    powershell -File tools/sheet.ps1 -out sheet -cols 2 -files m05,m07     # contact sheet
+    bash tools/run.sh 25 --fixed-fps 60 -- --bot --room=1 --stage=crowd,boss --tag=a  # the same frames every run, into shots/
+    bash tools/run.sh 15 -- --bot --title --tag=a                             # or --dead, --pause
 
-First argument of `run.sh` is a hard timeout in seconds. Rooms: 0 street, 1 market, 2 boss.
-Other bot flags: `--gallery --gear=N --wrath --check --pick --force=bluesweep,litany,sanctuary`.
-Always look at screenshots for visual changes. Headless runs do not draw.
+The headless ones can run side by side. First argument of `run.sh` is a hard timeout in seconds.
+Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss). Other bot flags are listed at the top of `tools/bot.gd`.
+`--panel=BAG|FORGE|DUNGEON` needs `--room=1` or more. Always look at screenshots for visual changes. Headless runs do not draw.
 
 ## Map
 | File | Owns |
 |---|---|
-| `scripts/main.gd` | State machine, `ROOMS`, `GEAR`, waves, input, hit-stop, slow-mo, camera |
-| `scripts/hero.gd` | Hero stats, skills, dash charges, scarf |
+| `scripts/pal.gd` | Every colour in the world, by what it means |
+| `scripts/main.gd` | State machine, `ROOMS`, `CAST`, waves, input, hit-stop, slow-mo, camera |
+| `scripts/hero.gd` | Hero stats, skills, dash charges, the ends of the scarf |
 | `scripts/foe.gd` | Enemy and boss AI, telegraphs, stagger, counter, damage formula |
-| `scripts/rig.gd` | Shared skeleton, `POSES` and `CLIPS` |
-| `scripts/art.gd` | Textures and character models |
-| `scripts/room.gd` | Level kitbashing, lights |
-| `scripts/fx.gd` | Particles, slashes, ground decals |
+| `scripts/rig.gd` | Shared skeleton, `POSES` and `CLIPS`, size of each model |
+| `scripts/hand_rig.gd` | Skeleton of the Left Hand: the same pose names, played by five fingers. `Art.rig(kind)` picks the right one |
+| `scripts/art.gd` | Character and object models, shared materials |
+| `scripts/room.gd` | The places, the title scene, the lamps (`_light`, `flash`, `vigils`, `hush`), `SOLIDS` |
+| `scripts/fx.gd` | Particles, slashes, ground marks |
 | `scripts/nums.gd` | Damage numbers |
-| `scripts/hud.gd` | All UI |
-| `scripts/px.gd` | Bitmap font and logo |
-| `scripts/sfx.gd` | Synthesised sound and music |
+| `scripts/hud.gd`, `altar.gd` | HUD and title / health, skills, dashes and flasks |
+| `scripts/look.gd`, `plate.gd` | Character panel and loot labels: colours, plates, icons, bars |
+| `scripts/ink.gd`, `px.gd` | Lettering, drawn in code / text styles |
+| `scripts/items.gd`, `bag.gd`, `chest.gd`, `drop.gd`, `panel.gd`, `spoils.gd` | Loot, crafting and their screens |
 | `scripts/kit.gd` | Mesh builder |
-| `scripts/g.gd` | Global references and hit-shape queries |
+| `scripts/sfx.gd` | Synthesised sound and music |
+| `shaders/lamp.gdshaderinc` | Ink colour, shadow colour, lamps, hatching, cracks: include it in every world shader |
 
-## Rules that keep the look and feel
-- Renders at 640x360. `palette.gdshader` snaps every pixel to a fixed palette. No soft gradients or smooth alpha in effects.
+## Rules that keep the look
+- Flat colour, one hard shadow step, thick ink on every edge. No glow, no gradients, no fading: things are bitten, splintered or scratched out.
+- Scenery is ink black where no lamp reaches, and the edge of the light is hatched. Figures (`Art.toon`) are always lit, so a threat is never hidden by the dark.
+- `Room._process` hands up to 16 lamps (x, y, z, reach) to `Art.scene`, `Art.ground` and `Art.pen` every frame. The hero's lantern comes first; street lamps wake within `Room.NEAR` metres and stay lit. Blows are short lamps too: `G.fx.light()`.
+- Red with white teeth is always danger. Strong blue is always "counter now". Neither is used for anything else in the world.
+- The digger's blows are cream with lamp yellow inside and ink round them.
+- Blood is flat dark red ink on the ground. No gore on bodies.
+- Colours are written as they look on screen (`Pal`, `COLOR.rgb`); shaders turn them linear with `lin()`.
+- Mesh vertex channels: COLOR.rgb flat colour, COLOR.a = 1 ignores light. The one real light only casts shadows. Use `Art.toon` for figures and `Art.scene` for scenery.
+- Hatching is measured in metres along the screen, so it stays still while the camera moves.
+- `Room.SOLIDS` is where nobody can walk. It is a rule, not decoration: build scenery to fit it.
+
+## Rules that keep the feel
 - Forward is -Z. Yaw comes from `G.yaw_of(dir)`.
-- Mesh vertex channels: COLOR.rgb albedo, COLOR.a emission, UV.x metal.
 - Delay gameplay with `G.main.after()`, not timers, so hit-stop and slow-mo apply.
 - Boss attacks: `_begin()`, then `_tele()` to draw the danger zone, then `_at()` for the hit. `_at` is cancelled by a counter or stagger.
 - Every boss hit must be telegraphed. Counterable attacks call `_open_counter(1.0)`: one second of blue, frontal only (`Foe.is_frontal`).

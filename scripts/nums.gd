@@ -187,11 +187,12 @@ func _foebars() -> void:
 		var p: Vector2 = G.cam.unproject_position(e.position + Vector3(0, e.tall + 0.25, 0))
 		var w := 40.0 if e.big else 20.0
 		p.x -= w * 0.5
-		draw_rect(Rect2(p.x - 1, p.y - 1, w + 2, 8 if e.big else 5), Color("07060b"))
-		draw_rect(Rect2(p.x, p.y, w * clampf(e.hp_lag / e.max_hp, 0, 1), 3), Color("f2e0b8"))
-		draw_rect(Rect2(p.x, p.y, w * clampf(e.hp / e.max_hp, 0, 1), 3), Color("d63a2a"))
+		draw_rect(Rect2(p.x - 1, p.y - 1, w + 2, 8 if e.big else 5), Pal.INK)
+		draw_rect(Rect2(p.x, p.y, w, 3), Color("3a1c1e"))
+		draw_rect(Rect2(p.x, p.y, w * clampf(e.hp_lag / e.max_hp, 0, 1), 3), Color.WHITE)
+		draw_rect(Rect2(p.x, p.y, w * clampf(e.hp / e.max_hp, 0, 1), 3), Pal.BLOOD)
 		if e.big and e.broken <= 0:
-			draw_rect(Rect2(p.x, p.y + 4, w * (1.0 - e.stag / e.stag_max), 2), Color("ab74dc"))
+			draw_rect(Rect2(p.x, p.y + 4, w * (1.0 - e.stag / e.stag_max), 2), Pal.YEL)
 
 func _num(n: Num) -> void:
 	var h := n.size * n.show
@@ -208,7 +209,7 @@ func _num(n: Num) -> void:
 	var main: Color = (c[1] as Color).lerp(Color.WHITE, hot)
 	var foot := Color(c[2], 1.0 - hot)
 	if n.style == 0 or n.age > 0.30:
-		Ink.text(self, Vector2(0, -h * 0.5), n.s, h, main, 1, Color(c[3], 0.95), foot)
+		Ink.text(self, Vector2(0, -h * 0.5), n.s, h, main, 1, c[3], foot)
 	else:
 		# first appearance: digits drop in one after another
 		var x := -w * 0.5
@@ -216,10 +217,10 @@ func _num(n: Num) -> void:
 			var k := slam(n.age - i * 0.018, 1.75)
 			var a := Ink.adv(n.s[i]) * h * 0.1
 			if k > 0:
-				Ink.text(self, Vector2(x + a * 0.5 * (1.0 - k), -h * 0.5 * k - (k - 1.0) * h * 0.5), n.s[i], h * k, main, 0, Color(c[3], 0.95), foot)
+				Ink.text(self, Vector2(x + a * 0.5 * (1.0 - k), -h * 0.5 * k - (k - 1.0) * h * 0.5), n.s[i], h * k, main, 0, c[3], foot)
 			x += a
 	if n.tag != "":
-		Ink.text(self, Vector2(0, -h * 0.5 - 8), n.tag, 5.4, c[1], 1)
+		Ink.text(self, Vector2(0, -h * 0.5 - 8), n.tag, 5.4, c[1], 1, c[3])
 
 ## Jagged spikes behind a heavy number, gone in a sixth of a second.
 func _burst(p: Vector2, w: float, h: float, n: Num, c: Array) -> void:
@@ -228,7 +229,7 @@ func _burst(p: Vector2, w: float, h: float, n: Num, c: Array) -> void:
 	var grow := 1.0 - pow(1.0 - f, 3.0)
 	var r := Vector2(w * 0.5 + h * 0.7, h * 1.05)
 	for layer in 2:
-		var col: Color = Color(c[3], 0.85) if layer == 0 else (c[2] as Color).lerp(c[0], n.burst * 0.8)
+		var col: Color = (c[3] as Color) if layer == 0 else (c[2] as Color).lerp(c[0], n.burst * 0.8)
 		for i in 9:
 			var a := n.seed_ + i * TAU / 9.0 + sin(i * 2.4 + n.seed_) * 0.22
 			var d := Vector2(cos(a), sin(a))

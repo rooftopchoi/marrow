@@ -19,7 +19,7 @@ var held: Dictionary = {}        # being dragged
 var held_at := Vector2.ZERO
 var sure := ""                   # a button waiting for its second click
 var note := ""
-var note_c := Color.WHITE
+var note_c := Look.STRONG
 var note_t := 0.0
 var t := 0.0
 var us := 0
@@ -421,7 +421,7 @@ func _cost_words(c: Dictionary) -> String:
 func _draw() -> void:
 	if not open or zones.is_empty():
 		return
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.008, 0.015, 0.72))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(Pal.INK, 0.35))
 	Look.sheet(self, sheet)
 	_draw_left()
 	for s in ["BAG", "FORGE", "DUNGEON"]:
@@ -431,12 +431,12 @@ func _draw() -> void:
 		"FORGE": _draw_forge()
 		"DUNGEON": _draw_dungeon()
 	_draw_right()
-	Look.text(self, _find("close").position + Vector2(3, 2), "X", Color.WHITE if _hot("close") else Look.DIM)
+	Look.text(self, _find("close").position + Vector2(3, 2), "X", Look.STRONG if _hot("close") else Look.DIM)
 	if G.main.keys:
 		var on := _under()
 		if on.size(): # the arrow keys' pointer
-			draw_rect(on.r.grow(2.0), Color(0.03, 0.02, 0.05), false, 3.0)
-			draw_rect(on.r.grow(2.0), Color("ffd98a").lerp(Color.WHITE, 0.5 + 0.5 * sin(t * 7.0)), false, 1.4)
+			draw_rect(on.r.grow(2.6), Pal.INK, false, 3.4)
+			draw_rect(on.r.grow(2.6), Pal.BLOOD.lerp(Pal.FLAME, 0.5 + 0.5 * sin(t * 7.0)), false, 1.8)
 		Look.text(self, Vector2(size.x * 0.5, sheet.end.y + 6), "ARROWS CHOOSE    ENTER SELECT    E WEAR OR TAKE OFF    TAB NEXT PAGE    ESC CLOSE", Look.BONE, 1)
 	if note_t > 0:
 		var r := Rect2(sheet.get_center().x - Px.width(note) * 0.5 - 8, sheet.end.y - 9, Px.width(note) + 16, 15)
@@ -447,7 +447,7 @@ func _draw() -> void:
 
 func _draw_left() -> void:
 	var p := left.position
-	Look.text(self, p + Vector2(0, 1), "THE GUTTERSAINT", Color.WHITE)
+	Look.text(self, p + Vector2(0, 1), "THE GRAVEDIGGER", Look.STRONG)
 	var s: Dictionary = G.bag.stats()
 	Look.text(self, Vector2(left.end.x, p.y + 1), "ITEM LEVEL %d" % s.ilv, Look.HOT, 2)
 	for z in zones:
@@ -459,19 +459,19 @@ func _draw_left() -> void:
 			var it: Dictionary = z.arg
 			var c: Color = Items.RAR[it.r][1]
 			Look.cell(self, r, Items.def(it), z.r.has_point(mouse), pick.get("uid") == it.uid)
-			Look.text(self, x, Look.fit(Items.title(it), 160), c.lightened(0.2))
+			Look.text(self, x, Look.fit(Items.title(it), 160), c)
 			Look.text(self, x + Vector2(0, 10), "LV %d  %s" % [it.lv, _main_words(it)], Look.DIM)
 		else:
 			var fits: bool = held.size() and Items.def(held).slot == z.arg
 			Look.cell(self, r, {}, fits, false, false, z.arg)
-			Look.text(self, x + Vector2(0, 5), "NO %s" % z.arg, Look.HOT if fits else Color("454563"))
+			Look.text(self, x + Vector2(0, 5), "NO %s" % Look.SLOT[z.arg], Look.HOT if fits else Look.EDGE)
 	var y := p.y + 160
 	Look.rule(self, Vector2(p.x, y - 5), left.size.x)
 	var keys: Array = Items.EFFECTS.keys().filter(func(k): return not Items.is_rule(k) and (not k in ["twin", "marrow"] or s[k] > 0))
 	var gap := minf(13.0, (left.end.y - y) / keys.size())
 	for i in keys.size():
 		Look.text(self, Vector2(p.x, y + i * gap), Items.label(keys[i]), Look.DIM)
-		Look.text(self, Vector2(left.end.x, y + i * gap), Items.show_stat(keys[i], s[keys[i]]), Color.WHITE if s[keys[i]] != Items.stats([])[keys[i]] else Look.BONE, 2)
+		Look.text(self, Vector2(left.end.x, y + i * gap), Items.show_stat(keys[i], s[keys[i]]), Look.STRONG if s[keys[i]] != Items.stats([])[keys[i]] else Look.BONE, 2)
 
 func _main_words(it: Dictionary) -> String:
 	var k: String = Items.MAIN[Items.def(it).slot][0]
@@ -511,7 +511,7 @@ func _draw_forge() -> void:
 			var on: bool = z.r.has_point(mouse) or plan == z.arg
 			Look.box(self, z.r, Look.HOT if plan == z.arg else (Look.BONE if on else Look.EDGE))
 			Look.icon(self, Rect2(z.r.position + Vector2(1, 0), Vector2(21, 21)), e.slot, Items.RAR[e.r][1])
-			Look.text(self, z.r.position + Vector2(25, 6), Look.fit(e.name, 150), Items.RAR[e.r][1].lightened(0.2) if can else Look.DIM)
+			Look.text(self, z.r.position + Vector2(25, 6), Look.fit(e.name, 150), Items.RAR[e.r][1] if can else Look.DIM)
 			if can:
 				Look.text(self, Vector2(z.r.end.x - 3, z.r.position.y + 6), "OK", Look.GOOD, 2)
 	var seen := zones.filter(func(z): return z.act == "recipe").size()
@@ -524,7 +524,7 @@ func _draw_dungeon() -> void:
 	var w := mid.size.x - 2
 	Look.button(self, _find("less"), "-", b.start > 1, _hot("less"))
 	Look.button(self, _find("more"), "+", b.start < b.deepest, _hot("more"))
-	Look.text(self, p + Vector2(w * 0.5, 2), "START AT DEPTH %d" % b.start, Color.WHITE, 1)
+	Look.text(self, p + Vector2(w * 0.5, 2), "START AT DEPTH %d" % b.start, Look.STRONG, 1)
 	Look.text(self, p + Vector2(w * 0.5, 13), "DEEPEST REACHED: %d" % b.deepest, Look.DIM, 1)
 	Look.button(self, _find("go"), ("LEAVE THIS RUN? ENTER AGAIN" if G.main.keys else "LEAVE THIS RUN? CLICK AGAIN") if sure == "go" else "DESCEND NOW", true, _hot("go"))
 	var y := 50.0
@@ -553,7 +553,7 @@ func _draw_dungeon() -> void:
 			Look.corner(self, r, str(b.count(e.id)))
 		var x := r.position + Vector2(25, 1)
 		var lines := Look.lines_of(e.deed.get("txt", ""), w - 25)
-		var c := Look.GOOD if on and playing and Items.deed_met(e.deed, now) else (Color.WHITE if on else Look.DIM)
+		var c := Look.GOOD if on and playing and Items.deed_met(e.deed, now) else (Look.STRONG if on else Look.DIM)
 		for i in lines.size():
 			Look.text(self, x + Vector2(0, i * 10), lines[i], c)
 		if playing:
@@ -598,9 +598,9 @@ func _draw_right() -> void:
 
 func _draw_mat(e: Dictionary) -> void:
 	var p := right.position
-	var y := Look.para(self, p, e.name, right.size.x - 14, Items.RAR[e.r][1].lightened(0.2)) * 10
+	var y := Look.para(self, p, e.name, right.size.x - 14, Items.RAR[e.r][1]) * 10
 	Look.text(self, p + Vector2(0, y), "%s %s" % [Items.RARITY[e.r], {"material": "MATERIAL", "stone": "ENCHANT ITEM", "chase": "CHASE ITEM"}[e.kind]], Look.DIM)
-	Look.text(self, p + Vector2(0, y + 10), "YOU HAVE %d" % G.bag.count(e.id), Color.WHITE)
+	Look.text(self, p + Vector2(0, y + 10), "YOU HAVE %d" % G.bag.count(e.id), Look.STRONG)
 	y += 26
 	y += Look.para(self, p + Vector2(0, y), e.get("txt", ""), right.size.x, Look.BONE) * 10 + 6
 	if e.has("deed") and Items.tables.chest.get("deeds", false):
@@ -617,10 +617,10 @@ func _draw_piece(it: Dictionary, about := false) -> float:
 	var w := right.size.x
 	var e := Items.def(it)
 	var c: Color = Items.RAR[it.r][1]
-	var y := Look.para(self, p, Items.title(it), w - 14, c.lightened(0.2)) * 10.0
-	Look.text(self, p + Vector2(0, y), "%s %s  LEVEL %s%d" % [e.rarity, e.slot, "ABOUT " if about else "", it.lv], Look.DIM)
+	var y := Look.para(self, p, Items.title(it), w - 14, c) * 10.0
+	Look.text(self, p + Vector2(0, y), "%s %s  LEVEL %s%d" % [e.rarity, Look.SLOT[e.slot], "ABOUT " if about else "", it.lv], Look.DIM)
 	y += 14
-	Look.text(self, p + Vector2(0, y), "+" + _main_words(it), Color.WHITE)
+	Look.text(self, p + Vector2(0, y), "+" + _main_words(it), Look.STRONG)
 	y += 11
 	for k in e.get("effects", {}).keys().filter(func(q): return not Items.is_rule(q)):
 		Look.text(self, p + Vector2(0, y), Items.show_effect(k, e.effects[k]), Look.GOOD if e.effects[k] > 0 else Look.BAD)

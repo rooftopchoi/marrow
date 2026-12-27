@@ -1,38 +1,58 @@
 class_name Room
 extends Node3D
-## Dungeon rooms: two back walls, open front, Hades framing. Kitbashed from code.
+## The places, and the light in them. Nothing in the town can be seen until a lamp reaches it, and a lamp wakes when
+## the digger comes near and stays awake. SOLIDS is part of the rules (where nobody can walk), so scenery is built to
+## fit it and never the other way round.
 const R := 9.5
+const SOLIDS := {
+	"street": [[-7.0772, -5.4332, 0.95], [-6.4, -6.3, 0.95], [-5.7228, -7.1668, 0.95], [3.8, -7.6, 0.45], [-7.9, 4.6, 0.45], [7.6, -6.2, 0.95],
+		[-1.5727, -8.5872, 0.3304], [-3.0430, -8.4913, 0.4783], [-7.8039, -1.7556, 0.3375], [-3.0956, -8.58, 0.4685]],
+	"square": [[6.6673, -6.9339, 0.95], [5.6, -7.2, 0.95], [4.5327, -7.4661, 0.95], [-7.4, -4.6, 0.45], [-1.0, -8.0, 0.45], [-6.7, 6.8, 0.95],
+		[-7.858, 2.5245, 0.4212], [5.9372, -8.234, 0.3456]],
+	"jaw": [[-8.0, -8.0, 0.9], [-8.3, 5.8, 0.9], [6.2, -8.3, 0.9], [-8.1, -4.6, 0.75], [-8.1, -3.0, 0.75], [-8.1, -1.4, 0.75],
+		[-4.6, -8.2, 0.75], [-2.8, -8.2, 0.75], [-1.0, -8.2, 0.75]],
+	"title": [],
+}
+const MAX := 16                   # lamps the shaders know about
+const NEAR := 7.4                 # how close the digger must be to wake one
+const INK := Pal.INK
+const BONE := Pal.BONE
+const BON2 := Pal.BON2
+const ROOF := Pal.ROOF
+const WOOD := Pal.WOOD
+const IRON := Pal.IRON
+const FLAME := Pal.FLAME
 var theme := "street"
 var rng := RandomNumberGenerator.new()
 var solids: Array = []     # [Vector3, radius]
-var fires: Array = []      # [Vector3, size]
-var flick: Array = []      # [light, energy, speed]
-var k: Kit                 # props, toon
-var w: Kit                 # masonry, env shader
-var ft := 0.0
-const NEON := {"pink": Color(1.0, 0.12, 0.42), "cyan": Color(0.10, 0.75, 0.95), "green": Color(0.45, 1.0, 0.25), "amber": Color(1.0, 0.55, 0.12), "red": Color(1.0, 0.10, 0.08)}
+var k: Kit
+var lamps: Array = []      # [position, reach, lit 0..1, flame mesh or null, awake]
+var flashes: Array = []    # [position, reach, age, life]
+var vigils: Array = []     # the only lights left while the big lamps are out
+var hush_t := 0.0
+var hush_k := 0.0
+var t := 0.0
+var all := false
 
 func build(th: String, sd: int) -> void:
 	theme = th
-	rng.seed = sd
+	rng.seed = sd * 77 + 31
+	for s: Array in SOLIDS[th]:
+		solids.append([Vector3(s[0], 0, s[1]), s[2]])
+	Art.ground.set_shader_parameter("mode", {"street": 0, "square": 1, "jaw": 2, "title": 3}[th])
+	_sun()
 	k = Kit.new()
-	w = Kit.new()
-	var street := theme == "street"
-	# floor
-	var f := Kit.new()
-	f.mat(Color.WHITE, 0, 1).poly([Vector3(-R - 2, 0, -R - 2), Vector3(R + 1.2, 0, -R - 2), Vector3(R + 1.2, 0, R + 1.2), Vector3(-R - 2, 0, R + 1.2)], Vector3.UP, Color.WHITE)
-	_mi(f.mesh(Art.env(Art.cobble if street else Art.flags, 1.0 if street else 0.0)))
-	# front lip dropping into the dark
-	w.mat(Color(0.8, 0.8, 0.9), 0, 1)
-	w.box(Vector3(R + 1.3, -1.2, 0), Vector3(0.5, 2.6, R * 2 + 3), 0.05)
-	w.box(Vector3(0, -1.2, R + 1.3), Vector3(R * 2 + 3, 2.6, 0.5), 0.05)
-	if street:
-		_street(sd)
+	if th == "title":
+		_title()
+		flood()
 	else:
-		_chapel()
-	_mi(w.mesh(Art.env(Art.brick if street else Art.flags)))
-	_mi(k.mesh(Art.toon))
-	_lights(street)
+		var f := Kit.new()
+		f.mat(Color.WHITE, 0, 1).poly([Vector3(-34, 0, -34), Vector3(34, 0, -34), Vector3(34, 0, 34), Vector3(-34, 0, 34)], Vector3.UP, Color.WHITE)
+		_mi(f.mesh(Art.ground))
+		call("_" + th)
+		_litter()
+	_mi(Kit.smooth(k.mesh(Art.scene), 42.0))
+	_process(0.0)
 
 func _mi(m: Mesh, p := Vector3.ZERO, yaw := 0.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -42,350 +62,71 @@ func _mi(m: Mesh, p := Vector3.ZERO, yaw := 0.0) -> MeshInstance3D:
 	add_child(mi)
 	return mi
 
-func _omni(p: Vector3, c: Color, e: float, r: float, fl := 0.0, shadow := false) -> void:
-	var l := OmniLight3D.new()
-	l.position = p
-	l.light_color = c
-	l.light_energy = e
-	l.omni_range = r
-	l.omni_attenuation = 0.8
-	l.shadow_enabled = shadow
-	add_child(l)
-	if fl > 0:
-		flick.append([l, e, fl])
-
-func _lights(street: bool) -> void:
+func _sun() -> void: # there is no sun: this one light only decides which side of things is black
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, 62, 0) if street else Vector3(-50, -112, 0)
-	sun.light_color = Color(0.86, 0.88, 1.0) if street else Color(0.84, 0.84, 0.98)
-	sun.light_energy = 1.45
+	sun.rotation_degrees = Vector3(-48, 112, 0) if theme != "title" else Vector3(-40, 96, 0)
+	sun.light_energy = PI # a lit surface shows exactly its own colour
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 60
+	sun.directional_shadow_max_distance = 62
 	add_child(sun)
 
-## Walls are authored along +X facing +Z, then turned for the left-hand side.
-func _side(left: bool) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-R - 0.6, 0, 0)) if left else Transform3D(Basis.IDENTITY, Vector3(0, 0, -R - 0.6))
+# ------------------------------------------------------------------ light
+## Every lamp at once.
+func flood() -> void:
+	all = true
+	for l in lamps:
+		l[4] = true
+		l[2] = 1.0
 
-func _arch(kk: Kit, t: Transform3D, hw: float, h: float, z: float, col: Color, e: float, frame: Color) -> void:
-	var pts := []
-	for i in 7:
-		var u := i / 6.0
-		pts.append(Vector3(-hw * (1.0 - u * u), h + sin(u * PI * 0.5) * hw * 1.7, z))
-	var all := [Vector3(-hw, 0, z)] + pts
-	for i in range(5, -1, -1):
-		all.append(Vector3(-pts[i].x, pts[i].y, z))
-	all.append(Vector3(hw, 0, z))
-	kk.xf = t
-	kk.mat(col, 0, 1, e)
-	kk.poly(all, Vector3(0, 0, 1), col)
-	kk.mat(frame, 0.2, 0.8)
-	var rad := []
-	for i in all.size():
-		rad.append(0.09)
-	kk.tube(all, rad, 5)
-	if e > 0:
-		kk.mat(Color(0.04, 0.03, 0.05), 0, 1).box(Vector3(0, h * 0.7, z + 0.03), Vector3(0.06, h * 1.4 + hw * 1.7, 0.05), 0.0)
-		for i in 3:
-			kk.box(Vector3(0, h * (0.28 + i * 0.36), z + 0.03), Vector3(hw * 2, 0.05, 0.05), 0.0)
+## A blow lights the street for a moment.
+func flash(p: Vector3, r: float, life := 0.22) -> void:
+	flashes.append([p + Vector3(0, 0.8, 0), r, 0.0, life])
+	if flashes.size() > 4:
+		flashes.pop_front()
 
-func _sign(t: Transform3D, s: String, c: Color, sz := 0.10) -> void:
-	k.xf = t
-	var u := sz * 0.72            # metres per glyph unit
-	var W := Ink.width(s, 10.0) * u + 0.2
-	k.mat(Color(0.07, 0.06, 0.09), 0.3, 0.8).box(Vector3(0, 0, -0.10), Vector3(W + 0.15, 9 * sz + 0.25, 0.12), 0.04)
-	k.mat(c.darkened(0.2), 0, 0.3, 0.6)
-	for y: float in [-1.0, 1.0]:
-		k.box(Vector3(0, y * (4.5 * sz + 0.08), -0.02), Vector3(W + 0.05, 0.04, 0.04), 0.0)
-	k.mat(c.lightened(0.25), 0, 0.3, 1.0)
-	var x := -W * 0.5 + 0.1
-	for ch in s: # bent glass tube, one length per pen stroke
-		for st: Array in Ink.G_[ch]:
-			var pts := []
-			var rad := []
-			for i in range(0, st.size(), 2):
-				pts.append(Vector3(x + st[i] * u, (5.0 - st[i + 1]) * u, 0.0))
-				rad.append(sz * 0.42)
-			k.tube(pts, rad, 6)
-		x += Ink.adv(ch) * u
+## Puts the lamps out for a while, all but these.
+func hush(at: Array, r: float, secs: float) -> void:
+	vigils = at.map(func(p: Vector3) -> Vector4: return Vector4(p.x, 1.2, p.z, r * 1.9))
+	hush_t = secs
 
-func _cage(p: Vector3, h: float) -> void:
-	k.home().mat(Art.BLACK, 0.6, 0.5)
-	k.tube([p + Vector3(0, h + 5, 0), p + Vector3(0, h + 1.5, 0)], [0.035, 0.035], 4)
-	k.at(p + Vector3(0, h, 0)).lathe([Vector2(0.42, 0), Vector2(0.45, 0.05), Vector2(0.42, 0.10)], 8)
-	k.lathe([Vector2(0.42, 0.70), Vector2(0.45, 0.75), Vector2(0.42, 0.80)], 8)
-	k.home()
-	for i in 8:
-		var a := TAU * i / 8
-		var o := Vector3(cos(a) * 0.43, 0, sin(a) * 0.43)
-		k.tube([p + o + Vector3(0, h, 0), p + o + Vector3(0, h + 1.05, 0), p + Vector3(0, h + 1.5, 0)], [0.025, 0.025, 0.025], 4)
-	k.mat(Art.BONE, 0, 0.8).blob(p + Vector3(0, h + 0.55, 0), Vector3(0.14, 0.15, 0.15), 7, 5)
-	for i in 3:
-		k.tube([p + Vector3(-0.16, h + 0.36 - i * 0.08, 0), p + Vector3(0, h + 0.34 - i * 0.08, -0.12), p + Vector3(0.16, h + 0.36 - i * 0.08, 0)], [0.02, 0.025, 0.02], 4)
-
-func _candles(p: Vector3, n: int, sp := 0.35) -> void:
-	for i in n:
-		var q := p + Vector3(rng.randf_range(-sp, sp), 0, rng.randf_range(-sp, sp))
-		var h := rng.randf_range(0.10, 0.42)
-		k.mat(Art.BONE, 0, 0.9).at(q).cyl(0.055, 0, h, 6, 0.01)
-		k.mat(Color(1, 0.7, 0.22), 0, 0.3, 1.0).blob(Vector3(0, h + 0.07, 0), Vector3(0.032, 0.075, 0.032), 5, 4)
-	k.home()
-
-func _barrel_fire(p: Vector3) -> void:
-	k.at(p).mat(Art.RUST, 0.4, 0.7).lathe([Vector2(0.34, 0), Vector2(0.36, 0.05), Vector2(0.34, 0.32), Vector2(0.37, 0.36), Vector2(0.34, 0.40), Vector2(0.35, 0.80), Vector2(0.37, 0.85), Vector2(0.30, 0.85), Vector2(0.28, 0.65)], 10)
-	k.mat(Color(1, 0.4, 0.08), 0, 0.3, 1.0).lathe([Vector2(0.29, 0.68), Vector2(0, 0.74)], 10)
-	for i in 3:
-		k.box(Vector3(-0.14 + i * 0.14, 0.2, 0.33), Vector3(0.06, 0.10, 0.08), 0.0)
-	k.home()
-	fires.append([p + Vector3(0, 0.85, 0), 0.55])
-	_omni(p + Vector3(0, 1.5, 0), Color(1, 0.52, 0.18), 2.6, 5.5, 9.0)
-	solids.append([p, 0.45])
-
-func _fence(a: Vector3, b: Vector3) -> void:
-	k.home().mat(Color(0.10, 0.09, 0.13), 0.5, 0.6)
-	var n := int(a.distance_to(b) / 0.42)
-	for i in n + 1:
-		var p := a.lerp(b, float(i) / n)
-		var h := 1.0 + (0.28 if i % 6 == 0 else 0.0) - (0.4 if rng.randf() < 0.10 else 0.0)
-		k.box(p + Vector3(0, h * 0.5, 0), Vector3(0.05, h, 0.05), 0.0)
-		k.horn(p + Vector3(0, h - 0.04, 0), p + Vector3(0, h + 0.1, 0), p + Vector3(0, h + 0.24, 0), 0.06, 4, 1)
-	for y: float in [0.25, 0.85]:
-		k.tube([a + Vector3(0, y, 0), b + Vector3(0, y, 0)], [0.03, 0.03], 4)
-
-func _skulls(p: Vector3, n: int) -> void:
-	for i in n:
-		var a := rng.randf() * TAU
-		var r := rng.randf() * 0.5
-		var q := p + Vector3(cos(a) * r, 0.10 + maxf(0, 0.36 - r) * rng.randf() * 1.3, sin(a) * r)
-		k.at(q, Vector3(rng.randf_range(-30, 30), rng.randf_range(0, 90), rng.randf_range(-20, 20)))
-		k.mat(Art.BONE.darkened(rng.randf() * 0.3), 0, 0.9).blob(Vector3.ZERO, Vector3(0.12, 0.12, 0.14), 7, 5)
-		k.box(Vector3(0, -0.09, -0.08), Vector3(0.12, 0.08, 0.10), 0.02)
-		k.mat(Color(0.03, 0.02, 0.03), 0, 1)
-		for s: float in [-1.0, 1.0]:
-			k.box(Vector3(s * 0.045, 0.0, -0.125), Vector3(0.05, 0.05, 0.04), 0.0)
-	k.home()
-
-func _street(sd: int) -> void:
-	var words := [["SIN", "MEAT", "PRAY"], ["TALLOW", "ROT", "BAR"]][sd % 2] as Array
-	var nc: Array = [[NEON.pink, NEON.cyan, NEON.red], [NEON.green, NEON.amber, NEON.pink]][sd % 2]
-	var si := 0
-	for left: bool in [false, true]:
-		var t := _side(left)
-		w.home()
-		w.xf = t
-		w.mat(Color.WHITE, 0, 1).box(Vector3(0, 3.8, -0.6), Vector3(R * 2 + 3.5, 7.6, 1.2), 0.02)
-		w.mat(Color(0.75, 0.75, 0.85), 0, 1).box(Vector3(0, 0.35, 0.12), Vector3(R * 2 + 3.5, 0.7, 0.35), 0.06)
-		w.box(Vector3(0, 4.1, 0.10), Vector3(R * 2 + 3.5, 0.28, 0.34), 0.06)
-		for i in 5:
-			var x := -R + 0.2 + i * 4.75
-			w.mat(Color(0.85, 0.85, 0.95), 0, 1)
-			w.box(Vector3(x, 1.9, 0.28), Vector3(0.75, 3.8, 0.7), 0.08, Vector2(0.9, 0.8))
-			w.box(Vector3(x, 5.4, 0.16), Vector3(0.6, 3.4, 0.5), 0.08, Vector2(0.8, 0.5))
-			k.xf = t
-			k.mat(Color(0.30, 0.28, 0.36), 0.1, 0.9).box(Vector3(x, 3.9, 0.35), Vector3(0.95, 0.20, 0.9), 0.05)
-			if i < 4:
-				var cx := x + 2.38
-				var pick := (i + sd + (2 if left else 0)) % 4
-				var tw := t * Transform3D(Basis.IDENTITY, Vector3(cx, 0, 0))
-				if pick == 0: # door
-					_arch(k, tw, 0.75, 1.7, 0.03, Color(0.13, 0.08, 0.07), 0.0, Color(0.34, 0.32, 0.40))
-					k.mat(Color(0.26, 0.15, 0.11), 0, 0.9)
-					for j in 5:
-						k.box(Vector3(-0.56 + j * 0.28, 1.05, 0.06), Vector3(0.24, 2.1, 0.06), 0.02)
-					k.mat(Art.IRON, 0.7, 0.5)
-					for y: float in [0.6, 1.6]:
-						k.box(Vector3(0, y, 0.10), Vector3(1.36, 0.10, 0.04), 0.01)
-				else:
-					var lit := pick != 2
-					_arch(k, t * Transform3D(Basis.IDENTITY, Vector3(cx, 1.35, 0)), 0.55, 1.0, 0.04, Color(0.95, 0.52, 0.16) if lit else Color(0.05, 0.06, 0.10), 0.55 if lit else 0.0, Color(0.34, 0.32, 0.40))
-					if lit:
-						_omni(t * Vector3(cx, 2.0, 1.0), Color(1, 0.55, 0.2), 1.3, 3.6)
-					else:
-						k.mat(Color(0.33, 0.21, 0.14), 0, 0.9)
-						for j in 3:
-							k.xf = t * Transform3D(Basis(Vector3.BACK, 0.25 - j * 0.22), Vector3(cx, 1.7 + j * 0.42, 0.10))
-							k.box(Vector3.ZERO, Vector3(1.4, 0.2, 0.05), 0.02)
-				_arch(k, t * Transform3D(Basis.IDENTITY, Vector3(cx, 4.9, 0)), 0.5, 0.9, 0.04, Color(0.55, 0.18, 0.12), 0.35, Color(0.26, 0.24, 0.32))
-				if (i + int(left)) % 2 == 0 and si < 3:
-					var c: Color = nc[si]
-					var st := t * Transform3D(Basis.IDENTITY, Vector3(cx, 3.55, 0.45))
-					_sign(st, words[si], c, 0.115)
-					_omni(st * Vector3(0, -0.9, 1.3), c, 3.4, 6.5, 23.0 if si == 1 else 1.7)
-					si += 1
-			# pipes
-			k.xf = t
-			k.mat(Art.RUST, 0.5, 0.6).tube([Vector3(x + 0.75, 7, 0.12), Vector3(x + 0.75, 0.9, 0.12), Vector3(x + 0.75, 0.25, 0.42)], [0.07, 0.07, 0.07], 6)
-		# gargoyles
-		for x: float in [-4.4, 5.1]:
-			k.xf = t * Transform3D(Basis.IDENTITY, Vector3(x, 4.2, 0.5))
-			k.mat(Color(0.30, 0.29, 0.38), 0, 0.9).blob(Vector3(0, 0.25, 0.1), Vector3(0.25, 0.28, 0.34), 8, 6, -1, 0, 0.1)
-			k.blob(Vector3(0, 0.45, 0.50), Vector3(0.17, 0.16, 0.22), 7, 5)
-			for s: float in [-1.0, 1.0]:
-				k.horn(Vector3(s * 0.1, 0.56, 0.42), Vector3(s * 0.2, 0.8, 0.3), Vector3(s * 0.12, 0.9, 0.15), 0.05, 4, 3)
-				k.horn(Vector3(s * 0.15, 0.40, 0.0), Vector3(s * 0.9, 0.9, -0.1), Vector3(s * 0.75, 0.1, 0.1), 0.13, 4, 4)
-	k.home()
-	_car(Vector3(-6.4, 0, -6.3) if sd % 2 == 0 else Vector3(5.6, 0, -7.2), -38 if sd % 2 == 0 else 76)
-	_barrel_fire(Vector3(3.8, 0, -7.6) if sd % 2 == 0 else Vector3(-7.4, 0, -4.6))
-	_barrel_fire(Vector3(-7.9, 0, 4.6) if sd % 2 == 0 else Vector3(-1.0, 0, -8.0))
-	_gallows(Vector3(7.6, 0, -6.2) if sd % 2 == 0 else Vector3(-6.7, 0, 6.8))
-	_cage(Vector3(-8.0, 0, 0.6), 2.4)
-	_cage(Vector3(0.6, 0, -8.2), 2.9)
-	for i in 7: # crates and trash
-		var p := Vector3(rng.randf_range(-8.6, -7.6), 0, rng.randf_range(-3.5, 8)) if i % 2 else Vector3(rng.randf_range(-4, 8), 0, rng.randf_range(-8.7, -7.8))
-		if rng.randf() < 0.5:
-			var s := rng.randf_range(0.5, 0.8)
-			k.at(p + Vector3(0, s * 0.5, 0), Vector3(0, rng.randf() * 90, 0)).mat(Color(0.38, 0.25, 0.16), 0, 0.9).box(Vector3.ZERO, Vector3(s, s, s), 0.03)
-			k.mat(Color(0.26, 0.16, 0.11), 0, 0.9)
-			for y: float in [-1.0, 1.0]:
-				k.box(Vector3(0, y * s * 0.42, 0), Vector3(s * 1.05, s * 0.13, s * 1.05), 0.01)
-			solids.append([p, s * 0.6])
-		else:
-			k.home().mat(Color(0.13, 0.13, 0.17), 0.3, 0.5).blob(p + Vector3(0, 0.22, 0), Vector3(0.36, 0.32, 0.34), 8, 6, -0.7, 0, 0.12)
-			k.blob(p + Vector3(0.4, 0.16, 0.2), Vector3(0.28, 0.24, 0.27), 8, 6, -0.7, 0, 0.12)
-	_skulls(Vector3(-8.4, 0, 8.2), 9)
-	_candles(Vector3(-8.0, 0, 7.6), 6)
-	_omni(Vector3(-7.8, 0.9, 7.6), Color(1, 0.6, 0.25), 1.3, 3.0, 7.0)
-	_fence(Vector3(R + 1.1, 0, -R + 1), Vector3(R + 1.1, 0, R + 1.1))
-	_fence(Vector3(-R + 1, 0, R + 1.1), Vector3(R + 1.1, 0, R + 1.1))
-
-func _car(p: Vector3, yaw: float) -> void:
-	var t := Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)) * Basis(Vector3.BACK, 0.05), p)
-	k.xf = t
-	k.mat(Color(0.42, 0.12, 0.12), 0.5, 0.5).box(Vector3(0, 0.52, 0), Vector3(1.55, 0.46, 3.5), 0.10, Vector2(0.94, 0.97))
-	k.box(Vector3(0, 0.95, 0.25), Vector3(1.35, 0.46, 1.6), 0.12, Vector2(0.78, 0.7))
-	k.mat(Color(0.04, 0.05, 0.08), 0.8, 0.2).box(Vector3(0, 0.97, 0.25), Vector3(1.38, 0.28, 1.35), 0.02, Vector2(0.82, 0.8))
-	k.box(Vector3(0, 0.96, 0.25), Vector3(1.0, 0.27, 1.63), 0.02, Vector2(0.82, 0.74))
-	k.mat(Art.RUST, 0.4, 0.8).box(Vector3(0.1, 0.77, -1.15), Vector3(1.2, 0.05, 1.0), 0.02)
-	k.mat(Art.IRON, 0.8, 0.4).box(Vector3(0, 0.36, -1.78), Vector3(1.6, 0.14, 0.12), 0.03)
-	k.mat(Color(1, 0.8, 0.35), 0, 0.3, 0.9).box(Vector3(0.52, 0.56, -1.74), Vector3(0.26, 0.16, 0.06), 0.02)
-	k.mat(Color(0.05, 0.04, 0.05), 0, 1).box(Vector3(-0.52, 0.56, -1.74), Vector3(0.26, 0.16, 0.06), 0.02)
-	for s: float in [-1.0, 1.0]:
-		for z: float in [-1.1, 1.15]:
-			k.xf = t * Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(s * 0.74, 0.32, z))
-			k.mat(Color(0.09, 0.08, 0.10), 0, 1).cyl(0.33, -0.12, 0.12, 10, 0.03)
-			k.mat(Art.IRON, 0.7, 0.4).cyl(0.16, -0.14, 0.14, 8, 0.02)
-	k.home()
-	var fw := t.basis * Vector3.FORWARD
-	_omni(p + fw * 2.6 + Vector3(0, 0.6, 0), Color(1, 0.8, 0.45), 2.0, 4.0, 13.0)
-	for i in 3:
-		solids.append([p + fw * (i - 1) * 1.1, 0.95])
-
-func _gallows(p: Vector3) -> void:
-	k.home().mat(Color(0.30, 0.20, 0.15), 0, 0.95)
-	k.box(p + Vector3(0, 0.15, 0), Vector3(1.5, 0.30, 1.5), 0.04)
-	k.box(p + Vector3(-0.5, 1.9, -0.5), Vector3(0.20, 3.6, 0.20), 0.04)
-	k.box(p + Vector3(0.15, 3.6, -0.5), Vector3(1.6, 0.18, 0.20), 0.04)
-	k.tube([p + Vector3(-0.45, 2.9, -0.5), p + Vector3(0.15, 3.55, -0.5)], [0.07, 0.07], 4)
-	var h := p + Vector3(0.7, 0, -0.5)
-	k.mat(Color(0.55, 0.45, 0.30), 0, 1).tube([h + Vector3(0, 3.6, 0), h + Vector3(0, 2.75, 0)], [0.03, 0.03], 4)
-	k.mat(Color(0.55, 0.46, 0.34), 0, 1).blob(h + Vector3(0, 2.6, 0), Vector3(0.14, 0.18, 0.14), 7, 6)
-	k.mat(Color(0.22, 0.18, 0.21), 0, 1).lathe([Vector2.ZERO, Vector2(0.1, 0.1)], 4)
-	k.at(h + Vector3(0, 1.15, 0)).lathe([Vector2(0.24, 0), Vector2(0.20, 0.6), Vector2(0.24, 1.15), Vector2(0.08, 1.3)], 8, false)
-	k.home()
-	solids.append([p, 0.95])
-
-func _chapel() -> void:
-	for left: bool in [false, true]:
-		var t := _side(left)
-		w.xf = t
-		w.mat(Color(0.95, 0.90, 1.0), 0, 1).box(Vector3(0, 4.5, -0.6), Vector3(R * 2 + 3.5, 9.0, 1.2), 0.02)
-		w.mat(Color(1.2, 1.15, 1.25), 0, 1).box(Vector3(0, 0.30, 0.15), Vector3(R * 2 + 3.5, 0.6, 0.45), 0.06)
-		for i in 6:
-			var x := -R + 0.1 + i * 3.8
-			for q: Vector2 in [Vector2(0, 0.30), Vector2(-0.22, 0.18), Vector2(0.22, 0.18)]:
-				w.xf = t * Transform3D(Basis.IDENTITY, Vector3(x + q.x, 0, 0.35))
-				w.mat(Color(1.25, 1.2, 1.3), 0, 1).cyl(q.y, 0.0, 8.5, 8, 0.02)
-			w.xf = t * Transform3D(Basis.IDENTITY, Vector3(x, 0, 0.35))
-			w.lathe([Vector2(0.62, 0), Vector2(0.62, 0.35), Vector2(0.45, 0.55)], 8, false)
-			if i < 5:
-				var cx := x + 1.9
-				if i == 2:
-					continue
-				var c: Color = [Color(0.62, 0.10, 0.10), Color(0.15, 0.30, 0.62), Color.BLACK, Color(0.55, 0.32, 0.10), Color(0.38, 0.12, 0.48)][i]
-				var tw := t * Transform3D(Basis.IDENTITY, Vector3(cx, 2.0, 0))
-				_arch(k, tw, 0.72, 2.3, 0.05, c, 0.62, Color(0.36, 0.33, 0.42))
-				k.mat(c.lightened(0.45), 0, 1, 0.75)
-				for j in 5: # glass shards
-					k.box(Vector3((j % 2) * 0.5 - 0.27, 0.45 + j * 0.55, 0.06), Vector3(0.24, 0.32, 0.03), 0.0)
-		# rose window over each altar
-		k.xf = t * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 4.3, 0.10))
-		k.mat(Color(0.9, 0.22, 0.10), 0, 1, 0.7).cyl(1.35, -0.02, 0.04, 20, 0.0)
-		for i in 10:
-			var a := TAU * i / 10
-			k.mat([Color(1, 0.62, 0.18), Color(0.25, 0.45, 0.95)][i % 2], 0, 1, 0.8)
-			k.xf = t * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(cos(a) * 0.88, 4.3 + sin(a) * 0.88, 0.12))
-			k.cyl(0.27, 0, 0.05, 8, 0.0)
-		k.mat(Color(0.36, 0.33, 0.42), 0.2, 0.8)
-		for r: float in [0.45, 1.38]:
-			k.xf = t * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 4.3, 0.18))
-			k.lathe([Vector2(r - 0.07, 0), Vector2(r, 0.08), Vector2(r + 0.07, 0)], 20)
-		_omni(t * Vector3(0, 4.0, 2.2), Color(1, 0.42, 0.18), 3.0, 8.0, 1.2)
-		# banners
-		for x: float in [-3.75, 3.85]:
-			k.xf = t * Transform3D(Basis.IDENTITY, Vector3(x, 0, 0.85))
-			k.mat(Art.RED, 0, 0.9).box(Vector3(0, 3.9, 0), Vector3(0.95, 3.2, 0.05), 0.01)
-			k.horn(Vector3(-0.28, 2.4, 0), Vector3(-0.28, 2.1, 0), Vector3(-0.24, 1.7, 0), 0.20, 4, 2)
-			k.horn(Vector3(0.26, 2.4, 0), Vector3(0.26, 2.0, 0), Vector3(0.30, 1.9, 0), 0.20, 4, 2)
-			k.mat(Art.GOLD, 0.4, 0.6).box(Vector3(0, 4.2, 0.04), Vector3(0.10, 1.3, 0.04), 0.0)
-			k.box(Vector3(0, 4.5, 0.04), Vector3(0.55, 0.10, 0.04), 0.0)
-			k.lathe([Vector2(0.0, 5.5), Vector2(0.07, 5.5)], 5)
-	k.home()
-	# headless saints in the far corner, pews smashed along the edges, candles everywhere
-	for p: Vector3 in [Vector3(-8.0, 0, -8.0), Vector3(-8.3, 0, 5.8), Vector3(6.2, 0, -8.3)]:
-		k.at(p).mat(Color(0.42, 0.40, 0.48), 0, 0.9)
-		k.box(Vector3(0, 0.35, 0), Vector3(1.2, 0.7, 1.2), 0.08)
-		k.lathe([Vector2(0.48, 0.7), Vector2(0.34, 1.7), Vector2(0.42, 2.3), Vector2(0.18, 2.65), Vector2(0.12, 2.75), Vector2(0, 2.72)], 9, false)
-		k.tube([Vector3(-0.35, 2.3, 0), Vector3(-0.3, 1.8, 0.4), Vector3(0, 2.0, 0.5), Vector3(0.3, 1.8, 0.4), Vector3(0.35, 2.3, 0)], [0.12, 0.11, 0.09, 0.11, 0.12], 6)
-		k.home()
-		solids.append([p, 0.9])
-		_candles(p + Vector3(0.6, 0, 0.7), 8, 0.5)
-		_omni(p + Vector3(0.9, 1.1, 0.9), Color(1, 0.58, 0.22), 2.2, 4.5, 8.0)
-	for i in 6:
-		var p := Vector3(-8.1, 0, -4.6 + i * 1.6) if i < 3 else Vector3(-4.6 + (i - 3) * 1.8, 0, -8.2)
-		k.at(p + Vector3(0, 0.1, 0), Vector3(rng.randf_range(-12, 12), (90 if i < 3 else 0) + rng.randf_range(-25, 25), rng.randf_range(-10, 10)))
-		k.mat(Color(0.30, 0.18, 0.13), 0, 0.9).box(Vector3(0, 0.4, 0), Vector3(1.5, 0.08, 0.45), 0.02)
-		k.box(Vector3(0, 0.75, -0.22), Vector3(1.5, 0.7, 0.07), 0.02)
-		for s: float in [-1.0, 1.0]:
-			k.box(Vector3(s * 0.7, 0.45, 0), Vector3(0.09, 0.95, 0.5), 0.03)
-		solids.append([p, 0.75])
-	k.home()
-	for p: Vector3 in [Vector3(8.6, 0, -2), Vector3(-2, 0, 8.6), Vector3(8.4, 0, 8.4)]:
-		_skulls(p, 8)
-		_candles(p + Vector3(-0.2, 0, -0.5), 7, 0.6)
-		_omni(p + Vector3(-0.5, 0.9, -0.5), Color(1, 0.55, 0.2), 1.8, 3.8, 6.0)
-	_cage(Vector3(-6.0, 0, -8.0), 3.4)
-	_cage(Vector3(-8.2, 0, 2.6), 3.0)
-	_fence(Vector3(R + 1.1, 0, -R + 1), Vector3(R + 1.1, 0, R + 1.1))
-	_fence(Vector3(-R + 1, 0, R + 1.1), Vector3(R + 1.1, 0, R + 1.1))
-	# light shafts from the rose windows
-	var sm := ShaderMaterial.new()
-	sm.shader = load("res://shaders/shaft.gdshader")
-	for left: bool in [false, true]:
-		var t := _side(left)
-		var s := Kit.new()
-		s.xf = t
-		s.emit = 0.10
-		s.poly([Vector3(-1.2, 5.4, 0.3), Vector3(1.2, 5.4, 0.3), Vector3(2.4, 0.05, 7.0), Vector3(-2.4, 0.05, 7.0)], Vector3.UP, Color(1.0, 0.42, 0.20))
-		for i in 4:
-			s.c[i].a = 0.075 if i < 2 else 0.0
-		var mi := _mi(s.mesh(sm))
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+func wake() -> void:
+	hush_t = 0.0
 
 func _process(dt: float) -> void:
-	ft += dt
-	var t := Time.get_ticks_msec() * 0.001
-	for f in flick:
-		var n: float
-		if f[2] > 15.0: # dying neon tube
-			n = 1.0 if fmod(t * 1.3, 3.1) > 0.35 or fmod(t * f[2], 1.0) > 0.5 else 0.15
-		else:
-			n = 0.86 + 0.14 * sin(t * f[2]) * sin(t * f[2] * 0.63 + 1.0)
-		f[0].light_energy = f[1] * n
-	if ft > 0.07:
-		ft = 0.0
-		for f in fires:
-			G.fx.flame(f[0], f[1])
+	t += dt
+	hush_t = maxf(0, hush_t - dt)
+	hush_k = move_toward(hush_k, 1.0 if hush_t > 0 else 0.0, dt * 2.6)
+	var hero: Vector3 = G.hero.position if G.hero and is_instance_valid(G.hero) and G.hero.is_inside_tree() else Vector3(0, -50, 0)
+	var out := PackedVector4Array()
+	if hero.y > -10.0:
+		out.append(Vector4(hero.x + 0.3, 1.6, hero.z + 0.3, 6.6 + 0.12 * sin(t * 7.0) - 1.2 * hush_k))
+	else:
+		out.append(Vector4(0.6, 2.0, 0.6, 7.6 + 0.10 * sin(t * 6.0)))                    # nobody to carry the lantern: the gallery hangs one up
+	for v: Vector4 in vigils:
+		if hush_k > 0.01:
+			out.append(Vector4(v.x, v.y, v.z, v.w * hush_k))
+	for f: Array in flashes:
+		f[2] += dt
+		out.append(Vector4(f[0].x, f[0].y, f[0].z, f[1] * (1.0 - pow(clampf(f[2] / f[3], 0, 1), 3.0))))
+	flashes = flashes.filter(func(f): return f[2] < f[3])
+	for i in lamps.size():
+		var l: Array = lamps[i]
+		var due: bool = G.flat(l[0] - hero).length() < NEAR if theme != "jaw" else t > 0.9 + i * 0.22      # the Jaw lights itself for the occasion
+		if not l[4] and due:
+			l[4] = true
+			if t > 1.0 and l[3]:
+				G.fx.sparks(l[0], Pal.HOT, 9, 5.0, Vector3.UP, 1.0, 0.07, 0.5)
+				G.sfx.play("glint", -20.0)
+		l[2] = move_toward(l[2], 1.0 if l[4] else 0.0, dt * 2.2)
+		if l[3]:
+			l[3].visible = l[2] > 0.3 and hush_k < 0.6
+		if l[2] > 0.01:
+			var k_ := 1.0 - pow(1.0 - l[2], 3.0)                                        # leaps up, then settles
+			out.append(Vector4(l[0].x, l[0].y, l[0].z, l[1] * k_ * (1.0 - 0.94 * hush_k) * (1.0 + 0.015 * sin(t * 6.0 + i * 2.1))))
+	out.resize(MAX)
+	for m: ShaderMaterial in [Art.scene, Art.ground, Art.pen]:
+		m.set_shader_parameter("lamps", out)
 
 func push_out(p: Vector3, r: float) -> Vector3:
 	for s in solids:
@@ -394,3 +135,329 @@ func push_out(p: Vector3, r: float) -> Vector3:
 		if o.length() < m:
 			p += (o.normalized() if o.length() > 0.01 else Vector3.RIGHT) * (m - o.length())
 	return Vector3(clampf(p.x, -R + 0.4, R + 0.6), p.y, clampf(p.z, -R + 0.4, R + 0.6))
+
+func _light(p: Vector3, reach: float, awake := false) -> void:
+	lamps.append([p, reach, 1.0 if awake else 0.0, null, awake])
+
+# ------------------------------------------------------------------ things to build with
+## Street lamp. The glass hangs on the side the viewer is on.
+func _lamp(p: Vector3, reach := 6.8, awake := false, h := 2.6) -> void:
+	k.at(p).mat(IRON, 0, 1).cyl(0.24, 0, 0.22, 8, 0.02).cyl(0.17, 0.2, 0.5, 8, 0.03)
+	k.tube([Vector3(0, 0.4, 0), Vector3(0, h, 0)], [0.09, 0.065], 8)
+	k.tube([Vector3(0, h - 0.1, 0), Vector3(0.05, h + 0.28, 0.05), Vector3(0.28, h + 0.38, 0.28), Vector3(0.46, h + 0.10, 0.46)], [0.05, 0.05, 0.05, 0.04], 6)
+	k.ball(Vector3(0, h + 0.02, 0), 0.11, 9)
+	var g := Vector3(0.46, h - 0.78, 0.46)
+	k.at(p + g, Vector3(0, 45, 0))
+	k.lathe([Vector2(0.29, 0.66), Vector2(0.15, 0.80), Vector2(0.0, 0.88)], 4, false)
+	k.box(Vector3(0, 0.02, 0), Vector3(0.40, 0.08, 0.40), 0.0)
+	for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		k.tube([Vector3(q.x * 0.17, 0.03, q.y * 0.17), Vector3(q.x * 0.21, 0.66, q.y * 0.21)], [0.025, 0.025], 4)
+	k.home()
+	var glass: Mesh = Art._once("glass", func() -> Mesh:
+		var b := Kit.new()
+		b.mat(FLAME, 0, 1, 1.0).box(Vector3(0, 0.35, 0), Vector3(0.33, 0.60, 0.33), 0.0, Vector2(1.2, 1.2))
+		return b.mesh(Art.toon))
+	var mi := _mi(glass, p + g, PI * 0.25)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = awake
+	lamps.append([p + g + Vector3(0, 0.25, 0), reach, 1.0 if awake else 0.0, mi, awake])
+
+## Candles somebody lit and did not come back for. A little light of its own if `reach` says so.
+func _candles(p: Vector3, n: int, r: float, reach := 0.0, awake := false) -> void:
+	for i in n:
+		var a := i * 2.4
+		var q := r * sqrt((i + 0.5) / n)
+		Art.candle(k, p + Vector3(cos(a) * q, 0, sin(a) * q), rng.randf_range(0.14, 0.85) * (1.2 - 0.5 * q / maxf(r, 0.01)), 1.1)
+	if reach > 0:
+		_light(p + Vector3(0, 1.1, 0), reach, awake)
+
+## A house cut out of a tooth. yaw 0 puts the door toward +Z.
+func _house(p: Vector3, yaw: float, w: float, h: float, chimney := false, reach := 0.0) -> void:
+	var c: Color = [BONE, Color("e2d0a8"), Color("f1e6cc")][rng.randi() % 3]
+	k.at(p, Vector3(0, yaw, 0)).mat(c, 0, 1)
+	k.rev([Vector2(w * 0.55, 0), Vector2(w * 0.47, h * 0.10), Vector2(w * 0.49, h * 0.5), Vector2(w * 0.56, h * 0.78), Vector2(w * 0.51, h * 0.95), Vector2(w * 0.3, h * 1.0), Vector2(0, h * 0.95)], 14, Kit.one(c))
+	for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		k.blob(Vector3(q.x * w * 0.26, h * 0.95, q.y * w * 0.26), Vector3(w * 0.24, h * 0.17, w * 0.24), 12, 7)
+	var f := w * 0.47
+	k.mat(WOOD, 0, 1).box(Vector3(0, 0.66, f), Vector3(0.88, 1.36, 0.36), 0.0)
+	k.mat(INK, 0, 1).box(Vector3(0, 0.62, f + 0.02), Vector3(0.62, 1.20, 0.36), 0.0)
+	k.mat(ROOF, 0, 1).at(p + Basis(Vector3.UP, deg_to_rad(yaw)) * Vector3(0, 1.62, f + 0.30), Vector3(18, yaw, 0)).box(Vector3.ZERO, Vector3(1.60, 0.12, 0.90), 0.0)
+	for i in 5:
+		k.mat(ROOF if i % 2 else BON2, 0, 1).box(Vector3(-0.64 + i * 0.32, -0.10, 0.46), Vector3(0.30, 0.22, 0.05), 0.0)
+	k.at(p, Vector3(0, yaw, 0))
+	for s: float in [-1.0, 1.0]:
+		k.mat(IRON, 0, 1).box(Vector3(s * w * 0.29, 2.05, w * 0.40), Vector3(0.50, 0.62, 0.30), 0.0)
+		k.mat(FLAME, 0, 1, 1.0).box(Vector3(s * w * 0.29, 2.05, w * 0.41), Vector3(0.36, 0.48, 0.31), 0.0)
+		k.mat(IRON, 0, 1, 1.0).box(Vector3(s * w * 0.29, 2.05, w * 0.415), Vector3(0.05, 0.48, 0.32), 0.0)
+	k.mat(FLAME, 0, 1, 1.0).box(Vector3(w * 0.50, h * 0.55, 0), Vector3(0.16, 0.5, 0.36), 0.0)
+	k.mat(INK, 0, 1)                                                                                # a crack
+	k.tube([Vector3(-w * 0.30, h * 0.92, w * 0.42), Vector3(-w * 0.20, h * 0.78, w * 0.52), Vector3(-w * 0.27, h * 0.66, w * 0.47)], [0.02, 0.05, 0.015], 5)
+	if chimney:
+		k.mat(Color("8a4a3c"), 0, 1).cyl(0.27, h * 0.9, h * 0.95 + 1.1, 9, 0.0)
+		k.mat(IRON, 0, 1).cyl(0.35, h * 0.95 + 1.05, h * 0.95 + 1.2, 9, 0.0)
+	k.home()
+	if reach > 0:
+		_light(p + Basis(Vector3.UP, deg_to_rad(yaw)) * Vector3(0, 1.7, f + 1.0), reach)
+
+## One rib of the thing the town was built in, springing from the ground at `a` and leaning over toward `b`.
+func _rib(a: Vector3, b: Vector3, h: float, r := 0.42) -> void:
+	k.home().mat(BONE, 0, 1)
+	var pts := []
+	var rad := []
+	for i in 15:
+		var u := i / 14.0
+		pts.append(a.lerp(b, 1.0 - pow(1.0 - u, 0.62) if u < 1 else 1.0) + Vector3(0, sin(u * PI * 0.62) * h - 0.3, 0))
+		rad.append(r * (1.0 - 0.72 * pow(u, 1.5)))
+	k.tube(pts, rad, 12)
+	k.mat(BON2, 0, 1).blob(a, Vector3(r * 2.0, r * 1.5, r * 2.0), 12, 7)
+
+func _vertebra(p: Vector3, yaw: float, s := 1.0) -> void:
+	k.at(p, Vector3(rng.randf_range(-6, 6), yaw, rng.randf_range(-5, 5)), Vector3.ONE * s).mat(BONE, 0, 1)
+	k.rev([Vector2(0.62, -0.1), Vector2(0.52, 0.30), Vector2(0.56, 0.62), Vector2(0.64, 0.80), Vector2(0.44, 0.84), Vector2(0, 0.80)], 14, Kit.one(BONE))
+	k.mat(INK, 0, 1).cyl(0.20, 0.82, 0.855, 10, 0.0)
+	k.mat(BON2, 0, 1)
+	for sd: float in [-1.0, 1.0]:
+		k.horn(Vector3(sd * 0.45, 0.40, 0), Vector3(sd * 0.85, 0.52, 0.05), Vector3(sd * 1.02, 0.36, 0.18), 0.17, 8, 4)
+	k.horn(Vector3(0, 0.55, -0.40), Vector3(0, 1.15, -0.62), Vector3(0, 1.45, -1.05), 0.20, 8, 5)
+	k.home()
+
+func _grave(p: Vector3, yaw: float, s := 1.0) -> void:
+	k.at(p, Vector3(rng.randf_range(-7, 7), yaw, rng.randf_range(-9, 9)), Vector3.ONE * s).mat(Pal.STONEC, 0, 1)
+	k.slab([Vector2(-0.36, -0.2), Vector2(0.36, -0.2), Vector2(0.36, 0.82), Vector2(0.22, 1.04), Vector2(0, 1.12), Vector2(-0.22, 1.04), Vector2(-0.36, 0.82)], 0.20, Color("7d736c"))
+	k.mat(INK, 0, 1).box(Vector3(0, 0.62, 0), Vector3(0.10, 0.56, 0.22), 0.0)
+	k.box(Vector3(0, 0.70, 0), Vector3(0.36, 0.10, 0.22), 0.0)
+	k.home()
+
+func _fence(a: Vector3, b: Vector3) -> void:
+	var n := maxi(2, roundi(a.distance_to(b) / 0.42))
+	k.home().mat(IRON, 0, 1)
+	for i in n + 1:
+		var p := a.lerp(b, float(i) / n)
+		k.tube([p, p + Vector3(0, 1.0, 0)], [0.035, 0.03], 4)
+		k.horn(p + Vector3(0, 0.98, 0), p + Vector3(0, 1.08, 0), p + Vector3(0, 1.24, 0), 0.07, 5, 1)
+	for y: float in [0.28, 0.82]:
+		k.tube([a + Vector3(0, y, 0), b + Vector3(0, y, 0)], [0.03, 0.03], 4)
+
+func _urn(p: Vector3, s: float) -> void:
+	k.at(p, Vector3(0, rng.randf() * 90, 0), Vector3.ONE * s).mat(Color("a5603f"), 0, 1)
+	k.rev([Vector2(0.22, 0), Vector2(0.40, 0.30), Vector2(0.42, 0.62), Vector2(0.24, 0.92), Vector2(0.20, 1.04), Vector2(0.29, 1.14), Vector2(0.0, 1.10)], 14, func(_u: float, i: float) -> Color: return BON2 if int(i) == 2 else Color("a5603f"))
+	k.home()
+
+## Where they bring it up in buckets.
+func _well(p: Vector3) -> void:
+	k.at(p).mat(BON2, 0, 1)
+	for i in 9:
+		var a := TAU * i / 9
+		k.at(p + Vector3(cos(a) * 0.72, 0, sin(a) * 0.72), Vector3(0, -rad_to_deg(a), rng.randf_range(-4, 4))).box(Vector3(0, 0.33, 0), Vector3(0.34, 0.72 + rng.randf() * 0.10, 0.50), 0.05)
+	k.at(p).mat(Pal.PULP, 0, 1).cyl(0.62, 0.0, 0.42, 16, 0.0)
+	k.mat(WOOD, 0, 1)
+	for s: float in [-1.0, 1.0]:
+		k.tube([Vector3(s * 0.62, 0.4, -s * 0.62), Vector3(s * 0.56, 2.0, -s * 0.56)], [0.075, 0.065], 7)
+	k.tube([Vector3(0.70, 1.95, -0.70), Vector3(-0.70, 1.95, 0.70)], [0.09, 0.09], 8)
+	k.mat(IRON, 0, 1).tube([Vector3(0, 1.95, 0), Vector3(0, 0.95, 0)], [0.022, 0.022], 4)
+	k.mat(WOOD, 0, 1).rev([Vector2(0, 0.62), Vector2(0.17, 0.62), Vector2(0.22, 0.95), Vector2(0.18, 0.95), Vector2(0, 0.8)], 10, Kit.one(WOOD))
+	k.home()
+
+## The cart that takes them to the edge of town.
+func _cart(p: Vector3, yaw: float) -> void:
+	k.at(p, Vector3(0, yaw, 0)).mat(WOOD, 0, 1)
+	k.box(Vector3(0, 0.74, 0), Vector3(3.2, 0.14, 1.30), 0.0)
+	for sd: float in [-1.0, 1.0]:
+		k.box(Vector3(0, 0.98, sd * 0.62), Vector3(3.2, 0.34, 0.08), 0.0)
+		for x: float in [-0.95, 0.95]:
+			k.at(p + Basis(Vector3.UP, deg_to_rad(yaw)) * Vector3(x, 0.55, sd * 0.78), Vector3(90, yaw, 0)).mat(IRON, 0, 1).hoop(0.50, 0.06, 20, 6)
+			k.mat(BON2, 0, 1).cyl(0.13, -0.09, 0.09, 8, 0.0)
+			for i in 6:
+				var a := TAU * i / 6
+				k.tube([Vector3.ZERO, Vector3(cos(a) * 0.48, 0, sin(a) * 0.48)], [0.045, 0.035], 5)
+			k.at(p, Vector3(0, yaw, 0)).mat(WOOD, 0, 1)
+	k.at(p + Vector3(0, 1.0, 0), Vector3(0, yaw + 5, 0))                                               # what is on it
+	k.mat(ROOF, 0, 1).slab([Vector2(-1.25, 0), Vector2(1.25, 0), Vector2(1.05, 0.52), Vector2(-1.05, 0.52)], 0.92, Color("642222"))
+	k.mat(BONE, 0, 1).box(Vector3(0.25, 0.53, 0), Vector3(1.10, 0.05, 0.14), 0.0)
+	k.box(Vector3(0.50, 0.53, 0), Vector3(0.14, 0.05, 0.52), 0.0)
+	k.home()
+
+## A tooth still in the jaw.
+func _tooth(p: Vector3, r: float, h: float, yaw: float, c := BONE, molar := true) -> void:
+	k.at(p, Vector3(0, yaw, 0)).mat(Color("8f3c3a"), 0, 1).rev([Vector2(r * 1.22, 0), Vector2(r * 1.16, 0.20), Vector2(r * 0.90, 0.34)], 16, Kit.one(Color("8f3c3a")))   # gum
+	if molar:
+		k.mat(c, 0, 1).rev([Vector2(r * 0.86, 0.1), Vector2(r * 0.92, h * 0.55), Vector2(r * 1.0, h * 0.85), Vector2(r * 0.8, h), Vector2(0, h * 0.95)], 16, Kit.one(c))
+		for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			k.blob(Vector3(q.x * r * 0.46, h * 0.95, q.y * r * 0.46), Vector3(r * 0.44, r * 0.34, r * 0.44), 10, 6)
+	else:
+		k.mat(c, 0, 1).box(Vector3(0, h * 0.5, 0), Vector3(r * 1.7, h, r * 1.15), 0.14, Vector2(1.10, 0.55))
+	k.home()
+
+## The head everybody lives in the shadow of. Local +Z looks at the viewer; it is about 14 wide and 16 high.
+func _skull(p: Vector3, s: float) -> void:
+	var a := func(q := Vector3.ZERO, e := Vector3.ZERO) -> void:
+		var b := Basis(Vector3.UP, PI * 0.25)
+		var r := b * Basis.from_euler(e * PI / 180.0)
+		k.xf = Transform3D(r * Basis.from_scale(Vector3.ONE * s), p + b * q * s)
+	a.call()
+	k.mat(BONE, 0, 1).blob(Vector3(0, 9.6, -2.6), Vector3(7.2, 6.6, 7.4), 40, 24)
+	k.blob(Vector3(0, 6.6, 1.4), Vector3(5.7, 3.4, 4.4), 32, 18)
+	for q: float in [-1.0, 1.0]:
+		k.mat(BON2, 0, 1).tube([Vector3(q * 6.5, 6.4, -1.4), Vector3(q * 6.35, 5.7, 0.6), Vector3(q * 5.6, 5.0, 2.8), Vector3(q * 3.7, 4.4, 5.0)], [0.85, 0.85, 0.78, 0.70], 14)
+		k.mat(BONE, 0, 1).tube([Vector3(q * 0.55, 8.35, 5.3), Vector3(q * 1.5, 9.25, 5.25), Vector3(q * 2.8, 9.65, 4.8), Vector3(q * 4.0, 9.35, 4.1), Vector3(q * 5.0, 8.8, 3.1)], [0.50, 0.78, 0.90, 0.78, 0.50], 14)
+		k.blob(Vector3(q * 3.1, 4.7, 4.6), Vector3(1.3, 0.95, 1.3), 16, 10)
+		a.call(Vector3(q * 2.72, 7.05, 4.55), Vector3(-18, 0, q * -14))
+		k.mat(INK, 0, 1).orb(Vector3.ZERO, Vector3(1.75, 1.5, 1.25), Kit.one(INK), 28, 16)
+		a.call()
+	k.mat(BONE, 0, 1).box(Vector3(0, 3.5, 3.4), Vector3(6.4, 3.6, 5.2), 0.3, Vector2(0.86, 0.86))
+	a.call(Vector3(0, 4.15, 5.95), Vector3(-14, 0, 0))
+	k.mat(INK, 0, 1).slab([Vector2(-0.85, -0.7), Vector2(-0.95, 0), Vector2(0, 1.9), Vector2(0.95, 0), Vector2(0.85, -0.7), Vector2(0, -0.3)], 0.7)
+	for i in range(-4, 5):
+		var g := i / 4.0 * 1.05
+		a.call(Vector3(sin(g) * 3.5, 1.75, 3.0 + cos(g) * 3.6), Vector3(0, rad_to_deg(g), 0))
+		k.mat(Pal.YEL if i == 2 else Color("f6eed6"), 0, 1).box(Vector3.ZERO, Vector3(0.76, 1.75 - absf(i) * 0.08, 0.62), 0.06, Vector2(1.12, 1.1))
+	a.call()
+	k.mat(INK, 0, 1)
+	k.tube([Vector3(-3.2, 14.9, 1.7), Vector3(-2.2, 14.0, 3.2), Vector3(-2.8, 12.7, 4.35), Vector3(-1.7, 11.5, 4.8)], [0.06, 0.13, 0.12, 0.05], 5)
+	k.tube([Vector3(-2.5, 13.4, 3.8), Vector3(-1.1, 13.0, 4.15)], [0.10, 0.04], 5)
+	k.home()
+
+## Small bones, all the way out to where nobody has looked.
+func _litter() -> void:
+	for i in 46:
+		var p := Vector3(rng.randf_range(-15, 17), 0, rng.randf_range(-15, 17))
+		if absf(p.x) < 9.2 and absf(p.z) < 9.2 or p.x < -11.0 or p.z < -11.0:
+			continue
+		if i % 5 == 0:
+			_grave(p, 45 + rng.randf_range(-22, 22), rng.randf_range(0.8, 1.1))
+		elif i % 5 == 1:
+			k.home().mat(BONE, 0, 1).horn(p - Vector3(0, 0.1, 0), p + Vector3(0.1, 0.9, 0), p + Vector3(0.7, 1.3, 0.2), 0.16, 7, 5)
+		else:
+			var s := rng.randf_range(0.10, 0.26)
+			k.at(p, Vector3(0, rng.randf() * 360, 0)).mat(BON2, 0, 1).blob(Vector3(0, s * 0.3, 0), Vector3(s, s * 0.7, s * 0.8), 9, 5)
+	k.home()
+
+# ------------------------------------------------------------------ the places
+## RIB STREET. The ribs were here first; the houses were cut from what fell out of the mouth.
+func _street() -> void:
+	for i in 3:
+		_vertebra(Vector3([-7.0772, -6.4, -5.7228][i], 0, [-5.4332, -6.3, -7.1668][i]), 52, 0.98)
+	_lamp(Vector3(3.8, 0, -7.6), 7.4, true)
+	_lamp(Vector3(-7.9, 0, 4.6), 7.4)
+	_well(Vector3(7.6, 0, -6.2))
+	_urn(Vector3(-3.05, 0, -8.52), 0.95)
+	_urn(Vector3(-1.57, 0, -8.59), 0.72)
+	_urn(Vector3(-7.80, 0, -1.76), 0.76)
+	for i in 5: # what holds the sky up
+		_rib(Vector3(-10.4, 0, -9.0 + i * 4.6), Vector3(-6.6, 0, -9.6 + i * 4.6), 7.0 - absf(i - 2) * 0.5)
+	for i in 4:
+		_rib(Vector3(-4.2 + i * 4.6, 0, -10.6), Vector3(-4.8 + i * 4.6, 0, -6.9), 6.8 - i * 0.4)
+	for q: Array in [[-12.9, -6.4, 90, 3.6, 3.3], [-13.2, -1.6, 90, 4.2, 4.1], [-12.9, 3.2, 90, 3.6, 3.0], [-13.1, 8.2, 90, 4.0, 3.7]]:
+		_house(Vector3(q[0], 0, q[1]), q[2], q[3], q[4], int(q[1]) % 2 == 0, 0.0)
+	for q: Array in [[-6.8, -13.2, 0, 3.8, 3.5], [-1.9, -13.3, 0, 4.2, 4.2], [2.9, -13.0, 0, 3.5, 3.0], [7.6, -13.2, 0, 4.0, 3.8]]:
+		_house(Vector3(q[0], 0, q[1]), q[2], q[3], q[4], int(q[0]) % 2 == 0, 0.0)
+	_lamp(Vector3(-10.2, 0, -0.6), 6.4)
+	_lamp(Vector3(-1.0, 0, -10.4), 6.4)
+	_lamp(Vector3(10.8, 0, 3.2), 6.8)
+	_lamp(Vector3(2.6, 0, 11.4), 6.8)
+	_candles(Vector3(-8.9, 0, -8.7), 7, 0.7, 5.2)
+	_candles(Vector3(9.8, 0, -8.6), 5, 0.5, 5.0)
+	_fence(Vector3(5.4, 0, -10.2), Vector3(9.6, 0, -10.2))
+	_fence(Vector3(-10.2, 0, 6.4), Vector3(-10.2, 0, 9.8))
+
+## MOLAR SQUARE. Market day was the last thing anyone agreed on.
+func _square() -> void:
+	_cart(Vector3(5.6, 0, -7.2), 14)
+	_lamp(Vector3(-7.4, 0, -4.6), 7.4, true)
+	_lamp(Vector3(-1.0, 0, -8.0), 7.4)
+	_well(Vector3(-6.7, 0, 6.8))
+	_urn(Vector3(-7.86, 0, 2.52), 0.92)
+	_urn(Vector3(5.94, 0, -8.5), 0.60)
+	for q: Array in [[-13.0, -8.0, 90, 4.2, 4.0], [-13.4, -2.6, 90, 4.6, 5.0], [-13.0, 2.6, 90, 3.8, 3.4], [-13.2, 7.8, 90, 4.2, 4.2]]:
+		_house(Vector3(q[0], 0, q[1]), q[2], q[3], q[4], int(q[1]) % 2 == 0, 0.0)
+	for q: Array in [[-7.2, -13.2, 0, 4.4, 4.6], [-1.8, -13.0, 0, 3.9, 3.5], [3.4, -13.3, 0, 4.4, 4.4], [8.6, -13.0, 0, 3.8, 3.4]]:
+		_house(Vector3(q[0], 0, q[1]), q[2], q[3], q[4], int(q[0]) % 2 != 0, 0.0)
+	_fence(Vector3(1.6, 0, -9.9), Vector3(3.6, 0, -9.9))
+	_fence(Vector3(-9.9, 0, -9.6), Vector3(-9.9, 0, -6.4))
+	_candles(Vector3(-9.0, 0, -9.0), 9, 0.8, 5.6)
+	_candles(Vector3(9.9, 0, -8.8), 6, 0.6, 5.2)
+	_candles(Vector3(-9.8, 0, 4.6), 5, 0.5, 5.0)
+	_lamp(Vector3(-10.0, 0, 0.2), 6.4)
+	_lamp(Vector3(10.9, 0, 1.4), 7.0)
+	_lamp(Vector3(1.0, 0, 11.2), 7.0)
+	for i in 5:
+		_grave(Vector3(-9.2 + (i % 3) * 0.95, 0, 9.4 + (i / 3) * 1.2), 45)
+
+## THE JAW. The head came to rest here with its mouth open, and the mouth is the arena.
+func _jaw() -> void:
+	_tooth(Vector3(-8.0, 0, -8.0), 0.98, 2.3, 45)
+	_tooth(Vector3(-8.3, 0, 5.8), 0.96, 1.9, 90, Color("f1e6cc"))
+	_tooth(Vector3(6.2, 0, -8.3), 0.96, 1.9, 0)
+	for i in 3:
+		_tooth(Vector3(-8.1, 0, -4.6 + i * 1.6), 0.78, [1.9, 1.5, 1.75][i], 90, [BONE, Color("f1e6cc"), Pal.YEL][i], i == 0)
+		_tooth(Vector3(-4.6 + i * 1.8, 0, -8.2), 0.78, [1.8, 1.55, 1.2][i], 0, [Color("f1e6cc"), BONE, BONE][i], i == 0)
+	for q: Array in [[-8.5, 1.0, 0.70, 0.7, 90], [-8.6, 3.3, 0.66, 1.2, 90], [1.2, -8.75, 0.70, 0.8, 0], [3.6, -8.7, 0.72, 1.4, 0]]: # stumps and strays, outside where anyone walks
+		_tooth(Vector3(q[0] - (1.6 if q[4] == 90 else 0.0), 0, q[1] - (1.6 if q[4] == 0 else 0.0)), q[2], q[3], q[4], BON2, false)
+	_skull(Vector3(-15.2, 0.0, -15.2), 0.74)
+	for i in 5: # the way it came
+		_vertebra(Vector3(-11.6 - i * 0.7, 0, 5.4 + i * 2.6), 100, 1.5)
+	_candles(Vector3(-10.0, 0, -10.0), 15, 1.5, 8.6, true)
+	_candles(Vector3(-10.2, 0, 8.2), 9, 0.9, 5.6)
+	_candles(Vector3(9.4, 0, -9.6), 9, 0.9, 5.8)
+	_lamp(Vector3(-10.6, 0, -2.2), 7.6, true)
+	_lamp(Vector3(-2.2, 0, -10.6), 7.6, true)
+	_lamp(Vector3(10.9, 0, 2.4), 7.6)
+	_lamp(Vector3(2.4, 0, 10.9), 7.6)
+	_candles(Vector3(10.6, 0, 10.0), 5, 0.6, 5.4)
+
+# ------------------------------------------------------------------ title
+## In the title the camera sits low. r: right on screen, f: away from the viewer.
+static func at(r: float, f: float, y := 0.0) -> Vector3:
+	return Vector3(r - f, y * sqrt(2.0), -r - f) * sqrt(0.5)
+
+func _flat(pts: Array, f: float, c: Color) -> void:
+	k.home().mat(c, 0, 1, 1.0).poly(pts.map(func(q: Vector2) -> Vector3: return at(q.x, f, q.y)), Vector3(1, 0, 1), c)
+
+func _title() -> void:
+	var f := Kit.new()
+	f.mat(Color.WHITE, 0, 1).poly([at(-24, -26), at(24, -26), at(24, 14), at(-24, 14)], Vector3.UP, Color.WHITE)
+	_mi(f.mesh(Art.ground))
+	# a red sky in three bands, ruled with the pen, and a moon that has seen worse
+	for b: Array in [[48.0, 12.0, Color("8f1c1a")], [47.9, -0.6, Color("701214")], [47.8, -3.4, Color("540d12")]]:
+		for i in 24:
+			var x0 := -14.0 + i * 1.2
+			var y0: float = b[1] + sin(x0 * 0.7 + b[0] * 3.0) * 0.18
+			var y1: float = b[1] + sin((x0 + 1.2) * 0.7 + b[0] * 3.0) * 0.18
+			_flat([Vector2(x0, -16), Vector2(x0 + 1.2, -16), Vector2(x0 + 1.2, y1), Vector2(x0, y0)], b[0], b[2])
+	for i in 90:
+		var x := rng.randf_range(-11, 9)
+		var y := rng.randf_range(-6.5, 3.0)
+		var l := rng.randf_range(0.6, 3.2)
+		_flat([Vector2(x, y), Vector2(x + l * 0.5, y - 0.016), Vector2(x + l, y), Vector2(x + l * 0.5, y + 0.016)], 47.0, Color("2e060a"))
+	for m: Array in [[3.75, Color("b83224"), 46.6], [3.2, Color("eddcab"), 46.5]]:
+		_flat(range(56).map(func(i: int) -> Vector2: return Vector2(6.3, -1.9) + Vector2(cos(TAU * i / 56), sin(TAU * i / 56)) * m[0]), m[2], m[1])
+	# the town, asleep or worse, against the sky
+	for i in 9:
+		var r := -11.5 + i * 1.5
+		var far := 17.0 + rng.randf() * 8.0
+		if i % 3 == 1:
+			_rib(at(r, far), at(r + 2.6, far - 0.5), 4.6, 0.34)
+		else:
+			_house(at(r, far), 45, rng.randf_range(2.2, 3.2), rng.randf_range(2.4, 3.8), i % 2 == 0)
+	_skull(at(3.7, 10.5, -0.10), 0.505)
+	for q: Array in [[-5.6, 5.0], [-2.2, 7.4], [-7.6, 2.0], [7.8, -1.0], [6.9, -2.6], [-3.6, 2.4]]:
+		_grave(at(q[0], q[1]), 45, 0.9)
+	_candles(at(0.9, 3.6), 9, 0.9, 5.4)
+	_candles(at(5.8, 3.2), 11, 1.0, 5.4)
+	_candles(at(-1.9, 0.2), 4, 0.4)
+	_lamp(at(-2.6, 2.0), 5.0)
+	_lamp(at(7.6, 5.0), 6.0)
+	_light(at(2.9, 2.6, 3.2), 9.5)
+	_light(at(1.2, 5.0, 7.6), 8.0)
+	_figure("boss", at(5.0, 0.0), 0.42, "idle", 1.75 * Rig.size("boss") * 0.62)
+	for q: Array in [[7.0, -2.2, -0.7], [2.5, 2.2, 0.3]]:
+		_figure("thug", at(q[0], q[1]), q[2], "thug_idle", 0.92)
+
+func _figure(kind: String, p: Vector3, turned: float, pose: String, s: float) -> void:
+	var r := Art.rig(kind)
+	add_child(r)
+	r.setup(Art.foe(kind), pose)
+	r.position = p
+	r.rotation.y = PI * 1.25 + turned
+	r.scale = Vector3.ONE * s
+	r.update(1.0, 0)

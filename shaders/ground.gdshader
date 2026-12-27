@@ -1,111 +1,137 @@
 shader_type spatial;
 render_mode unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
+#include "lamp.gdshaderinc"
+// Everything drawn on the ground. Ink, bone white, and red only where it is about to hurt.
 uniform sampler2D noise_t : repeat_enable, filter_linear;
-uniform sampler2D cells_t : repeat_enable, filter_linear;   // baked: distance to the nearest crack
+uniform vec4 safe[2];                  // the candle rings while the lights are out: x, z, radius
 instance uniform vec4 tint = vec4(1.0);
 instance uniform float prog = 0.0;
-instance uniform int kind = 0; // 0 shock 1 crack 2 sigil 3 tele-circle 4 tele-cone 5 tele-line 6 blood 7 facing 8 hero ring 9 tele-donut 10 scorch cut
+instance uniform int kind = 0; // 0 shock 1 crack 2 rings 3 tele-circle 4 tele-cone 5 tele-line 6 blot 7 facing 8 candle ring 9 tele-donut 10 gash 11 lights out
 instance uniform float arg = 0.0;
-float ln(float d, float w, float aa) { return 1.0 - smoothstep(w - aa * 0.5, w + aa, abs(d)); }
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+// a row of teeth standing on a line. u runs along it in teeth, d is metres in from the line, l how long they are
+float teeth(float u, float d, float l) {
+	float i = floor(u), long_ = l * (0.62 + 0.38 * h1(i + 3.0));
+	return step(abs(fract(u) - 0.5) * 2.0, 0.92 * (1.0 - d / long_)) * step(d, long_);
+}
 void fragment() {
 	vec2 q = UV * 2.0 - 1.0;
 	float r = length(q);
 	float ang = atan(q.x, -q.y); // 0 = forward
-	float n = texture(noise_t, UV * 0.4 + tint.a * 3.0).r;
+	float m = length(MODEL_MATRIX[0].xyz);                 // metres per unit
+	float px = (fwidth(wp.x) + fwidth(wp.z)) * 0.5;
+	float n = texture(noise_t, wp.xz * 0.35 + tint.a).r;
 	float aa = max(fwidth(r), 0.001);
 	float a = 0.0;
-	vec3 c = tint.rgb;
+	vec3 t = lin(tint.rgb), c = t;
 	if (kind == 0) {
-		// shock front: one thin bright lip, dust dragged out behind it
-		float R = (1.0 - pow(1.0 - prog, 3.0)) * 0.95;
-		float streak = texture(noise_t, vec2(ang * 0.55 + tint.a, r * 0.10)).r;
-		float w = mix(0.30, 0.10, prog) * arg;
-		float tail = smoothstep(R - w, R, r) * step(r, R) * (0.25 + 1.1 * smoothstep(0.35, 0.65, streak));
-		float lip = ln(r - R, 0.012 + 0.020 * arg * (1.0 - prog), aa);
-		float fade = 1.0 - smoothstep(0.45, 1.0, prog);
-		a = max(lip * (0.6 + 0.4 * fade), tail * 0.55) * fade * step(r, 1.0);
-		c = mix(tint.rgb * 0.75, vec3(1.35, 1.25, 1.1), lip * (1.0 - prog));
+		// shock: a white band with a coloured inside and black spikes thrown off it
+		float o = 1.0 - pow(1.0 - prog, 3.0);
+		float R = o * 0.84, w = mix(0.24, 0.015, o) * arg + 0.008;
+		float gone = step(prog * 1.3 - 0.3, texture(noise_t, vec2(ang * 0.9 + tint.a, 0.3)).r);
+		float body = step(R - w, r) * step(r, R);
+		float k = 30.0;
+		float sp = teeth(ang / 6.2831853 * k + tint.a * 9.0, r - R, 0.16 * (1.0 - o * 0.6)) * step(R, r);
+		float pen = max(ln(r - R + w, 0.022 / m, aa), sp);
+		a = max(body, pen) * gone * step(r, 1.0);
+		c = mix(mix(t, CREAM, step(R - w * 0.5, r)), INK, pen * (1.0 - step(R - w * 0.98, r) * step(r, R)));
 	} else if (kind == 1) {
-		float e = texture(cells_t, q * 0.33 + tint.a * 4.7).r * 0.5;
-		float reach = smoothstep(0.98, 0.25, r + (n - 0.5) * 0.7);
-		float open_ = smoothstep(0.0, 0.05, prog);
-		float w = 0.055 * reach * open_;
-		float core = 1.0 - smoothstep(w * 0.35, w + 0.012, e);
-		float halo = (1.0 - smoothstep(0.0, 0.20, e)) * reach;
-		float heat = 1.0 - smoothstep(0.02, 0.62, prog + r * 0.20);
-		float gone = 1.0 - smoothstep(0.80, 1.0, prog);
-		a = max(core * step(0.02, reach), max(halo * 0.45, reach * 0.40) * (0.5 + 0.5 * heat)) * gone;
-		c = mix(vec3(0.008, 0.006, 0.010), mix(tint.rgb * 0.9, vec3(1.6, 1.35, 0.9), smoothstep(0.55, 1.0, heat)) * core + tint.rgb * 0.30 * halo * heat, clamp(heat * 1.4, 0.0, 1.0) * max(core, halo * 0.6));
+		vec2 id;
+		float v = cracks(q * m * 1.35 + tint.a * 40.0, id) / 1.35;
+		float reach = 1.0 - smoothstep(0.50, 1.0, r + (n - 0.5) * 0.5);
+		float w = 0.095 * reach * smoothstep(0.0, 0.05, prog) * (1.0 - smoothstep(0.75, 1.0, prog));
+		a = (1.0 - smoothstep(w, w + px, v)) * step(0.02, reach);
+		c = mix(INK, mix(t, CREAM, step(prog, 0.10)), step(v, w * 0.45) * step(prog, 0.30));
 	} else if (kind == 2) {
-		float t = ang / 6.28318;
-		float s1 = max(ln(r - 0.955, 0.012, aa), max(ln(r - 0.915, 0.003, aa), ln(r - 0.70, 0.006, aa)));
-		float f = fract((t + TIME * 0.03) * 4.0) - 0.5;
-		float cr = ln(f * r, 0.004 + 0.022 * smoothstep(0.70, 0.0, r) , aa) * step(r, 0.915);
-		float fl = ln(abs(f) * r - 0.05, 0.012 * (1.0 - abs(r - 0.52) * 8.0), aa) * step(abs(r - 0.52), 0.12);
-		float k = (t - TIME * 0.02) * 36.0;
-		vec2 gl = vec2(fract(k) - 0.5, (r - 0.81) / 0.20);
-		float hsh = fract(floor(k) * 0.6180339);
-		float ru = max(ln(gl.x, 0.07, 0.06), max(ln(gl.x * 0.9 + gl.y * (hsh > 0.5 ? 0.7 : -0.7) - 0.05, 0.07, 0.06), ln(gl.y - 0.28 + hsh * 0.5, 0.05, 0.04) * step(abs(gl.x), 0.33)));
-		ru *= smoothstep(0.42, 0.36, abs(gl.y)) * step(0.22, hsh) * step(abs(gl.x), 0.40);
-		float glow_ = smoothstep(0.14, 0.0, abs(r - 0.93)) * 0.28 + smoothstep(1.0, 0.3, r) * 0.10;
-		float draw_ = smoothstep(0.0, 0.10, prog) * (1.0 - smoothstep(0.86, 1.0, prog));
-		float sweep_ = step(abs(t) * 2.0, smoothstep(0.0, 0.14, prog) * 1.02);
-		a = clamp(max(max(s1, cr * 0.85), max(ru * 0.9, fl)) + glow_, 0.0, 1.0) * draw_ * sweep_ * step(r, 0.99);
-		c = tint.rgb * (0.85 + 0.55 * max(s1, ru));
+		// growth rings of a tooth, and a cross where the grave goes
+		float draw_ = step(abs(ang) / 3.14159, smoothstep(0.0, 0.18, prog) * 1.02) * step(prog, 0.95);
+		float wob = (texture(noise_t, vec2(ang * 0.32 + tint.a, 0.7)).r - 0.5) * 0.10;
+		float e = r + wob;
+		float ring_ = max(ln(e - 0.90, 0.055 / sqrt(m), aa), ln(e - 0.72, 0.022 / sqrt(m), aa));
+		ring_ = max(ring_, ln(e - 0.55, 0.018 / sqrt(m), aa) * step(0.35, fract(ang * 3.0 + tint.a)));
+		float cr = max(step(abs(q.x), 0.045) * step(abs(q.y + 0.02), 0.36), step(abs(q.y + 0.10), 0.045) * step(abs(q.x), 0.20));
+		float out_ = max(max(ln(e - 0.90, 0.10 / sqrt(m), aa), ln(e - 0.72, 0.06 / sqrt(m), aa)), max(step(abs(q.x), 0.085) * step(abs(q.y + 0.02), 0.40), step(abs(q.y + 0.10), 0.085) * step(abs(q.x), 0.24)));
+		a = max(max(ring_, cr), out_) * draw_ * step(r, 1.0);
+		c = mix(INK, t, max(ring_, cr));
 	} else if (kind == 3 || kind == 4 || kind == 5 || kind == 9) {
-		// danger zones: same meaning everywhere, a bright rim plus a fill that arrives with the hit
-		float inside, edge, fill;
+		// danger: a mouth. White lip, white teeth pointing in, red scratches inside, and solid red that arrives with the hit
+		float d, sweep, bite;                               // metres inside the edge; when the red gets here; teeth
+		float l = clamp(m * 0.26, 0.10, 0.95);
 		if (kind == 5) {
-			vec2 ww = fwidth(q);
-			inside = 1.0;
-			edge = max(smoothstep(0.88 - ww.x, 0.90, abs(q.x)), smoothstep(0.985 - ww.y, 0.987, abs(q.y)));
-			fill = smoothstep(prog + 0.004, prog, -q.y * 0.5 + 0.5);
+			float len = length(MODEL_MATRIX[2].xyz);
+			d = min((1.0 - abs(q.x)) * m, (1.0 - abs(q.y)) * len);
+			sweep = 0.5 - q.y * 0.5;
+			bite = teeth(q.y * len * 2.6 + step(0.0, q.x) * 0.5, (1.0 - abs(q.x)) * m, min(l * 1.5, m * 0.62)) * step(0.3, m);
 		} else if (kind == 9) {
-			inside = smoothstep(arg - aa, arg, r) * smoothstep(1.0, 1.0 - aa, r);
-			edge = max(ln(r - arg - 0.008, 0.008, aa), smoothstep(0.982 - aa, 0.984, r));
-			fill = smoothstep(aa, 0.0, r - mix(arg, 1.0, prog));
+			d = min(r - arg, 1.0 - r) * m;
+			sweep = (r - arg) / (1.0 - arg);
+			float cnt = 62.0;
+			bite = max(teeth(ang / 6.2831853 * cnt, (1.0 - r) * m, 0.8), teeth(ang / 6.2831853 * 34.0, (r - arg) * m, 0.6) * step(arg, r));
 		} else {
-			inside = smoothstep(1.0, 1.0 - aa, r);
-			edge = smoothstep(0.970 - aa, 0.972, r);
-			if (kind == 4) {
-				float sd = (arg - abs(ang)) * r;
-				inside *= smoothstep(-aa, aa, sd);
-				edge = max(edge, 1.0 - smoothstep(0.022, 0.022 + aa * 2.0, sd));
-			}
-			fill = smoothstep(aa, 0.0, r - prog);
+			d = (1.0 - r) * m;
+			float cnt = max(14.0, floor(m * 13.0));
+			bite = teeth(ang / 6.2831853 * min(cnt, 90.0), d, l);
+			if (kind == 4) d = min(d, (arg - abs(ang)) * r * m);
+			sweep = r;
 		}
-		float hatch = smoothstep(0.35, 0.65, abs(fract((q.x + q.y) * 9.0 * max(1.0, 0.0)) - 0.5) * 2.0);
-		float front = (kind == 5) ? 0.0 : ln(r - prog, 0.012, aa) * 0.5;
-		a = inside * clamp(edge * 0.95 + front + 0.26 + 0.10 * hatch + fill * 0.26, 0.0, 0.95);
-		c = mix(tint.rgb * mix(0.42, 0.85, fill), tint.rgb * 1.55 + vec3(0.10, 0.05, 0.03), max(edge, front));
+		float edge_w = min(0.10, m * 0.42);
+		float in_ = smoothstep(-px, px, d);
+		float edge = 1.0 - smoothstep(edge_w - px, edge_w, d);
+		float hatch = step(0.5, fract((wp.x - wp.z) * 1.7));
+		float full = step(sweep, prog);
+		float white = max(edge, bite);
+		float pen = ln(d - edge_w, 0.022, px) * (1.0 - bite);
+		a = in_ * max(max(white, pen), max(full, hatch * 0.86));
+		c = mix(RED * mix(0.42, 1.0, full), INK, pen);
+		c = mix(c, CREAM, white * (1.0 - pen));
+		if (kind == 5 && m < 0.3) c = mix(RED, CREAM, step(abs(q.x), 0.35) * full);                  // a bolt's path is only a line
+	} else if (kind == 11) {
+		// the god's nerves, once nobody is looking: red veins over everything the candles do not reach
+		float far = 1e3;
+		for (int i = 0; i < 2; i++) far = min(far, length(wp.xz - safe[i].xy) - safe[i].z);
+		float v = texture(noise_t, wp.xz * 0.055 + vec2(TIME * 0.016, 0.0)).r * 1.5 + texture(noise_t, wp.xz * 0.15 - vec2(0.0, TIME * 0.02)).r * 0.40;
+		float w = fwidth(v * 5.0) + 0.001;
+		float e = abs(fract(v * 5.0 - TIME * 0.35) - 0.5);
+		float th = mix(0.055, 0.34, pow(prog, 5.0)) + 0.02 * sin(TIME * 9.0);
+		float near = step(0.0, far + (n - 0.5) * 0.4);
+		float core = 1.0 - smoothstep(th * 0.5 - w, th * 0.5, e), skin = 1.0 - smoothstep(th - w, th, e);
+		float in_time = step(1.0 - smoothstep(0.0, 0.14, prog), n + 0.2);
+		a = near * in_time * mix(0.80 * smoothstep(0.0, 0.12, prog), 1.0, skin);
+		c = mix(INK, mix(RED * 0.36, RED, core), skin);
 	} else if (kind == 6) {
-		float lob = texture(noise_t, vec2(ang * 0.10 + tint.a * 5.0, tint.a)).r;
-		float e = r + (0.5 - lob) * 1.3 + (0.5 - n) * 0.5;
-		float lim = 0.62 * smoothstep(0.0, 0.03, prog);
-		a = smoothstep(lim, lim - 0.05, e) * 0.90;
-		c = mix(tint.rgb * 0.42, tint.rgb * 0.95, smoothstep(0.48, 0.20, e));
-		c += vec3(0.16, 0.10, 0.11) * smoothstep(0.62, 0.70, texture(noise_t, UV * 0.9 + tint.a).r) * smoothstep(0.40, 0.20, e); // wet shine
+		// a blot, with drops thrown clear of it
+		float lob = texture(noise_t, vec2(ang * 0.16 + tint.a * 5.0, tint.a)).r;
+		float e = r + (0.5 - lob) * 1.5 - 0.50 * smoothstep(0.0, 0.05, prog);
+		vec2 g = floor(q * 5.0 + tint.a * 7.0), f = fract(q * 5.0 + tint.a * 7.0) - 0.5;
+		float drop_ = length(f - (h2(g) - 0.5) * 0.5) - 0.30 * h1(g.x * 7.0 + g.y) * step(0.62, h1(g.y * 3.0 + g.x));
+		a = max(step(e, 0.0), step(drop_, 0.0) * step(r, 0.95));
+		c = mix(t, INK, step(-0.10, e));
 	} else if (kind == 7) {
-		// Lost-Ark-style facing ring: bright horns in front, red wedge at the back
-		float ba = smoothstep(2.23, 2.27, abs(ang)), front = smoothstep(0.98, 0.94, abs(ang));
-		float hotb = arg * (0.65 + 0.35 * sin(TIME * 22.0)); // counter window: the front horn blazes
-		float horn = front * ln(r - 0.93 + 0.05 * arg, 0.035 + 0.10 * arg * (1.0 - abs(ang) / 1.3), aa);
-		a = max(ln(r - 0.93, 0.014, aa) * 0.7, max(horn, ba * ln(r - 0.90, 0.055, aa) * 0.75));
-		c = ba > 0.5 ? vec3(1.0, 0.16, 0.10) : mix(vec3(0.35, 0.33, 0.42), mix(vec3(0.45, 0.75, 1.2), vec3(1.1, 1.45, 1.8), hotb), front);
+		// which way it faces: an ink ring, blue teeth in front, a red-brown wedge behind
+		float ba = step(2.25, abs(ang)), front = step(abs(ang), 0.96);
+		float blink = arg * (0.75 + 0.25 * step(0.0, sin(TIME * 24.0)));
+		float R = 0.93;
+		float horn = front * ln(r - R + 0.05 * arg, 0.030 + 0.11 * blink * (1.0 - abs(ang) / 1.3), aa);
+		horn = max(horn, front * arg * teeth(ang * 6.0, R - 0.08 - r, 0.34) * step(r, R));
+		float back = ba * ln(r - 0.90, 0.050, aa);
+		float out_ = max(front * ln(r - R + 0.05 * arg, 0.052 + 0.11 * blink * (1.0 - abs(ang) / 1.3), aa), ba * ln(r - 0.90, 0.072, aa));
+		a = max(ln(r - R, 0.014, aa), max(out_, max(horn, back)));
+		c = mix(INK, vec3(0.72, 0.47, 0.09), back);
+		c = mix(c, mix(vec3(0.55, 0.50, 0.40), vec3(0.050, 0.527, 1.0), arg), horn);
 	} else if (kind == 10) {
-		// a blade's furrow: long molten cut that cools to a scar
-		float side = q.x + (texture(noise_t, vec2(q.y * 0.35 + tint.a, 0.3)).r - 0.5) * 0.9 * arg;
+		// what the spade leaves behind: a trench
+		float len = length(MODEL_MATRIX[2].xyz);
+		float side = (q.x + (texture(noise_t, vec2(q.y * len * 0.12 + tint.a, 0.3)).r - 0.5) * 0.9 * arg) * m;
 		float taper = 1.0 - pow(abs(q.y), 3.0);
 		float run = smoothstep(0.0, 0.10, prog) * 2.2 - 1.0;
-		float cut = step(-q.y, run);
-		float w = 0.16 * taper;
-		float core = 1.0 - smoothstep(w * 0.4, w, abs(side));
-		float scar = 1.0 - smoothstep(w, 0.80 * taper + 0.01, abs(side) * (0.7 + n * 0.7));
-		float heat = 1.0 - smoothstep(0.05, 0.75, prog + abs(q.y) * 0.12);
-		a = max(core, scar * 0.60) * cut * (1.0 - smoothstep(0.78, 1.0, prog));
-		c = mix(vec3(0.008, 0.006, 0.010), mix(tint.rgb, vec3(1.7, 1.45, 1.0), smoothstep(0.6, 1.0, heat)), core * heat) + tint.rgb * 0.35 * scar * heat * heat;
+		float jag = 0.75 + 0.5 * texture(noise_t, vec2(q.y * len * 0.8, tint.a)).r;
+		float w = 0.20 * m * taper * jag * (1.0 - smoothstep(0.60, 1.0, prog));
+		a = step(-q.y, run) * smoothstep(w + px, w, abs(side));
+		c = mix(INK, mix(t, CREAM, step(prog, 0.12)), step(abs(side), w * 0.50) * step(prog, 0.38));
 	} else {
-		a = ln(r - 0.92, 0.035, aa) * smoothstep(0.25, 0.32, fract(ang / 6.28318 * 4.0 + TIME * 0.2));
+		a = max(ln(r - 0.95, 0.030, aa), ln(r - 0.86, 0.014, aa));
+		c = mix(t, INK, 0.0);
 	}
 	ALBEDO = c;
 	ALPHA = clamp(a, 0.0, 1.0);

@@ -1,5 +1,7 @@
 # Loot
 
+Names in this text are Guttersaint's. Here every item has a name of its own, but the ids, numbers, recipes and odds are the same.
+
 The list is in `data/items.json`. `node data/check.mjs` checks it and prints the drop and enchant numbers below.
 
 **The loop:** kill the Sexton, open one chest, wear or salvage what it holds, forge or enchant, go one depth deeper. There is never a choice of rewards. You steer the loot by how you fight.

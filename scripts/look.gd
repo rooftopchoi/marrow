@@ -1,37 +1,43 @@
 class_name Look
 ## How the character panel and the loot feed look. Drawing only: no rules, no input, no state.
 ## Restyle these and nothing else has to change.
-const INK := Color("07060b")
-const FILL := Color("0f0d17")
-const EDGE := Color("454563")
-const RUST := Color("78452c")
-const BONE := Color("dfb985")
-const DIM := Color("9c958a")
-const HOT := Color("fb9a24")
-const GOOD := Color("c5cf74")
-const BAD := Color("f2563a")
+const INK := Pal.INK
+const FILL := Color("1c1016")
+const EDGE := Color("5c484a")
+const RUST := Color("8a6456")
+const BONE := Color("d9c7a4")     # body text
+const STRONG := Color("fff8e6")   # the text that matters
+const DIM := Color("a08c7c")
+const HOT := Color("f2b417")
+const GOOD := Color("a9cf74")
+const BAD := Color("ff6a50")
+const LIT := Color("4a2a22")      # what the pointer is on
 
-## A small iron frame. `edge` colours the metal, `fill` the inside.
+## What each slot is called here. The ids in the data stay as they are.
+const SLOT := {"blade": "SPADE", "helm": "HAT", "armour": "COAT", "gauntlets": "LANTERN", "boots": "BOOTS"}
+
+## A small plate. `edge` colours the frame, `fill` the plate.
 static func box(ci: CanvasItem, r: Rect2, edge := EDGE, fill := FILL) -> void:
-	if Forge.skins.is_empty(): # headless
-		ci.draw_rect(r.grow(1), edge)
-		ci.draw_rect(r, fill)
-		return
-	Forge.box(ci, r, "plain", 0.42)
-	if fill != FILL:
-		ci.draw_rect(r.grow(-1.0), Color(fill, 0.75))
-	if edge != EDGE:
-		Forge.box(ci, r, "rim", 0.42, edge.lightened(0.15))
+	Plate.card(ci, r, fill, edge, 1.0 if edge == EDGE else 1.5, 3.0)
 
-## The whole panel's backdrop.
+## The whole panel's backdrop: a coffin lid, nailed at the corners.
 static func sheet(ci: CanvasItem, r: Rect2) -> void:
-	Forge.box(ci, r, "thorns", 1.0)
-	Forge.box(ci, r, "thornrim", 1.0, Color(RUST.lightened(0.15), 0.30))
+	r = r.grow(2)
+	Plate.card(ci, r, Color("140b10"), Pal.PLASTER, 2.0, 9.0, 4.0)
+	Plate.card(ci, r.grow(-4.0), Color(0, 0, 0, 0), Pal.INK, 0.8, 8.0)
+	for q: Vector2 in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
+		var o := q + (r.get_center() - q).sign() * 8.0
+		ci.draw_circle(o + Vector2(0.8, 0.9), 3.4, INK)
+		ci.draw_circle(o, 3.2, INK)
+		ci.draw_circle(o, 2.3, Pal.STONEC)
+		ci.draw_line(o - Vector2(1.3, 1.3), o + Vector2(1.3, 1.3), INK, 0.8, true)
 
 static func rule(ci: CanvasItem, p: Vector2, w: float) -> void:
-	# a blade lying flat: thick in the middle, gone at both ends
-	var m := Vector2(w * 0.5, 0)
-	ci.draw_colored_polygon(PackedVector2Array([p, p + m + Vector2(0, -0.9), p + m * 2.0, p + m + Vector2(0, 0.9)]), RUST)
+	# a scratch
+	var pts := PackedVector2Array()
+	for i in 13:
+		pts.append(p + Vector2(w * i / 12.0, sin(i * 1.1 + p.y) * 0.7))
+	ci.draw_polyline(pts, Color(RUST, 0.8), 0.9, true)
 
 ## align: 0 left, 1 centre, 2 right
 static func text(ci: CanvasItem, p: Vector2, s: String, c := BONE, align := 0) -> void:
@@ -61,75 +67,92 @@ static func para(ci: CanvasItem, p: Vector2, s: String, w: float, c := DIM) -> i
 	return lines.size()
 
 static func button(ci: CanvasItem, r: Rect2, label: String, on: bool, hover: bool, note := "") -> void:
-	box(ci, r, (HOT if hover else RUST) if on else Color("2b2a2c"), Color("241414") if on else FILL)
+	Plate.card(ci, r, (Color("e8402c") if hover else Pal.BLOOD) if on else Color("23161a"), Pal.CREAM if on else EDGE, 1.4, 4.0)
+	if not on:
+		Plate.hatch(ci, r.grow(-1.5), Color(EDGE, 0.5))
 	var y := r.position.y + (r.size.y - (19 if note != "" else 9)) * 0.5
-	text(ci, Vector2(r.get_center().x, y), label, (Color.WHITE if hover else BONE) if on else Color("716b64"), 1)
+	text(ci, Vector2(r.get_center().x, y), label, STRONG if on else DIM, 1)
 	if note != "":
-		text(ci, Vector2(r.get_center().x, y + 10), note, DIM if on else Color("716b64"), 1)
+		text(ci, Vector2(r.get_center().x, y + 10), note, Color("ffe28a") if on else DIM, 1)
 
 static func tab(ci: CanvasItem, r: Rect2, label: String, on: bool, hover: bool) -> void:
-	box(ci, r, HOT if on else (BONE if hover else EDGE), Color("241414") if on else FILL)
-	text(ci, r.get_center() - Vector2(0, 4), label, Color.WHITE if on else DIM, 1)
+	Plate.card(ci, r, Pal.BLOOD if on else (LIT if hover else Color("23161a")), Pal.CREAM if on else EDGE, 1.4, 4.0)
+	text(ci, r.get_center() - Vector2(0, 4), "DEPTHS" if label == "DUNGEON" else label, Color.WHITE if on else BONE, 1)
 
 ## A square that can hold something. e is an item definition or {}.
 static func cell(ci: CanvasItem, r: Rect2, e: Dictionary, hover := false, picked := false, faint := false, empty := "") -> void:
 	var c: Color = Items.RAR[e.r][1] if e.size() else EDGE
-	box(ci, r, Color.WHITE if picked else (c.lightened(0.3) if hover else c.darkened(0.6 if faint else 0.2)), c.darkened(0.80) if e.size() else FILL)
+	var back := Color("1c1016").lerp(c, 0.24 if not faint else 0.06) if e.size() else Color("170d12")
+	Plate.card(ci, r, LIT if hover else back, STRONG if picked else (c if e.size() and not faint else EDGE), 2.0 if picked else 1.1, 3.0)
 	if e.size():
-		icon(ci, r, e.get("slot", e.kind), c if not faint else c.darkened(0.6))
+		ci.draw_rect(Rect2(r.position.x + 4.0, r.end.y - 2.8, r.size.x - 8.0, 1.6), c if not faint else c.lerp(INK, 0.5))
+		icon(ci, r, e.get("slot", e.kind), c if not faint else c.lerp(INK, 0.55))
 	elif empty != "":
-		icon(ci, r, empty, Color("232135"))
+		icon(ci, r, empty, Color("3a262a"))
 
-## The tiny black label over something on the floor. Only the text carries the rarity colour. tag_size() decides how big the box is.
+## The label over something on the floor. Only the text carries the rarity colour. tag_size() decides how big the box is.
 static func tag_size(s: String) -> Vector2:
 	return Vector2(Px.width(s) + 5, 11)
 
 static func tag(ci: CanvasItem, r: Rect2, s: String, c: Color, hover := false) -> void:
-	ci.draw_rect(r, Color(0.20, 0.18, 0.24, 0.95) if hover else Color(0, 0, 0, 0.80))
-	text(ci, r.position + Vector2(2, 1), s, c.lightened(0.45) if hover else c.lightened(0.12))
+	Plate.card(ci, r, LIT if hover else Color("170d12"), STRONG if hover else c.lerp(INK, 0.35), 0.9, 2.4)
+	text(ci, r.position + Vector2(2, 1), s, STRONG if hover else c)
 
-static func corner(ci: CanvasItem, r: Rect2, s: String, c := Color.WHITE) -> void:
+static func corner(ci: CanvasItem, r: Rect2, s: String, c := STRONG) -> void:
 	text(ci, r.end - Vector2(0, 8), s, c, 2)
 
 ## One glyph per slot and per kind of material, drawn on a 24-unit grid.
 static func icon(ci: CanvasItem, r: Rect2, what: String, c: Color) -> void:
 	var o := r.get_center().round()
 	var u := r.size.x / 24.0
-	var lit := c.lightened(0.45)
+	var lit := c.lightened(0.55)
 	var f := func(pts: Array, col: Color) -> void:
 		ci.draw_colored_polygon(PackedVector2Array(pts.map(func(q): return o + q * u)), col)
+	# every icon is a flat shape with ink round it
+	var g := func(pts: Array, col: Color) -> void:
+		var p := PackedVector2Array(pts.map(func(q): return o + q * u))
+		ci.draw_colored_polygon(p, col)
+		p.append(p[0])
+		ci.draw_polyline(p, INK, 0.9, true)
+	var dot := func(q: Vector2, r_: float, col: Color) -> void:
+		ci.draw_circle(o + q * u, (r_ + 0.8) * u, INK)
+		ci.draw_circle(o + q * u, r_ * u, col)
 	match what:
-		"blade":
-			f.call([Vector2(-7, 5), Vector2(5, -8), Vector2(9, -9), Vector2(8, -5), Vector2(-5, 7)], c)
-			f.call([Vector2(-6, 5), Vector2(6, -8), Vector2(9, -9)], lit)
-			f.call([Vector2(-9, 2), Vector2(-7, 0), Vector2(0, 7), Vector2(-2, 9)], c.darkened(0.35))
-			f.call([Vector2(-9, 7), Vector2(-7, 5), Vector2(-5, 7), Vector2(-7, 9)], lit)
-		"helm":
-			f.call([Vector2(-7, 8), Vector2(-7, -2), Vector2(-4, -8), Vector2(4, -8), Vector2(7, -2), Vector2(7, 8), Vector2(2, 8), Vector2(2, 2), Vector2(-2, 2), Vector2(-2, 8)], c)
-			f.call([Vector2(-5, -2), Vector2(5, -2), Vector2(5, 0), Vector2(-5, 0)], INK)
-			f.call([Vector2(-4, -8), Vector2(4, -8), Vector2(5, -6), Vector2(-5, -6)], lit)
-		"armour":
-			f.call([Vector2(-9, -7), Vector2(-4, -8), Vector2(0, -5), Vector2(4, -8), Vector2(9, -7), Vector2(7, 0), Vector2(6, 8), Vector2(-6, 8), Vector2(-7, 0)], c)
-			f.call([Vector2(-1, -4), Vector2(1, -4), Vector2(1, 8), Vector2(-1, 8)], c.darkened(0.45))
-			f.call([Vector2(-9, -7), Vector2(-4, -8), Vector2(-5, -5), Vector2(-8, -4)], lit)
-			f.call([Vector2(9, -7), Vector2(4, -8), Vector2(5, -5), Vector2(8, -4)], lit)
-		"gauntlets":
-			f.call([Vector2(-6, 9), Vector2(-7, 1), Vector2(-5, -7), Vector2(5, -8), Vector2(7, -1), Vector2(5, 9)], c)
-			for i in 3:
-				f.call([Vector2(-2.5 + i * 3, -8), Vector2(-1.5 + i * 3, -8), Vector2(-1.5 + i * 3, -2), Vector2(-2.5 + i * 3, -2)], INK)
-			f.call([Vector2(-6, 4), Vector2(6, 4), Vector2(6, 6), Vector2(-6, 6)], lit)
+		"blade": # spade
+			g.call([Vector2(-9, -7), Vector2(-7, -9), Vector2(1.5, -0.5), Vector2(-0.5, 1.5)], lit)
+			g.call([Vector2(-10, -5), Vector2(-5, -10), Vector2(-3.8, -8.8), Vector2(-8.8, -3.8)], lit)
+			g.call([Vector2(-2.5, 3.5), Vector2(3.5, -2.5), Vector2(8.5, 2), Vector2(9.5, 9.5), Vector2(2, 8.5)], c)
+			f.call([Vector2(1, 1), Vector2(2, 0.2), Vector2(7.4, 6.6), Vector2(6.6, 7.4)], lit)
+		"helm": # hat
+			g.call([Vector2(-5, 2), Vector2(-4.4, -6), Vector2(-1, -8), Vector2(3, -7.6), Vector2(5, -5), Vector2(5.4, 2)], c)
+			g.call([Vector2(-10.5, 5), Vector2(-6, 1.6), Vector2(6, 1.6), Vector2(10.5, 5), Vector2(5, 6.6), Vector2(-5, 6.6)], c)
+			f.call([Vector2(-5.2, 1.6), Vector2(-5, -1), Vector2(5.2, -1), Vector2(5.4, 1.6)], INK)
+		"armour": # coat
+			g.call([Vector2(-3, -9), Vector2(3, -9), Vector2(6, -5), Vector2(10, 3), Vector2(6.6, 4.6), Vector2(8, 9), Vector2(-8, 9), Vector2(-6.6, 4.6), Vector2(-10, 3), Vector2(-6, -5)], c)
+			g.call([Vector2(-4, -9), Vector2(4, -9), Vector2(6, -3), Vector2(0, 0), Vector2(-6, -3)], lit)
+			f.call([Vector2(-0.5, 0), Vector2(0.5, 0), Vector2(0.5, 9), Vector2(-0.5, 9)], INK)
+			f.call([Vector2(-6.4, 2.6), Vector2(6.4, 2.6), Vector2(6.8, 4.2), Vector2(-6.8, 4.2)], INK)
+		"gauntlets": # lantern
+			g.call([Vector2(-1.6, -10), Vector2(1.6, -10), Vector2(1.6, -7), Vector2(-1.6, -7)], lit)
+			g.call([Vector2(-6.5, -3.4), Vector2(0, -8.4), Vector2(6.5, -3.4)], c)
+			g.call([Vector2(-5, -3.4), Vector2(5, -3.4), Vector2(4.2, 6), Vector2(-4.2, 6)], lit)
+			g.call([Vector2(-6, 6), Vector2(6, 6), Vector2(6, 9), Vector2(-6, 9)], c)
+			f.call([Vector2(0, -2.4), Vector2(2.4, 2.4), Vector2(0, 5.2), Vector2(-2.4, 2.4)], Pal.FLAME)
 		"boots":
-			f.call([Vector2(-5, -9), Vector2(2, -9), Vector2(2, 2), Vector2(9, 5), Vector2(9, 8), Vector2(-5, 8)], c)
-			f.call([Vector2(-5, -9), Vector2(2, -9), Vector2(2, -6), Vector2(-5, -6)], lit)
-			f.call([Vector2(-6, 7), Vector2(9, 7), Vector2(9, 9), Vector2(-6, 9)], INK)
-		"stone":
-			f.call([Vector2(0, -9), Vector2(6, -1), Vector2(4, 8), Vector2(-4, 8), Vector2(-6, -1)], c)
-			f.call([Vector2(0, -9), Vector2(1, 0), Vector2(-4, 8), Vector2(-6, -1)], lit)
-		"chase":
-			ci.draw_circle(o, 7 * u, c)
-			ci.draw_circle(o, 4 * u, INK)
-			f.call([Vector2(-1, -9), Vector2(1, -9), Vector2(1, 9), Vector2(-1, 9)], lit)
-			f.call([Vector2(-9, -1), Vector2(9, -1), Vector2(9, 1), Vector2(-9, 1)], lit)
-		_:
-			f.call([Vector2(-8, 6), Vector2(-6, -1), Vector2(0, -4), Vector2(7, -1), Vector2(8, 6)], c)
-			f.call([Vector2(-6, -1), Vector2(0, -4), Vector2(2, 1), Vector2(-3, 2)], lit)
+			g.call([Vector2(-6, -9), Vector2(2, -9), Vector2(2, 1), Vector2(9, 4), Vector2(9.6, 8), Vector2(-6, 8)], c)
+			g.call([Vector2(-7, -9.4), Vector2(3, -9.4), Vector2(3, -6), Vector2(-7, -6)], lit)
+			f.call([Vector2(-6, 6.4), Vector2(9.4, 6.4), Vector2(9.6, 8), Vector2(-6, 8)], INK)
+		"stone": # headstone
+			g.call([Vector2(-6.5, 9), Vector2(-6.5, -3), Vector2(-4, -7.6), Vector2(0, -9), Vector2(4, -7.6), Vector2(6.5, -3), Vector2(6.5, 9)], c)
+			f.call([Vector2(-1.1, -6), Vector2(1.1, -6), Vector2(1.1, 5), Vector2(-1.1, 5)], INK)
+			f.call([Vector2(-3.6, -3.4), Vector2(3.6, -3.4), Vector2(3.6, -1.2), Vector2(-3.6, -1.2)], INK)
+			f.call([Vector2(-5.6, 8), Vector2(-5.6, -2.6), Vector2(-3.8, -6), Vector2(-3.8, 8)], lit)
+		"chase": # candle
+			g.call([Vector2(-7, 6), Vector2(7, 6), Vector2(5, 9.4), Vector2(-5, 9.4)], lit)
+			g.call([Vector2(-3, -1), Vector2(3, -2), Vector2(3.4, 6), Vector2(-3.4, 6)], c)
+			g.call([Vector2(0, -10), Vector2(2.8, -5), Vector2(0, -2), Vector2(-2.8, -5)], Pal.FLAME)
+		_: # a bone
+			g.call([Vector2(-6, 3.4), Vector2(3.4, -6), Vector2(6, -3.4), Vector2(-3.4, 6)], c)
+			for q: Vector2 in [Vector2(-7, 4), Vector2(-4, 7), Vector2(4, -7), Vector2(7, -4)]:
+				dot.call(q, 2.7, c)
+			f.call([Vector2(-4.6, 3.2), Vector2(3.2, -4.6), Vector2(4.2, -3.6), Vector2(-3.6, 4.2)], lit)

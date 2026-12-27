@@ -1,14 +1,14 @@
 class_name Hero
 extends Node3D
 const SK := {
-	"Q": {name = "GUTTER REAPER", cd = 5.0, desc = "DASH CLEAN THROUGH THEM"},
-	"W": {name = "GRAVE RISER", cd = 8.0, desc = "SWORDS ERUPT. HEAVY STAGGER"},
-	"E": {name = "SAINT'S REBUKE", cd = 5.0, desc = "COUNTER A BLUE GLOW HEAD-ON"},
-	"R": {name = "ENGINE REQUIEM", cd = 13.0, desc = "REV THE BLADE AND SPIN"},
-	"V": {name = "LAST RITES", cd = 1.0, desc = "NEEDS A FULL WRATH GAUGE"},
+	"Q": {name = "SIX FEET THROUGH", cd = 5.0, desc = "DASH CLEAN THROUGH THEM"},
+	"W": {name = "BONE ORCHARD", cd = 8.0, desc = "RIBS ERUPT. HEAVY STAGGER"},
+	"E": {name = "LANTERN OUT", cd = 5.0, desc = "COUNTER ANYTHING BLUE, HEAD-ON"},
+	"R": {name = "TURNING SOIL", cd = 13.0, desc = "GO ROUND UNTIL IT IS QUIET"},
+	"V": {name = "LAST RITES", cd = 1.0, desc = "NEEDS FULL WRATH"},
 }
-const HOT := Color(1.2, 0.42, 0.08)
-const COLD := Color(0.55, 0.85, 1.2)
+const HOT := Pal.HOT
+const COLD := Pal.COLD
 var rig := Rig.new()
 var cds := {"Q": 0.0, "W": 0.0, "E": 0.0, "R": 0.0, "V": 0.0}
 var pop := {"Q": 0.0, "W": 0.0, "E": 0.0, "R": 0.0, "V": 0.0}
@@ -57,7 +57,7 @@ var dodge_wait := 0.0
 var rites_t := 0.0          # LAST RITES is doing the killing
 var spin_t := 0.0
 var spin_tick := 0.0
-var saw: MeshInstance3D       # the disc of Engine Requiem
+var saw: MeshInstance3D       # the disc of the Requiem
 var look := 0                 # see arm()
 var bite := 0.0               # flares the disc when it cuts something
 var buf := ""
@@ -66,7 +66,7 @@ var dead := false
 var flash := 0.0
 var step_t := 0.0
 var wish := Vector3.ZERO    # WASD mode
-var scarves: Array = []
+var scarves: Array = []     # the ends of the scarf
 var scarf_mesh := ImmediateMesh.new()
 
 func _ready() -> void:
@@ -112,13 +112,13 @@ func arm(plus: int) -> void:
 	look = l
 	rig.j["w"].mesh = Art.blade(l)
 
-## Heat rising off a +3 or +5 blade: a few embers, never a cloud.
-func _smoulder(dt: float) -> void:
+## Sparks off a gilt edge: a few glints, never a cloud.
+func _glint(dt: float) -> void:
 	if look == 0 or not visible or randf() > dt * [0.0, 5.0, 14.0][look]:
 		return
 	var w: Transform3D = rig.j["w"].global_transform
 	G.fx._emit(G.fx.spk, w * Vector3(0, 0.05, randf_range(-1.9, -0.7)), Vector3(randf_range(-0.3, 0.3), randf_range(0.8, 1.8), randf_range(-0.3, 0.3)),
-		Color(1.3, 0.55, 0.12) if look == 1 else Color(1.4, 1.0, 0.5), 0.05, 0.02, 0.7, 0.8, -0.5)
+		HOT if look == 1 else Color.WHITE, 0.11, 0.04, 0.7, 0.8, -0.5)
 
 ## Reads the worn gear. Nothing is ever added on top, so swapping a piece is always clean.
 func recalc() -> void:
@@ -211,8 +211,8 @@ func attack(at: Vector3) -> void:
 			G.fx.chop(position + Vector3(0, 1.0, 0) + fwd() * 0.3, yaw, HOT, 2.6, 0.24)
 			G.fx.ring(q, HOT, 2.5, 0.3)
 			G.fx.crack(q, HOT, 1.7)
-			G.fx.chunks(q, Color(0.13, 0.12, 0.16, 0), 7, 7.0, 0.15)
-			G.fx.sparks(q, Color(1.3, 0.8, 0.2), 14, 10.0, Vector3.UP, 0.9)
+			G.fx.chunks(q, Pal.STONE, 7, 7.0, 0.15)
+			G.fx.sparks(q, Pal.SPARK, 14, 10.0, Vector3.UP, 0.9)
 			G.main.shake(0.3)
 			if _hit(G.circle(q, 1.9), 2.3, {w = 0.6, stag = 6.0, kb = 3.0, up = 5.0}):
 				G.main.hitstop(0.085))
@@ -282,7 +282,7 @@ func dash(at: Vector3) -> void:
 ## CINDER STEPS: whatever the dash passed through catches fire.
 func _burn(a: Vector3) -> void:
 	for i in 4:
-		G.main.after(0.04 + i * 0.045, func() -> void: G.fx.fire(position + Vector3(0, 0.2, 0), Color(0.9, 0.28, 0.04), 3, 0.7, 0.5, 1.2))
+		G.main.after(0.04 + i * 0.045, func() -> void: G.fx.puffs(position + Vector3(0, 0.2, 0), Pal.FLAME, 3, 0.7, 0.5, 1.2))
 	G.main.after(0.20, func() -> void:
 		var b := position
 		_hit(G.foes.filter(func(e): return not e.dead and Geometry3D.get_closest_point_to_segment(G.flat(e.position), a, b).distance_to(G.flat(e.position)) < 0.9 + e.radius), rules.dash_burn, {w = 0.3, stag = 2.0, kb = 0.5, from = a, burn = true}))
@@ -305,7 +305,7 @@ func flask() -> void:
 		var gain := max_hp * minf(1.0, 0.5 * flask_mul)
 		hp = minf(max_hp, hp + gain)
 		G.nums.word(position + Vector3(0, 2.2, 0), "+%d" % int(gain), 1, 0.8)
-		G.fx.sparks(position + Vector3(0, 0.8, 0), Color(1.2, 0.7, 0.15), 22, 4.0, Vector3.UP, 0.7, 0.07, 0.8)
+		G.fx.sparks(position + Vector3(0, 0.8, 0), HOT, 22, 4.0, Vector3.UP, 0.7, 0.07, 0.8)
 		G.fx.ring(position, HOT, 1.8, 0.4))
 
 # ------------------------------------------------------------------ skills
@@ -321,19 +321,18 @@ func _reaper() -> void:
 	G.fx.dust(position, 4, 0.7)
 	for i in 4:
 		G.main.after(0.02 + i * 0.045, func() -> void:
-			G.fx.sparks(position + Vector3(0, 0.1, 0), Color(1.3, 0.8, 0.2), 5, 9.0, -d + Vector3.UP * 0.5, 0.35))
+			G.fx.sparks(position + Vector3(0, 0.1, 0), Pal.SPARK, 5, 9.0, -d + Vector3.UP * 0.5, 0.35))
 	G.main.after(0.17, func() -> void:
 		var b := position
 		var n := G.foes.filter(func(e): return not e.dead and Geometry3D.get_closest_point_to_segment(G.flat(e.position), a, b + d * 1.2).distance_to(G.flat(e.position)) < 1.35 + e.radius)
 		# the wound arrives after him: one tear the length of the dash, and a furrow that stays hot
 		G.fx.rip(a + Vector3(0, 0.75, 0) - d * 0.6, b + Vector3(0, 0.75, 0) + d * 1.4, HOT, 0.95, 0.34)
 		G.fx.furrow(a, b + d * 1.2, HOT, 1.1, 2.0)
-		G.fx.light(a.lerp(b, 0.6) + Vector3(0, 1, 0), HOT, 5.0, 6.0, 0.25)
 		G.sfx.play("heavy", -3.0)
 		if n.size():
 			_hit(n, 3.4, {w = 0.7, stag = 9.0, kb = 1.0, up = 4.0, from = a})
 			for e in n.slice(0, 4):
-				G.fx.cut(e.chest(), Color(1.3, 0.8, 0.5), 0.8)
+				G.fx.cut(e.chest(), HOT, 1.2)
 			G.main.hitstop(0.10)
 			G.main.shake(0.35)
 			G.main.split(0.5))
@@ -357,11 +356,10 @@ func _grave() -> void:
 				for s in 1 + i / 2:
 					var q := p + Vector3(-d.z, 0, d.x) * (s - i / 2 * 0.5) * 0.95
 					G.fx.spike(q, PI * 0.25, randf_range(0.85, 1.05) + i * 0.17) # broad side to the camera
-					G.fx.chunks(q, Color(0.13, 0.12, 0.16, 0), 3, 7.0, 0.15)
+					G.fx.chunks(q, Pal.STONE, 3, 7.0, 0.15)
 				G.fx.dust(p, 2, 0.7)
-				if i == 5: # the row that counts: tallest swords, the only shock ring
+				if i == 5: # the row that counts: tallest rib, the only shock ring
 					G.fx.ring(p, HOT, 3.2, 0.35)
-					G.fx.light(p + Vector3(0, 1.2, 0), HOT, 5.0, 6.0, 0.3)
 				G.sfx.play("clang", -9.0)
 				if _hit(G.circle(p, 1.35 + i * 0.12), 1.7, {w = 0.55, stag = 8.0, kb = 0.6, up = 7.5}):
 					G.main.hitstop(0.035)
@@ -380,7 +378,6 @@ func _rebuke() -> void:
 		G.fx.halo(p + fwd() * 0.6 + Vector3(0, 0.75, 0), yaw, COLD, 2.1, 0.36)
 		G.fx.crack(position + fwd() * 1.6, COLD, 1.5, 1.1)
 		G.fx.sparks(p, COLD, 14, 14.0, fwd(), 0.35)
-		G.fx.light(p + Vector3(0, 0.8, 0), COLD, 2.5, 5.0, 0.2)
 		if _hit(G.cone(position, yaw, 2.7, 130), 2.6, {w = 0.6, stag = 12.0, kb = 8.0, up = 3.0, counter = true}):
 			G.main.hitstop(0.09)
 			G.main.shake(0.35))
@@ -392,7 +389,7 @@ func _requiem() -> void:
 	rig.play("spin")
 	rig.param("heat", 2.2)
 	G.sfx.play("engine", -3.0)
-	saw = G.fx.saw(position + Vector3(0, 0.95, 0), HOT, 3.2, 1.62)
+	saw = G.fx.whirl(position + Vector3(0, 0.95, 0), HOT, 3.2, 1.62)
 
 func _spin(dt: float) -> void:
 	spin_t -= dt
@@ -404,7 +401,7 @@ func _spin(dt: float) -> void:
 	if spin_tick <= 0:
 		spin_tick = 0.098
 		var o := Vector3(sin(rotation.y), 0, cos(rotation.y))
-		G.fx.sparks(position + o * 2.7 + Vector3(0, 0.15, 0), Color(1.3, 0.8, 0.2), 6, 10.0, o.cross(Vector3.UP) + Vector3.UP * 0.35, 0.3)
+		G.fx.sparks(position + o * 2.7 + Vector3(0, 0.15, 0), Pal.SPARK, 6, 10.0, o.cross(Vector3.UP) + Vector3.UP * 0.35, 0.3)
 		G.sfx.play("slash", -10.0)
 		if _hit(G.circle(position, 3.1), 0.85, {w = 0.26, stag = 2.2, kb = -1.2}):
 			G.main.hitstop(0.018)
@@ -427,7 +424,7 @@ func _spin(dt: float) -> void:
 			if _hit(G.circle(position, 3.7), 3.6, {w = 0.85, stag = 12.0, kb = 7.0, up = 7.0}):
 				G.main.hitstop(0.11))
 
-## Awakening: the world drops to three colours while the blade works.
+## Awakening: three inks, while the spade works.
 func _rites(at: Vector3) -> void:
 	wrath = 0
 	lock = 2.2
@@ -452,7 +449,7 @@ func _rites(at: Vector3) -> void:
 			var o := Vector3(cos(a), 0, sin(a))
 			position = c - o * 4.0
 			var side := Vector3(-o.z, 0, o.x) * randf_range(-2.5, 2.5) + Vector3(0, randf_range(0.5, 1.6), 0)
-			G.fx.rip(c + side - o * 6.5, c + side + o * 6.5, Color(1.3, 1.2, 1.0), randf_range(0.35, 0.7), 0.24)
+			G.fx.rip(c + side - o * 6.5, c + side + o * 6.5, Pal.SPARK, randf_range(0.35, 0.7), 0.24)
 			G.sfx.play("slash", -6.0)
 			G.main.shake(0.25)
 			_hit(G.circle(c, 6.3), 1.5, {w = 0.4, stag = 4.0, kb = -0.6, up = 2.0}))
@@ -465,11 +462,11 @@ func _rites(at: Vector3) -> void:
 	G.main.after(1.81, func() -> void: G.fx.fall(c, PI * 0.25, 2.9, 0.14, 0.95))
 	G.main.after(1.95, func() -> void:
 		G.main.ink(0.0)
-		G.main.flash(Color(1, 0.9, 0.7), 0.9)
+		G.main.flash(Pal.CREAM, 0.9)
 		G.main.shake(1.0)
 		G.main.split(1.0)
 		G.sfx.play("boom", 2.0)
-		# one sword, one pillar of light, and an upside-down cross burned into the stone
+		# one stone, one shaft of light, and a cross dug into the ground
 		var u := Vector3(1, 0, 1).normalized()
 		G.fx.beam(c, HOT, 1.9, 16.0, 0.55)
 		G.fx.boom(c, 3.6)
@@ -495,7 +492,7 @@ func wound(a: float, from: Vector3) -> bool:
 	G.main.shake(0.45)
 	G.main.hitstop(0.06)
 	G.sfx.play("hurt", -3.0)
-	G.fx.blood(position + Vector3(0, 1, 0), G.flat(position - from).normalized(), 10)
+	G.fx.sparks(position + Vector3(0, 1, 0), Pal.BLOOD, 12, 8.0, G.flat(position - from).normalized() + Vector3.UP * 0.4, 0.7, 0.09)
 	if lock <= 0 and spin_t <= 0:
 		rig.play("hurt")
 		lock = 0.18
@@ -510,7 +507,7 @@ func wound(a: float, from: Vector3) -> bool:
 	return true
 
 func _process(dt: float) -> void:
-	_smoulder(dt)
+	_glint(dt)
 	for k in cds:
 		var b: float = cds[k]
 		cds[k] = maxf(0, b - dt)
@@ -567,7 +564,7 @@ func _process(dt: float) -> void:
 			step_t += dt
 			if step_t > 0.13:
 				step_t = 0
-				G.fx.sparks(position - fwd() * 1.1 + Vector3(0, 0.05, 0), Color(1.3, 0.75, 0.2), 2, 3.5, -fwd() + Vector3.UP * 0.5, 0.4, 0.05, 0.25)
+				G.fx.sparks(position - fwd() * 1.1 + Vector3(0, 0.05, 0), Pal.SPARK, 2, 3.5, -fwd() + Vector3.UP * 0.5, 0.4, 0.05, 0.25)
 				if randf() < 0.4:
 					G.fx.dust(position, 1, 0.35)
 	if spin_t <= 0:
@@ -582,20 +579,20 @@ func _scarf(dt: float) -> void:
 	scarf_mesh.clear_surfaces()
 	if not visible or dt <= 0:
 		return
-	var tr: Transform3D = rig.j.torso.global_transform
+	var tr: Transform3D = rig.j.head.global_transform
 	var t := Time.get_ticks_msec() * 0.001
 	scarf_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for s in 2:
 		var pts: Array = scarves[s][0]
 		var old: Array = scarves[s][1]
-		var anchor := tr * Vector3(-0.10 + s * 0.20, 0.60, 0.26)
+		var anchor: Vector3 = rig.j.head.global_transform * Vector3(0.06 - 0.12 * s, -0.04, 0.22)
 		if pts[0].distance_to(anchor) > 3.0:
 			for i in 9:
 				pts[i] = anchor
 				old[i] = anchor
 		pts[0] = anchor
 		var bk := tr.basis.z.normalized()
-		var seg := 0.17 + s * 0.03
+		var seg := 0.125 - 0.02 * s
 		for i in range(1, 9):
 			var v: Vector3 = (pts[i] - old[i]) * 0.90
 			old[i] = pts[i]
@@ -606,20 +603,22 @@ func _scarf(dt: float) -> void:
 			for i in range(1, 9):
 				var d: Vector3 = pts[i] - pts[i - 1]
 				pts[i] = pts[i - 1] + d.normalized() * seg if d.length() > 0.001 else pts[i - 1] + bk * seg
-		var side := tr.basis.x.normalized() * 0.5 + Vector3(0, 0.6, 0)
+		var side := Vector3(0, 1.0, 0) + tr.basis.x.normalized() * 0.25
 		for i in 8:
 			var a: Vector3 = pts[i]
 			var b: Vector3 = pts[i + 1]
 			var dir := (b - a).normalized()
 			var n := dir.cross(side).normalized()
 			var wv := n.cross(dir).normalized()
-			var wa := 0.13 + 0.03 * sin(i * 1.3)
-			var wb := 0.13 + 0.03 * sin((i + 1) * 1.3)
-			if i == 7:
-				wb = 0.02
-			var fold := sin(t * 6.0 - i * 1.1 + s * 2.0)
-			var c := Color("d63a2a") if fold > 0.45 else (Color("ab1c22") if fold > -0.35 else Color("7a0f1c"))
-			scarf_mesh.surface_set_color(c)
-			for q: Vector3 in [a - wv * wa, a + wv * wa, b - wv * wb, a + wv * wa, b + wv * wb, b - wv * wb]:
-				scarf_mesh.surface_add_vertex(q)
+			var wa := 0.075 + 0.006 * i
+			var wb := 0.075 + 0.006 * (i + 1)
+			var fold := sin(t * 6.0 - i * 1.1)
+			var c := Pal.YEL if fold > -0.2 else Pal.YEL2
+			for lay in 2: # a wider strip of ink underneath makes the outline
+				var e := 0.026 * (1 - lay)
+				var up := (G.cam.global_basis.z * 0.02) * lay
+				scarf_mesh.surface_set_color(c if lay else Pal.INK)
+				var tip := dir * e
+				for q: Vector3 in [a - wv * (wa + e) - tip, a + wv * (wa + e) - tip, b - wv * (wb + e) + tip, a + wv * (wa + e) - tip, b + wv * (wb + e) + tip, b - wv * (wb + e) + tip]:
+					scarf_mesh.surface_add_vertex(q + up)
 	scarf_mesh.surface_end()

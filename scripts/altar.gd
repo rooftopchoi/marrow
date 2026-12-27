@@ -1,10 +1,9 @@
 class_name Altar
 extends Control
-## Bottom of the HUD: health, skills, Wrath, dashes and flasks as one piece. Reads Hero, changes nothing.
+## Bottom of the HUD: health over five plates, teeth for the dashes, bottles for the flasks. Reads Hero, changes nothing.
 const SIZE := Vector2(272, 64)
-const AT := {"Q": Vector2(-62, 32), "W": Vector2(-33, 30), "E": Vector2(33, 30), "R": Vector2(62, 32)}
-const BONE := Color("dfcfa8")
-const DIM := Color("8d8478")
+const AT := {"Q": Vector2(-60, 42), "W": Vector2(-30, 42), "E": Vector2(0, 42), "R": Vector2(30, 42), "V": Vector2(60, 42)}     # the same in altar.gdshader
+const DIM := Color("a08c7c")
 var mat := ShaderMaterial.new()
 var words := Control.new()
 var vpop := 0.0
@@ -14,7 +13,6 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	show_behind_parent = true
 	mat.shader = load("res://shaders/altar.gdshader")
-	mat.set_shader_parameter("noise_t", Art.noise)
 	mat.set_shader_parameter("size", SIZE)
 	material = mat
 	size = SIZE
@@ -22,30 +20,6 @@ func _ready() -> void:
 	words.mouse_filter = MOUSE_FILTER_IGNORE
 	words.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	words.draw.connect(_words)
-	_forge()
-
-## The iron never changes, so it is painted once at high resolution.
-func _forge() -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	var vp := SubViewport.new()
-	vp.size = Vector2i(SIZE * 6)
-	vp.disable_3d = true
-	vp.transparent_bg = true
-	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	var r := ColorRect.new()
-	r.size = vp.size
-	var m: ShaderMaterial = mat.duplicate()
-	m.set_shader_parameter("bake", true)
-	r.material = m
-	vp.add_child(r)
-	add_child(vp)
-	await RenderingServer.frame_post_draw
-	await RenderingServer.frame_post_draw
-	var im := vp.get_texture().get_image()
-	im.generate_mipmaps()
-	mat.set_shader_parameter("iron_t", ImageTexture.create_from_image(im))
-	vp.queue_free()
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, SIZE), Color.WHITE)
@@ -61,6 +35,7 @@ func _process(dt: float) -> void:
 	var pop := Vector4.ZERO
 	var i := 0
 	for k: String in AT:
+		if k == "V": break
 		cd[i] = clampf(h.cds[k] / (Hero.SK[k].cd * h.cdr), 0, 1)
 		pop[i] = h.pop[k]
 		i += 1
@@ -86,12 +61,12 @@ func _words() -> void:
 	var i := 0
 	for k: String in AT:
 		var p: Vector2 = AT[k] + Vector2(cx, 0)
-		var cd: float = h.cds[k]
+		var cd: float = h.cds[k] if k != "V" else 0.0
 		if cd > 0:
-			Ink.text(words, p + Vector2(0, -6.5), str(ceili(cd)), 12.0, Color("fff2d2"), 1)
-		Ink.text(words, p + Vector2(0, 11.5), str(i + 1) if G.main.wasd else k, 6.6, BONE if cd <= 0 else DIM, 1)
+			Ink.text(words, p + Vector2(0, -6.0), str(ceili(cd)), 12.0, Pal.CREAM, 1)
+		var ready := cd <= 0 and (k != "V" or h.wrath >= 100)
+		Ink.text(words, p + Vector2(10.5, 8.0), str(i + 1) if G.main.wasd and k != "V" else k, 6.8, Pal.CREAM if ready else DIM, 1)
 		i += 1
-	Ink.text(words, Vector2(cx, 40.0), "V", 6.6, Color("ffd98a") if h.wrath >= 100 else DIM, 1)
-	Ink.text(words, Vector2(cx, 51.3), "%s / %s" % [G.commas(int(h.hp)), G.commas(int(h.max_hp))], 5.6, Color("f4e6cc"), 1)
-	Ink.text(words, Vector2(cx - 91, 44.6), "SPACE", 4.6, DIM, 1)
-	Ink.text(words, Vector2(cx + 95, 45.4), "F", 5.2, DIM, 1)
+	Ink.text(words, Vector2(cx, 12.6), "%s / %s" % [G.commas(int(h.hp)), G.commas(int(h.max_hp))], 6.2, Pal.CREAM, 1)
+	Ink.text(words, Vector2(cx - 92, 51.0), "SPACE", 5.0, DIM, 1)
+	Ink.text(words, Vector2(cx + 95, 51.6), "F", 5.4, DIM, 1)

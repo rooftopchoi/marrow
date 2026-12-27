@@ -1,9 +1,9 @@
 class_name Rig
 extends Node3D
 ## One skeleton for every humanoid. Poses are sparse dictionaries of joint euler angles;
-## sampling is quantised to STEP fps so motion reads as drawn frames, not tweening.
+## sampling is quantised to STEP fps so motion reads as drawn frames, not tweening. Rules never read a pose.
 const JOINTS := ["hips", "torso", "head", "ar", "fr", "w", "al", "fl", "lr", "sr", "ll", "sl"]
-const STEP := 20.0
+const STEP := 14.0
 const POSES := {
 	# --- shared stances ("p" = hip offset)
 	"hero_idle": {p = Vector3(0, -0.05, 0), torso = Vector3(-7, 22, 0), head = Vector3(2, -20, 0), ar = Vector3(-18, 0, 20), fr = Vector3(16, 0, 0), w = Vector3(-146, 0, 0), al = Vector3(20, 0, -14), fl = Vector3(52, 0, 0), lr = Vector3(-14, 0, 8), sr = Vector3(-16, 0, 0), ll = Vector3(26, 0, -8), sl = Vector3(-34, 0, 0)},
@@ -77,6 +77,10 @@ var tick := 0.0
 var run := 0.0
 var stride := 40.0
 var seedt := 0.0
+
+## Models are drawn at different sizes; this brings each to the size the rules expect.
+static func size(kind: String) -> float:
+	return {"thug": 0.92, "gunner": 0.94, "brute": 0.92, "boss": 0.50}.get(kind, 1.0)
 
 func setup(d: Dictionary, idle_pose: String) -> void:
 	idle = idle_pose

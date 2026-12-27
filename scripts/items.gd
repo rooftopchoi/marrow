@@ -6,7 +6,7 @@ const PATH := "res://data/items.json"
 const SLOTS := ["blade", "helm", "armour", "gauntlets", "boots"]
 const RARITY := ["common", "rare", "epic", "legendary"]
 ## Name, colour, and how much more the piece's main stat is worth.
-const RAR := [["COMMON", Color("b9bfd0"), 1.0], ["RARE", Color("4a8cff"), 1.10], ["EPIC", Color("ab74dc"), 1.22], ["LEGENDARY", Color("fb9a24"), 1.36]]
+const RAR := [["COMMON", Color("d9c7a4"), 1.0], ["RARE", Color("5cb4ff"), 1.10], ["EPIC", Color("c48cff"), 1.22], ["LEGENDARY", Color("ff9a2e"), 1.36]]
 const KINDS := ["material", "stone", "chase", "gear"]   # all but gear are kept as counts
 const SOURCES := ["chest", "forge", "salvage", "both", "deed"]
 ## What a chase item's deed may ask for; Main.deeds() supplies the numbers.

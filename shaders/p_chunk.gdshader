@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode skip_vertex_transform;
+render_mode unshaded, skip_vertex_transform, fog_disabled;
 uniform float now = 0.0;
 void vertex() {
 	vec3 p0 = MODEL_MATRIX[3].xyz;
@@ -23,4 +23,9 @@ void vertex() {
 		NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
 	}
 }
-void fragment() { ALBEDO = COLOR.rgb; ROUGHNESS = 0.7; EMISSION = COLOR.rgb * (0.25 + COLOR.a); }
+#include "lamp.gdshaderinc"
+void fragment() {
+	vec3 c = lin(COLOR.rgb);
+	float up = dot(NORMAL, normalize((VIEW_MATRIX * vec4(0.66, 0.72, -0.21, 0.0)).xyz));
+	ALBEDO = c * mix(SHADE, vec3(1.0), step(0.22, up));
+}

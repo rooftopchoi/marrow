@@ -1,6 +1,6 @@
 class_name Chest
 extends Node3D
-## The reliquary left by a dead boss. It throws its loot on the floor, then the way down appears.
+## The toothed coffer the Hand leaves behind. It throws its loot on the floor, then the way down appears.
 const REACH := 2.3
 const GRAB := 1.1            # how close the hero must be to pick something up
 var opened := false
@@ -46,7 +46,7 @@ func open() -> void:
 	G.sfx.play("break", -4.0)
 	G.sfx.play("bell", -6.0)
 	G.main.shake(0.5)
-	G.main.flash(Color(1, 0.85, 0.5), 0.35)
+	G.main.flash(Pal.CREAM, 0.35)
 	G.fx.boom(position, 1.6)
 	G.fx.ring(position, Hero.HOT, 4.0, 0.5)
 	var left: Array = G.bag.owed.duplicate()

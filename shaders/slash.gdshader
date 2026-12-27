@@ -1,25 +1,24 @@
 shader_type spatial;
 render_mode unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
+#include "lamp.gdshaderinc"
+// One swing: a fat white crescent, a coloured stripe down it, and an ink edge as thick as a finger.
 uniform sampler2D noise_t : repeat_enable, filter_linear;
 instance uniform vec4 tint = vec4(1.0);
 instance uniform float prog = 0.0;
 void fragment() {
-	// one stroke of steel: razor lip, brushed streaks along the swing, a tail that tears apart
-	float head = smoothstep(0.0, 0.42, prog) * 1.25;
-	float tail = smoothstep(0.18, 1.0, prog) * 1.15 - 0.10;
+	float head = smoothstep(0.0, 0.40, prog) * 1.25;
+	float tail = smoothstep(0.34, 1.0, prog) * 1.15 - 0.10;
 	float along = clamp((UV.x - tail) / max(head - tail, 0.02), 0.0, 1.0) * step(UV.x, head);
-	float ends = smoothstep(0.0, 0.16, UV.x) * smoothstep(1.0, 0.90, UV.x);
-	float st = texture(noise_t, vec2(UV.x * 0.16 - prog * 0.10 + tint.a, UV.y * 1.15)).r;
-	float fine = texture(noise_t, vec2(UV.x * 0.30 + tint.a, UV.y * 3.1)).r;
-	float thick = along * ends;                                  // the stroke fattens toward the blade
-	float inner = 1.0 - UV.y;
-	float body = smoothstep(thick * 0.95 + 0.02, thick * 0.30, inner + (st - 0.5) * 0.75 * (0.35 + prog));
+	float ends = smoothstep(0.0, 0.16, UV.x) * smoothstep(1.0, 0.92, UV.x);
+	float thick = along * ends;
+	float y = 1.0 - UV.y;                                       // 0 at the outer edge
 	float aa = fwidth(UV.y);
-	float lip = smoothstep(0.90 - aa, 0.94, UV.y) * smoothstep(0.05, 0.45, thick);
-	float rim = smoothstep(0.55, 1.0, UV.y);
-	vec3 c = mix(tint.rgb * 0.22, tint.rgb, smoothstep(0.15, 0.85, UV.y * (0.55 + 0.75 * fine)));
-	c = mix(c, tint.rgb * 1.5 + 0.25, rim * smoothstep(0.52, 0.68, fine) * 0.8);
-	c = mix(c, vec3(1.55, 1.48, 1.32), lip);
-	ALBEDO = c;
-	ALPHA = clamp(max(body * mix(0.35, 0.95, rim), lip) * (1.0 - smoothstep(0.75, 1.0, prog)), 0.0, 1.0) * step(0.004, along);
+	float dry = (texture(noise_t, vec2(UV.x * 0.35 + tint.a, UV.y * 1.6)).r - 0.5) * (1.0 - along) * 0.9;     // the tail breaks up like a dry brush
+	float w = thick * 0.80;
+	float body = step(y + dry * 0.4, w) * step(-0.05, thick - abs(dry) * 0.6);
+	float pen = max(step(abs(y - w), 0.045 + aa) * step(0.03, thick), step(y, 0.05 + aa) * step(0.02, thick));
+	float s = y / max(w, 0.01);
+	vec3 t = lin(tint.rgb);
+	ALBEDO = pen > 0.5 ? INK : (s > 0.42 && s < 0.74 ? t : (s > 0.80 && s < 0.88 ? INK : CREAM));
+	ALPHA = max(body, pen) * step(0.004, along);
 }

@@ -1,12 +1,13 @@
 class_name Fx
 extends Node3D
-## Sprite-style VFX: hard edges and flat colour bands, no soft gradients.
+## Everything that moves for a moment: ink, bone white and one colour. Nothing glows or fades, but a hard blow lights the street.
 class Pool:
 	var mm: MultiMesh
 	var mat: ShaderMaterial
 	var i := 0
 	var cap := 0
 
+const ZONES := [3, 4, 5, 9, 11]      # what is about to hurt; see ground.gdshader
 var now := 1.0
 var spk: Pool
 var puf: Pool
@@ -15,12 +16,10 @@ var live: Array = []        # [node, t, life, grow, basis]
 var spikes: Array = []
 var stains: Array = []
 var mats := {}
-var lights: Array[OmniLight3D] = []
-var li := 0
 var arcs := {}
 var plane := PlaneMesh.new()
 var cyl := CylinderMesh.new()
-var rain: MultiMeshInstance3D
+var wind: MultiMeshInstance3D
 var star_t := 0.0
 var star_n := 0
 var falls: Array = []
@@ -30,10 +29,8 @@ func _mat(n: String) -> ShaderMaterial:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/%s.gdshader" % ("ground" if n == "mark" else n))
 		m.render_priority = {"ground": 20, "mark": -10}.get(n, 0)
-		if n != "p_spark" and n != "p_chunk" and n != "rain":
+		if not n.begins_with("p_") and n != "wind":
 			m.set_shader_parameter("noise_t", Art.noise)
-		if n in ["ground", "mark"]:
-			m.set_shader_parameter("cells_t", Art.cells)
 		mats[n] = m
 	return mats[n]
 
@@ -62,8 +59,7 @@ func _ready() -> void:
 	var q := QuadMesh.new()
 	puf = _pool("p_puff", q, 500)
 	spk = _pool("p_spark", q, 2200)
-	var bx := BoxMesh.new()
-	chk = _pool("p_chunk", bx, 500)
+	chk = _pool("p_chunk", _chip(), 500)
 	plane.size = Vector2(2, 2)
 	cyl.top_radius = 1.0
 	cyl.bottom_radius = 1.0
@@ -72,30 +68,26 @@ func _ready() -> void:
 	cyl.cap_bottom = false
 	cyl.radial_segments = 20
 	cyl.rings = 1
-	for i in 7:
-		var l := OmniLight3D.new()
-		l.visible = false
-		l.omni_attenuation = 0.8
-		add_child(l)
-		lights.append(l)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.mesh = q
-	mm.instance_count = 420
+	mm.instance_count = 60
 	mm.custom_aabb = AABB(Vector3(-60, -5, -60), Vector3(120, 60, 120))
-	for i in 420:
+	for i in 60:
 		mm.set_instance_transform(i, Transform3D.IDENTITY)
 		mm.set_instance_custom_data(i, Color(randf(), randf(), randf(), randf()))
-	rain = MultiMeshInstance3D.new()
-	rain.multimesh = mm
-	rain.material_override = _mat("rain")
-	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(rain)
+	wind = MultiMeshInstance3D.new()
+	wind.multimesh = mm
+	wind.material_override = _mat("wind")
+	wind.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(wind)
 
-func weather(embers: bool) -> void:
-	rain.multimesh.visible_instance_count = 110 if embers else 420
-	_mat("rain").set_shader_parameter("embers", 1.0 if embers else 0.0)
+## A splinter of bone.
+func _chip() -> Mesh:
+	var k := Kit.new()
+	k.mat(Color.WHITE, 0, 1).box(Vector3.ZERO, Vector3(0.62, 0.5, 0.95), 0.10, Vector2(0.7, 0.85))
+	return k.mesh(null)
 
 func _emit(p: Pool, pos: Vector3, vel: Vector3, col: Color, s0: float, s1: float, life: float, drag := 0.0, grav := 0.0, stretch := 0.0) -> void:
 	var i := p.i
@@ -108,40 +100,34 @@ static func rdir() -> Vector3:
 	return Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized()
 
 func sparks(pos: Vector3, col: Color, count := 10, speed := 9.0, dir := Vector3.UP, spread := 1.0, size := 0.06, life := 0.4) -> void:
-	for i in count:
+	for i in ceili(count * 0.7):
 		var v := (dir + rdir() * spread).normalized() * speed * randf_range(0.35, 1.25)
-		_emit(spk, pos, v, col, size * randf_range(0.7, 1.4), 0.02, life * randf_range(0.5, 1.2), 3.0, 16.0, 0.04)
+		_emit(spk, pos, v, col, size * randf_range(1.5, 2.6), 0.03, life * randf_range(0.5, 1.2), 3.0, 16.0, 0.045)
 
+## Where a blow lands: a white star in black splinters. One swing through a crowd shows a few, not one per foe.
 func star(pos: Vector3, col: Color, r := 1.0) -> void:
-	# impact flash: a fat dot plus radial needles, like an arcade hit-spark.
-	# One swing through a crowd shows a few, not one per foe.
 	if now - star_t > 0.07:
 		star_t = now
 		star_n = 0
 	star_n += 1
 	if star_n > 4:
 		return
-	r *= 1.0 - 0.13 * star_n
-	_emit(spk, pos, Vector3.ZERO, Color(1.4, 1.35, 1.2), r * 0.75, r * 0.2, 0.09)
-	for i in 7:
-		var a := i * TAU / 7.0 + randf() * 0.5
-		var d: Vector3 = G.cam.global_basis.x * cos(a) + G.cam.global_basis.y * sin(a)
-		_emit(spk, pos + d * r * 0.2, d * r * randf_range(5, 10), col, 0.09 * r, 0.03, 0.13, 6.0, 0, 0.09)
+	r *= 1.30 - 0.14 * star_n
+	light(pos, 3.4 + r * 2.0)
+	var b := G.cam.global_basis
+	_holy(3, Transform3D(Basis(b.x, b.z, -b.y) * Basis(Vector3.UP, randf() * TAU) * Basis.from_scale(Vector3.ONE * r), pos + b.z * 0.9), col, 0.14 + 0.04 * r)
 
-func fire(pos: Vector3, col: Color, count := 5, size := 1.0, life := 0.6, speed := 2.0) -> void:
+## Smoke, thrown outwards.
+func puffs(pos: Vector3, col: Color, count := 5, size := 1.0, life := 0.6, speed := 2.0) -> void:
 	for i in count:
 		var o := rdir()
-		_emit(puf, pos + o * size * 0.25, Vector3(o.x * speed, absf(o.y) * speed * 0.9 + 0.5, o.z * speed), Color(col, 1.0), size * randf_range(0.6, 1.0), size * randf_range(1.2, 1.9), life * randf_range(0.7, 1.2), 3.0, -1.0)
+		_emit(puf, pos + o * size * 0.25, Vector3(o.x * speed, absf(o.y) * speed * 0.9 + 0.5, o.z * speed), col, size * randf_range(0.6, 1.0), size * randf_range(1.0, 1.5), life * randf_range(0.7, 1.2), 3.0, -1.0)
 
-func flame(pos: Vector3, size: float) -> void:
-	_emit(puf, pos + Vector3(randf_range(-0.12, 0.12), 0, randf_range(-0.12, 0.12)), Vector3(0, randf_range(1.2, 2.2), 0), Color(0.95, 0.32, 0.05, 1), size, size * 0.4, randf_range(0.35, 0.6), 0.5)
-	if randf() < 0.3:
-		_emit(spk, pos, Vector3(randf_range(-0.6, 0.6), randf_range(2, 4), randf_range(-0.6, 0.6)), Color(1.2, 0.6, 0.1), 0.05, 0.03, 0.9, 0.8, -0.5)
-
-func dust(pos: Vector3, count := 3, size := 0.5, col := Color(0.12, 0.11, 0.14)) -> void:
-	for i in count:
+## Bone dust kicked up from the ground.
+func dust(pos: Vector3, count := 3, size := 0.5, col := Pal.DUST) -> void:
+	for i in ceili(count * 0.7):
 		var o := rdir()
-		_emit(puf, pos + Vector3(o.x * 0.2, 0.1, o.z * 0.2), Vector3(o.x * 1.8, randf_range(0.3, 1.0), o.z * 1.8), Color(col, 0.0), size * 0.6, size * 1.5, randf_range(0.35, 0.6), 3.0)
+		_emit(puf, pos + Vector3(o.x * 0.2, 0.1, o.z * 0.2), Vector3(o.x * 1.8, randf_range(0.3, 1.0), o.z * 1.8), col, size * 0.6, size * 1.2, randf_range(0.35, 0.6), 3.0)
 
 func chunks(pos: Vector3, col: Color, count := 6, speed := 6.0, size := 0.15) -> void:
 	for i in count:
@@ -151,7 +137,7 @@ func chunks(pos: Vector3, col: Color, count := 6, speed := 6.0, size := 0.15) ->
 func inward(pos: Vector3, col: Color, count := 12, radius := 3.0, life := 0.35) -> void:
 	for i in count:
 		var o := rdir()
-		_emit(spk, pos + o * radius, -o * radius / life, col, 0.07, 0.04, life, 0, 0, 0.05)
+		_emit(spk, pos + o * radius, -o * radius / life, col, 0.13, 0.08, life, 0, 0, 0.05)
 
 func _shape(mesh: Mesh, mat: String, xf: Transform3D, col: Color, life: float, grow := 0.0) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
@@ -166,13 +152,18 @@ func _shape(mesh: Mesh, mat: String, xf: Transform3D, col: Color, life: float, g
 	return m
 
 func ground(kind: int, pos: Vector3, r: float, col: Color, life: float, yaw := 0.0, arg := 0.0, len2 := 0.0) -> MeshInstance3D:
-	var y := 0.03 + randf() * 0.02 + (0.03 if kind in [3, 4, 5, 9] else 0.0)
+	var y := 0.03 + randf() * 0.02 + (0.03 if kind in ZONES else 0.0)
 	var b := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(r, 1, len2 if len2 > 0 else r))
 	# danger zones live on "ground", which draws after everything else; our own marks go under them
-	var m := _shape(plane, "ground" if kind in [3, 4, 5, 7, 9] else "mark", Transform3D(b, Vector3(pos.x, y, pos.z)), Color(col, randf()), life)
+	var m := _shape(plane, "ground" if kind in ZONES or kind == 7 else "mark", Transform3D(b, Vector3(pos.x, y, pos.z)), Color(col, randf()), life)
 	m.set_instance_shader_parameter("kind", kind)
 	m.set_instance_shader_parameter("arg", arg)
 	return m
+
+## A blow is also a lamp, for a moment.
+func light(pos: Vector3, r: float, life := 0.2) -> void:
+	if G.room:
+		G.room.flash(pos, r, life)
 
 func ring(pos: Vector3, col: Color, r := 3.0, life := 0.4) -> void:
 	ground(0, pos, r, col, life, 0.0, minf(1.0, 3.2 / r))
@@ -180,7 +171,7 @@ func ring(pos: Vector3, col: Color, r := 3.0, life := 0.4) -> void:
 func crack(pos: Vector3, col: Color, r := 2.0, life := 2.6) -> void:
 	ground(1, pos, r, col, life)
 
-func stain(pos: Vector3, r: float, col := Color(0.20, 0.010, 0.018)) -> void:
+func puddle(pos: Vector3, r: float, col := Pal.STAIN) -> void:
 	var m := ground(6, pos, r, col, 1e9, randf() * TAU)
 	stains.append(m)
 	if stains.size() > 70:
@@ -188,21 +179,32 @@ func stain(pos: Vector3, r: float, col := Color(0.20, 0.010, 0.018)) -> void:
 		if is_instance_valid(o):
 			o.queue_free()
 
-func blood(pos: Vector3, dir: Vector3, n := 8, force := 1.0) -> void:
-	for i in n:
+## Nobody here has any blood left. What comes out is ink.
+func spill(pos: Vector3, dir: Vector3, n := 8, force := 1.0) -> void:
+	for i in ceili(n * 0.6):
 		var v := (dir + rdir() * 0.8 + Vector3.UP * 0.5) * randf_range(2, 7) * force
-		_emit(spk, pos, v, Color(0.50, 0.012, 0.03), randf_range(0.05, 0.13), 0.05, randf_range(0.35, 0.7), 1.0, 18.0, 0.03)
-	if randf() < 0.5:
-		stain(G.flat(pos) + dir * randf_range(0.2, 1.4) * force, randf_range(0.35, 0.9))
+		_emit(spk, pos, v, Pal.INK if i % 3 else Pal.CREAM, randf_range(0.12, 0.24), 0.08, randf_range(0.35, 0.7), 1.0, 18.0, 0.02)
+	if n > 6:
+		chunks(pos, Pal.STONE, 2, 5.0 * force, 0.14)
+	if randf() < 0.4:
+		puddle(G.flat(pos) + dir * randf_range(0.2, 1.4) * force, randf_range(0.35, 0.8))
 
-func gib(pos: Vector3, r := 1.0) -> void:
-	chunks(pos, Color(0.32, 0.02, 0.03, 0.2), int(9 * r), 8.0, 0.15 * r)
-	chunks(pos, Color(0.55, 0.47, 0.36, 0.1), int(5 * r), 7.0, 0.11 * r)
-	for i in int(5 * r):
-		var o := rdir()
-		_emit(puf, pos + o * 0.2, o * 2.5, Color(0.34, 0.012, 0.025, 0.0), 0.5 * r, 1.1 * r, randf_range(0.2, 0.4), 4.0)
-	blood(pos, Vector3.UP * 0.6, int(16 * r), 1.3)
-	stain(G.flat(pos), 1.3 * r)
+func shatter(pos: Vector3, r := 1.0) -> void:
+	chunks(pos, Pal.BONE, int(8 * r), 8.0, 0.24 * r)
+	chunks(pos, Pal.WAX, int(4 * r), 7.0, 0.17 * r)
+	chunks(pos, Pal.CLOTH[randi() % 4], int(4 * r), 7.0, 0.20 * r)
+	chunks(pos, Pal.PULP, int(2 * r), 7.0, 0.16 * r)
+	puffs(pos, Pal.INK, int(3 * r), 0.6 * r, 0.35, 2.5)
+	spill(pos, Vector3.UP * 0.6, int(14 * r), 1.3)
+	puddle(G.flat(pos), 1.2 * r)
+
+## The lights go out for three seconds, except round these places. The danger drawing asks where they are.
+func vigil(at: Array, r: float) -> void:
+	G.room.hush(at, r, 3.0)
+	var v := PackedVector4Array()
+	for p: Vector3 in at:
+		v.append(Vector4(p.x, p.z, r, 0))
+	_mat("ground").set_shader_parameter("safe", v)
 
 func _arc_mesh(deg: int, inner: float) -> ArrayMesh:
 	var key := "%d_%.2f" % [deg, inner]
@@ -259,12 +261,13 @@ func cut(pos: Vector3, col: Color, l := 1.4, life := 0.22) -> void:
 	var d := (b.x * cos(a) + b.y * sin(a)) * l
 	_holy(2, Transform3D(Basis(b.z.cross(-d.normalized()) * l * 0.20, b.z, -d), pos + b.z * 0.8), col, life)
 
-## A halo of nails stamped forward, standing upright.
+## The lantern thrown open, standing upright.
 func halo(pos: Vector3, yaw: float, col: Color, r := 1.8, life := 0.32) -> void:
-	_holy(0, Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, PI * 0.36) * Basis.from_scale(Vector3(r, 1, r)), pos), col, life)
+	light(pos, 7.0, life)
+	_holy(0, Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, PI * 0.30) * Basis.from_scale(Vector3(r, 1, r) * 1.65), pos + G.cam.global_basis.z * 1.5), col, life)
 
-## A spinning saw at waist height. The caller moves it.
-func saw(pos: Vector3, col: Color, r: float, life: float) -> MeshInstance3D:
+## The spade going round at waist height. The caller moves it.
+func whirl(pos: Vector3, col: Color, r: float, life: float) -> MeshInstance3D:
 	return _holy(1, Transform3D(Basis.from_scale(Vector3(r, 1, r)), pos), col, life)
 
 func _holy(kind: int, xf: Transform3D, col: Color, life: float) -> MeshInstance3D:
@@ -273,14 +276,14 @@ func _holy(kind: int, xf: Transform3D, col: Color, life: float) -> MeshInstance3
 	m.set_instance_shader_parameter("arg", 0.0)
 	return m
 
-## A molten line in the ground from a to b that cools to a scar.
+## A line scored in the ground from a to b.
 func furrow(a: Vector3, b: Vector3, col: Color, r := 1.0, life := 1.8) -> void:
 	ground(10, (a + b) * 0.5, r, col, life, G.yaw_of(b - a), 0.5, a.distance_to(b) * 0.5)
 
-## A great sword that drops point first, stands, and sinks.
+## A headstone that drops, stands, and sinks.
 func fall(pos: Vector3, yaw: float, s: float, drop: float, life: float) -> void:
 	var m := MeshInstance3D.new()
-	m.mesh = Art.great_sword()
+	m.mesh = Art.stone()
 	add_child(m)
 	m.rotation.y = yaw
 	m.scale = Vector3.ONE * s
@@ -288,7 +291,19 @@ func fall(pos: Vector3, yaw: float, s: float, drop: float, life: float) -> void:
 	falls.append([m, 0.0, drop, life, pos])
 
 func beam(pos: Vector3, col: Color, r := 1.0, h := 20.0, life := 0.4) -> void:
+	if r > 1.0:
+		light(pos, 14.0, life)
 	_shape(cyl, "beam", Transform3D(Basis.from_scale(Vector3(r, h, r)), pos + Vector3(0, h * 0.5, 0)), col, life)
+
+## A ring of real candles.
+func candles(pos: Vector3, life: float) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = Art.vigil()
+	add_child(m)
+	m.position = pos
+	m.rotation.y = randf() * TAU
+	live.append([m, 0.0, life, 0.0, m.basis])
+	return m
 
 func spike(pos: Vector3, yaw: float, s: float, life := 0.9) -> void:
 	var m := MeshInstance3D.new()
@@ -299,35 +314,23 @@ func spike(pos: Vector3, yaw: float, s: float, life := 0.9) -> void:
 	m.scale = Vector3.ONE * s
 	spikes.append([m, 0.0, life, pos])
 
-func ghost(src: Node3D, col: Color, life := 0.22) -> void:
-	pass
-
-func light(pos: Vector3, col: Color, e := 4.0, r := 6.0, life := 0.2) -> void:
-	var l := lights[li]
-	li = (li + 1) % lights.size()
-	l.position = pos
-	l.light_color = col
-	l.omni_range = r
-	l.visible = true
-	l.set_meta("e", e)
-	l.set_meta("t", 1.0)
-	l.set_meta("s", 1.0 / life)
-
-func boom(pos: Vector3, r: float, col := Color(0.95, 0.30, 0.04)) -> void:
+func boom(pos: Vector3, r: float, col := Pal.HOT) -> void:
 	var p := pos + Vector3(0, 0.4, 0)
-	fire(p, col, 9, r * 0.85, 0.62, r * 1.7)
-	sparks(p, Color(1.3, 0.8, 0.2), 16, r * 7.0, Vector3.UP * 0.6, 1.0, 0.08, 0.5)
-	chunks(p, Color(0.10, 0.085, 0.11, 0.0), 8, 8.0, 0.18)
-	ring(pos, Color(col.r * 1.2, col.g * 1.4, col.b), r * 1.35, 0.35)
-	crack(pos, col * 1.2, r * 1.0)
-	light(p + Vector3(0, 0.8, 0), col, 6.0, r * 2.8, 0.25)
+	light(pos, r * 3.6, 0.35)
+	puffs(p, Pal.DUST, 7, r * 0.75, 0.55, r * 1.7)
+	star(p + Vector3(0, 0.3, 0), col, r * 0.85)
+	sparks(p, col, 10, r * 6.0, Vector3.UP * 0.6, 1.0, 0.08, 0.5)
+	chunks(p, Pal.STONE, 7, 8.0, 0.24)
+	ring(pos, col, r * 1.35, 0.35)
+	crack(pos, col, r * 1.0)
 
 func _process(dt: float) -> void:
 	now += dt
 	for p: Pool in [spk, puf, chk]:
 		p.mat.set_shader_parameter("now", now)
 	if G.cam:
-		_mat("rain").set_shader_parameter("center", G.main.focus)
+		_mat("wind").set_shader_parameter("center", G.main.focus)
+		_mat("wind").set_shader_parameter("hero", G.hero.position)
 	for i in range(live.size() - 1, -1, -1):
 		var e: Array = live[i]
 		if not is_instance_valid(e[0]):
@@ -367,12 +370,6 @@ func _process(dt: float) -> void:
 		if sink >= 1.0:
 			f[0].queue_free()
 			falls.remove_at(i)
-	for l in lights:
-		if l.visible:
-			var t: float = l.get_meta("t") - dt * l.get_meta("s")
-			l.set_meta("t", t)
-			l.light_energy = l.get_meta("e") * maxf(t, 0)
-			l.visible = t > 0
 
 func clear() -> void:
 	for e in live:

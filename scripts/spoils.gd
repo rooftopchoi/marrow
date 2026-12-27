@@ -83,9 +83,9 @@ func _tag(p: Vector3, a: String, b := "") -> void:
 	var q: Vector2 = G.cam.unproject_position(p)
 	q.x = clampf(q.x, 60, size.x - 60)
 	q.y = clampf(q.y, 20, size.y - 80)
-	Look.text(self, q, a, Color.WHITE if int(t * 3) % 3 else Look.HOT, 1)
+	Look.text(self, q, a, Look.STRONG if int(t * 3) % 3 else Look.HOT, 1)
 	if b != "":
-		Look.text(self, q + Vector2(0, 11), b, Look.DIM, 1)
+		Look.text(self, q + Vector2(0, 11), b, Look.BONE, 1)
 
 func _draw() -> void:
 	if not _live():
@@ -110,9 +110,9 @@ func _draw() -> void:
 		Look.text(self, r.position + Vector2(20, 3), l[1] + ("  X%d" % l[2] if l[2] > 1 else ""), l_col(l))
 		y += 18
 	if log_.size():
-		Look.text(self, Vector2(12, y + 3), "[I] EQUIP AND CRAFT", Color.WHITE)
+		Look.text(self, Vector2(12, y + 3), "[I] EQUIP AND CRAFT", Look.STRONG)
 	elif tags.size():
 		Look.text(self, Vector2(12, y + 3), "[G] TAKE THE NEAREST" if G.main.keys else "CLICK LOOT OR PRESS [G]", Look.DIM)
 
 func l_col(l: Array) -> Color:
-	return Items.RAR[l[0].r][1].lightened(0.2)
+	return Items.RAR[l[0].r][1]
