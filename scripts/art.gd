@@ -656,6 +656,71 @@ static func _boss() -> Dictionary:
 	d.dims = {hip = 1.02, spine = 0.92, sh = 0.66, up = 0.46, fore = 0.52, thigh = 0.48, legx = 0.20, sy = 0.62}
 	return d
 
+## The reliquary a dead boss leaves: a little iron house for bones. -Z is the front, the lid hinges at the back.
+static func chest_body() -> Mesh:
+	return _once("chest", func() -> Mesh:
+		var k := Kit.new()
+		var wood := Color(0.22, 0.11, 0.09)
+		k.mat(wood, 0.0, 0.8).box(Vector3(0, 0.34, 0), Vector3(1.26, 0.54, 0.78), 0.04, Vector2(1.08, 1.08))
+		k.mat(Color(0.95, 0.26, 0.04), 0, 0.4, 0.42).box(Vector3(0, 0.615, 0), Vector3(1.14, 0.04, 0.64), 0.0)  # embers, and what lies in them
+		for i in 24:
+			var o := Vector3(0.96 * fposmod(sin(i * 12.99) * 437.58, 1.0) - 0.48, 0.64, 0.48 * fposmod(sin(i * 78.23) * 437.58, 1.0) - 0.24)
+			k.mat([GOLD, BONE, IRON][i % 3], 0.8 if i % 3 != 1 else 0.0, 0.35)
+			if i % 3 == 1:
+				k.tube([o + Vector3(-0.10, 0.01, 0.03), o + Vector3(0.10, 0.03, -0.04)], [0.028, 0.024], 5)
+			else:
+				k.blob(o, Vector3(0.10, 0.05, 0.08) * (0.8 + 0.4 * fmod(i * 0.7, 1.0)), 7, 4)
+		k.mat(IRON, 0.9, 0.35).box(Vector3(0, 0.07, 0), Vector3(1.40, 0.12, 0.92), 0.03)
+		k.box(Vector3(0, 0.585, -0.425), Vector3(1.42, 0.07, 0.06), 0.02)
+		for x: float in [-0.36, 0.36]:
+			k.box(Vector3(x, 0.34, -0.40), Vector3(0.10, 0.52, 0.07), 0.02)
+			for y: float in [0.20, 0.46]:
+				k.horn(Vector3(x, y, -0.43), Vector3(x, y, -0.48), Vector3(x, y, -0.55), 0.035, 5, 1)
+		for x: float in [-0.68, 0.68]:
+			for z: float in [-0.42, 0.42]:                                                                    # corner posts on claws
+				k.mat(IRON, 0.9, 0.35).box(Vector3(x, 0.33, z), Vector3(0.13, 0.66, 0.13), 0.03)
+				k.horn(Vector3(x, 0.10, z), Vector3(x * 1.13, 0.10, z * 1.18), Vector3(x * 1.20, -0.02, z * 1.32), 0.06, 5, 3)
+			k.horn(Vector3(x, 0.64, -0.42), Vector3(x, 0.78, -0.42), Vector3(x * 1.03, 0.95, -0.44), 0.05, 5, 2)
+			for c: Array in [[0.0, 0.17], [0.09, 0.11]]:                                                        # candles by the front corners
+				k.mat(BONE, 0, 0.7).box(Vector3(x * 1.16 + signf(x) * c[0], c[1] * 0.5, -0.50 + c[0]), Vector3(0.075, c[1], 0.075), 0.02)
+				k.mat(EMBER, 0, 0.3, 1.0).horn(Vector3(x * 1.16 + signf(x) * c[0], c[1], -0.50 + c[0]), Vector3(x * 1.16 + signf(x) * c[0], c[1] + 0.05, -0.50 + c[0]), Vector3(x * 1.16 + signf(x) * c[0], c[1] + 0.12, -0.50 + c[0]), 0.03, 5, 2)
+		k.mat(BONE, 0, 0.6).blob(Vector3(0, 0.42, -0.47), Vector3(0.15, 0.16, 0.10), 9, 7)                      # the lock is a skull
+		k.box(Vector3(0, 0.28, -0.49), Vector3(0.15, 0.08, 0.10), 0.02)
+		k.mat(Color(0.03, 0.02, 0.02), 0, 1)
+		for x: float in [-0.055, 0.055]:
+			k.box(Vector3(x, 0.415, -0.555), Vector3(0.055, 0.06, 0.04), 0.0)
+		var ring := []
+		var rr := []
+		for i in 17:
+			ring.append(Vector3(cos(i * TAU / 16) * 0.24, 0.42 + sin(i * TAU / 16) * 0.24, -0.45))
+			rr.append(0.022)
+		k.mat(GOLD, 0.8, 0.3).tube(ring, rr, 5)
+		return k.mesh(toon))
+
+static func chest_lid() -> Mesh:
+	return _once("chest_lid", func() -> Mesh: # the origin is the hinge
+		var k := Kit.new()
+		var wood := Color(0.26, 0.12, 0.10)
+		for sd: float in [-1.0, 1.0]:                                                                           # two roof slopes
+			var out := Vector3(0, 0.6, sd)
+			var y0 := Vector3(0, 0.02, -0.42 + sd * 0.48)
+			var y1 := Vector3(0, 0.40, -0.42 + sd * 0.03)
+			k.mat(wood, 0.0, 0.8).poly([y0 + Vector3(-0.68, 0, 0), y0 + Vector3(0.68, 0, 0), y1 + Vector3(0.68, 0, 0), y1 + Vector3(-0.68, 0, 0)], out, wood)
+			k.mat(IRON, 0.9, 0.35)
+			for x: float in [-0.64, -0.36, 0.36, 0.64]:
+				k.tube([y0 + Vector3(x, 0.01, 0), y0.lerp(y1, 0.5) + Vector3(x, 0.02, 0), y1 + Vector3(x, 0.02, 0)], [0.05, 0.045, 0.05], 5)
+			k.poly([Vector3(0.68 * sd, 0.02, -0.90), Vector3(0.68 * sd, 0.02, 0.06), Vector3(0.68 * sd, 0.40, -0.42)], Vector3(sd, 0, 0), wood.darkened(0.2))
+		k.poly([Vector3(-0.68, 0.02, -0.90), Vector3(0.68, 0.02, -0.90), Vector3(0.68, 0.02, 0.06), Vector3(-0.68, 0.02, 0.06)], Vector3(0, -1, 0), Color(0.05, 0.03, 0.03))
+		k.mat(IRON, 0.9, 0.35).box(Vector3(0, 0.03, -0.90), Vector3(1.44, 0.09, 0.08), 0.02)
+		k.box(Vector3(0, 0.41, -0.42), Vector3(1.46, 0.08, 0.10), 0.03)
+		for i in 7:                                                                                             # nails along the ridge
+			var x := -0.60 + i * 0.20
+			k.horn(Vector3(x, 0.43, -0.42), Vector3(x, 0.52, -0.42), Vector3(x, 0.62 + 0.07 * (i % 2), -0.40), 0.035, 5, 2)
+		k.mat(GOLD, 0.8, 0.3).at(Vector3(0, 0.215, -0.69), Vector3(-39, 0, 0)).box(Vector3.ZERO, Vector3(0.07, 0.05, 0.40), 0.01)  # upside-down cross on the front slope
+		k.box(Vector3(0, 0, -0.10), Vector3(0.24, 0.05, 0.07), 0.01)
+		k.home()
+		return k.mesh(toon))
+
 ## Last Rites: an upside-down cross of a sword. The origin is where it meets the ground.
 static func great_sword() -> Mesh:
 	return _once("great_sword", func() -> Mesh:

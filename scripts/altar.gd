@@ -74,10 +74,8 @@ func _process(dt: float) -> void:
 	mat.set_shader_parameter("blue", (0.80 + 0.20 * sin(Time.get_ticks_msec() * 0.022)) if h.cds.E <= 0 and G.foes.any(func(e): return e.blue) else 0.0)
 	mat.set_shader_parameter("hp", h.hp / h.max_hp)
 	mat.set_shader_parameter("lag", h.hp_lag / h.max_hp)
-	var most: int = h.get("dash_max") if "dash_max" in h else 2
-	var wait: float = h.get("dash_wait") if "dash_wait" in h else 1.7
-	mat.set_shader_parameter("dash_max", most)
-	mat.set_shader_parameter("dash", h.dashes + (clampf(1.0 - h.dash_cd / wait, 0, 0.98) if h.dashes < most else 0.0))
+	mat.set_shader_parameter("dash_max", h.dash_max)
+	mat.set_shader_parameter("dash", h.dashes + (clampf(1.0 - h.dash_cd / h.dash_wait, 0, 0.98) if h.dashes < h.dash_max else 0.0))
 	mat.set_shader_parameter("flask", float(h.flasks))
 	mat.set_shader_parameter("low", 1.0 if h.hp < h.max_hp * 0.25 and not h.dead else 0.0)
 	words.queue_redraw()

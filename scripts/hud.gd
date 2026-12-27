@@ -12,11 +12,8 @@ var intro := ["", ""]
 var intro_t := 9.0
 var tst := ""
 var tst_t := 9.0
-var pick_t := 0.0
-var picked := -1
 var end_t := 0.0
 var t := 0.0
-var rects: Array[Rect2] = []
 var boss_bar := Forge.channel()
 var title_box := Forge.panel()
 
@@ -44,12 +41,6 @@ func toast(a: String) -> void:
 	tst = a
 	tst_t = 0
 
-func card_at(p: Vector2) -> int:
-	for i in rects.size():
-		if rects[i].has_point(p):
-			return i
-	return -1
-
 func _process(dt: float) -> void:
 	var u := minf(dt / Engine.time_scale if Engine.time_scale > 0.01 else 0.016, 0.05)
 	t += u
@@ -57,7 +48,6 @@ func _process(dt: float) -> void:
 	ban_t += u
 	intro_t += u
 	tst_t += u
-	pick_t += u
 	end_t += u
 	queue_redraw()
 
@@ -88,7 +78,6 @@ func _bar(r: Rect2, v: float, lag: float, ramp: Array) -> void:
 
 func _draw() -> void:
 	var m = G.main
-	rects.clear()
 	boss_bar.visible = false
 	title_box.visible = m.state == 0
 	match m.state:
@@ -98,7 +87,6 @@ func _draw() -> void:
 			_bottom()
 			_boss()
 			_combo()
-			if m.state == 2: _pick()
 			if m.state == 3: _dead()
 			if m.paused:
 				Px.head(self, size * 0.5 - Vector2(0, 40), "PAUSED", 0, 1.5)
@@ -196,103 +184,6 @@ func _banners() -> void:
 			draw_colored_polygon([Vector2(x - 40, y + 26 + s), Vector2(x + size.x + 40, y - 30 + s), Vector2(x + size.x + 40, y - 27 + s), Vector2(x - 40, y + 29 + s)], Color("ab1c22"))
 		Px.head(self, Vector2(cx + x + ban_t * 20, y - 2), ban, 1, 2.8)
 
-func _pick() -> void:
-	var cx := size.x * 0.5
-	Px.head(self, Vector2(cx, 34), "CLAIM YOUR RELIC", 0, 1.3)
-	Px.text(self, Vector2(cx, 66), "CLICK A CARD OR PRESS 1 2 3", DIM, 1, 1)
-	var mp := get_local_mouse_position()
-	for i in G.main.cards.size():
-		var g: Dictionary = G.main.cards[i]
-		var c: Color = G.main.RAR[g.r][1]
-		var a := clampf((pick_t - i * 0.09) * 5, 0, 1)
-		var r := Rect2(cx - 232 + i * 158, 90 + (1 - a) * 260, 148, 172)
-		var hov := r.has_point(mp) and picked < 0
-		if hov or picked == i:
-			r.position.y -= 6
-		rects.append(r)
-		_frame(r, c if hov or picked == i else c.darkened(0.35), Color("0f0d17"))
-		_r(r.position.x, r.position.y, r.size.x, 54, c.darkened(0.72))
-		for q in 5: # banded glow behind the relic
-			draw_circle(r.position + Vector2(74, 28), 25 - q * 5, c.darkened(0.6 - q * 0.10))
-		_relic(r.position + Vector2(74, 28), g.id, c)
-		Px.text(self, r.position + Vector2(5, 4), str(i + 1), BONE)
-		Px.text(self, r.position + Vector2(74, 59), RARN(g), c.lightened(0.2), 1, 1)
-		var words: PackedStringArray = g.name.split(" ")
-		var l := ["", ""]
-		for w in words:
-			if Px.width(l[0] + w) < 132 and l[1] == "":
-				l[0] += w + " "
-			else:
-				l[1] += w + " "
-		Px.text(self, r.position + Vector2(74, 74), l[0].strip_edges(), Color.WHITE, 1, 1)
-		Px.text(self, r.position + Vector2(74, 84), l[1].strip_edges(), Color.WHITE, 1, 1)
-		_r(r.position.x + 12, r.position.y + 97, 124, 1, Color("454563"))
-		Px.head(self, r.position + Vector2(74, 98), "+%s" % G.commas(int(g.atk)), 1, 1.0)
-		Px.text(self, r.position + Vector2(74, 119), "ATTACK", DIM, 1, 1)
-		var tx: PackedStringArray = g.txt.split(" ")
-		l = ["", ""]
-		for w in tx:
-			if Px.width(l[0] + w) < 134 and l[1] == "":
-				l[0] += w + " "
-			else:
-				l[1] += w + " "
-		Px.text(self, r.position + Vector2(74, 134), l[0].strip_edges(), Color("c5cf74"), 1, 1)
-		Px.text(self, r.position + Vector2(74, 144), l[1].strip_edges(), Color("c5cf74"), 1, 1)
-		Px.text(self, r.position + Vector2(74, 159), "ITEM LEVEL +%d" % g.ilv, BONE, 1, 1)
-		if picked == i:
-			draw_rect(r.grow(4 + fmod(t * 30, 8)), Color("fff0a0"), false, 1)
-
-func RARN(g: Dictionary) -> String:
-	return "%s %s" % [G.main.RAR[g.r][0], g.slot]
-
-func _relic(o: Vector2, id: String, c: Color) -> void:
-	var w := Color("f2e0b8")
-	var k := Color("0f0d17")
-	var i_ := Color("8b8fac")
-	match id:
-		"teeth", "nail", "twin":
-			for s in ([-7, 7] if id == "twin" else [0]):
-				draw_colored_polygon([o + Vector2(-4 + s, 14), o + Vector2(-4 + s, -10), o + Vector2(0 + s, -18), o + Vector2(4 + s, -10), o + Vector2(4 + s, 14)], k)
-				draw_colored_polygon([o + Vector2(-2 + s, 12), o + Vector2(-2 + s, -9), o + Vector2(0 + s, -15), o + Vector2(2 + s, -9), o + Vector2(2 + s, 12)], i_)
-				_r(o.x + s, o.y - 13, 1, 24, Color.WHITE)
-				_r(o.x - 8 + s, o.y + 10, 16, 3, c)
-				if id == "teeth":
-					for q in 5: draw_colored_polygon([o + Vector2(3, -8 + q * 4), o + Vector2(8, -7 + q * 4), o + Vector2(3, -5 + q * 4)], w)
-		"spine":
-			for q in 6:
-				var p := o + Vector2(sin(q * 0.8) * 4, -15 + q * 6)
-				_r(p.x - 7, p.y, 14, 2, k)
-				_r(p.x - 3, p.y - 1, 6, 4, w)
-				_r(p.x - 6, p.y, 12, 1, w)
-		"bell":
-			draw_colored_polygon([o + Vector2(-13, 12), o + Vector2(-8, -8), o + Vector2(0, -15), o + Vector2(8, -8), o + Vector2(13, 12)], k)
-			draw_colored_polygon([o + Vector2(-10, 10), o + Vector2(-6, -7), o + Vector2(0, -12), o + Vector2(6, -7), o + Vector2(10, 10)], Color("c18a55"))
-			_r(o.x - 5, o.y - 5, 2, 13, w)
-			draw_circle(o + Vector2(0, 13), 3, c)
-		"eye":
-			draw_colored_polygon([o + Vector2(-17, 0), o + Vector2(0, -11), o + Vector2(17, 0), o + Vector2(0, 11)], k)
-			draw_colored_polygon([o + Vector2(-14, 0), o + Vector2(0, -8), o + Vector2(14, 0), o + Vector2(0, 8)], w)
-			draw_circle(o, 6, c)
-			draw_circle(o, 3, k)
-			_r(o.x - 2, o.y - 3, 2, 2, Color.WHITE)
-			_r(o.x - 1, o.y + 9, 2, 8, Color("ab1c22"))
-		"marrow", "heart":
-			draw_circle(o + Vector2(-5, -4), 8, k)
-			draw_circle(o + Vector2(5, -4), 8, k)
-			draw_colored_polygon([o + Vector2(-13, -2), o + Vector2(13, -2), o + Vector2(0, 16)], k)
-			draw_circle(o + Vector2(-5, -4), 6, Color("ab1c22"))
-			draw_circle(o + Vector2(5, -4), 6, Color("ab1c22"))
-			draw_colored_polygon([o + Vector2(-10, -1), o + Vector2(10, -1), o + Vector2(0, 13)], Color("ab1c22"))
-			_r(o.x - 8, o.y - 7, 4, 3, Color("f2664a"))
-			if id == "marrow":
-				for q in 3: draw_colored_polygon([o + Vector2(-7 + q * 6, -9), o + Vector2(-3 + q * 6, -9), o + Vector2(-5 + q * 6, -17 - (q % 2) * 3)], Color("ffc94a"))
-		"clock":
-			draw_circle(o, 14, k)
-			draw_circle(o, 12, Color("14618a"))
-			draw_circle(o, 9, w)
-			draw_line(o, o + Vector2(0, -7), k, 2)
-			draw_line(o, o + Vector2(5, 3), Color("ab1c22"), 2)
-
 func _dead() -> void:
 	var m = G.main
 	var a := clampf((end_t - 0.5) * 2, 0, 1)
@@ -314,8 +205,8 @@ func _title() -> void:
 		_r(0, 0, size.x, 150 - i * 14, Color(0.02, 0.015, 0.03, 0.13))
 	_logo(Vector2(cx, 40))
 	Px.text(self, Vector2(cx, 118), "THE CITY MADE YOU HOLY. MAKE IT REGRET THAT.", BONE, 1, 1)
-	var rows := [["RIGHT MOUSE", "MOVE"], ["LEFT MOUSE", "THREE-HIT COMBO"], ["Q W E R", "SKILLS, AIMED AT THE CURSOR"], ["E", "BLUE GLOW? COUNTER FROM THE FRONT"], ["V", "LAST RITES, WHEN WRATH IS FULL"], ["SPACE  F", "DASH, TWO CHARGES  /  DRINK"]]
-	var y := 206.0
+	var rows := [["RIGHT MOUSE", "MOVE"], ["LEFT MOUSE", "THREE-HIT COMBO"], ["Q W E R", "SKILLS, AIMED AT THE CURSOR"], ["E", "BLUE GLOW? COUNTER FROM THE FRONT"], ["V", "LAST RITES, WHEN WRATH IS FULL"], ["SPACE  F", "DASH, TWO CHARGES  /  DRINK"], ["G", "PICK UP LOOT"], ["I", "CHARACTER"]]
+	var y := 196.0
 	cx = 168
 	title_box.fit(Rect2(cx - 145, y, 278, rows.size() * 12 + 10))
 	for i in rows.size():

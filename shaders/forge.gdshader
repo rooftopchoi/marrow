@@ -4,6 +4,8 @@ render_mode blend_premul_alpha, unshaded;
 uniform int kind = 0;
 uniform vec2 size = vec2(200.0, 40.0);   // whole control, in HUD units
 uniform float pad = 9.0;                 // room round the inner rectangle for iron, thorns and shadow
+uniform int thorns = 2;                  // 0 none, 1 corners only, 2 corners and the middle of each long side
+uniform float hollow = 0.0;              // 1 leaves the inside empty
 uniform sampler2D noise_t : repeat_enable, filter_linear;
 uniform vec4 tint : source_color = vec4(0.0);        // panel: rim colour, a = strength
 uniform float value = 1.0;
@@ -30,8 +32,9 @@ vec2 iron(vec2 p) {                      // x outside of the iron, y distance in
 	float box = max(q.x, q.y);
 	float bite = 5.0 - length(q);                       // corners scooped like a reliquary door
 	float c = max(box, bite);
-	float o = min(max(box, bite - 2.6) - 2.6, spike(p, h - 3.4, h + 6.5, 2.2));
-	o = min(o, spike(vec2(p.x, p.y), vec2(0.0, h.y + 1.5), vec2(0.0, h.y + 6.5), 3.0));
+	float o = max(box, bite - 2.6) - 2.6;
+	if (thorns > 0) o = min(o, spike(p, h - 3.4, h + 6.5, 2.2));
+	if (thorns > 1) o = min(o, spike(p, vec2(0.0, h.y + 1.5), vec2(0.0, h.y + 6.5), 3.0));
 	return vec2(o, c);
 }
 float relief(vec2 p) {
@@ -48,8 +51,8 @@ void fragment() {
 	float n = texture(noise_t, p * 0.011 + 0.2).r;
 	float f = texture(noise_t, p * 0.060).r;
 	float sh = 1.0 - smoothstep(0.0, 5.0, d.x);
-	o.a = 0.6 * sh * sh;
-	over(o, vec3(0.012, 0.010, 0.018), 1.0 - smoothstep(0.7 - aa, 0.7 + aa, d.x));
+	o.a = 0.6 * sh * sh * (1.0 - hollow);
+	over(o, vec3(0.012, 0.010, 0.018), (1.0 - smoothstep(0.7 - aa, 0.7 + aa, d.x)) * (1.0 - hollow));
 	if (d.x < 1.0 && d.y > -1.0) {
 		float e = 0.35, h0 = relief(p);
 		vec3 N = normalize(vec3(h0 - relief(p + vec2(e, 0.0)), h0 - relief(p + vec2(0.0, e)), e * 0.9));
@@ -77,7 +80,7 @@ void fragment() {
 			g = mix(vec3(0.030, 0.025, 0.040), vec3(0.058, 0.044, 0.060), n) * (0.8 + 0.4 * f);
 			g += vec3(0.060, 0.022, 0.012) * smoothstep(0.0, 1.0, p.y / h.y) + tint.rgb * tint.a * 0.10 * smoothstep(0.2, -1.0, p.y / h.y);
 			g *= 0.45 + 0.55 * smoothstep(0.0, -7.0, d.y);
-			over(o, g, (1.0 - smoothstep(-aa, aa, d.y)) * 0.95);
+			over(o, g, (1.0 - smoothstep(-aa, aa, d.y)) * 0.95 * (1.0 - hollow));
 		}
 	}
 	COLOR = o;

@@ -18,7 +18,7 @@ var max_hp := 1200.0
 var hp_lag := 1200.0
 var flasks := 3
 var wrath := 0.0
-# gear-driven stats
+# gear-driven stats, all set by recalc()
 var atk := 1000.0
 var crit := 0.20
 var crit_dmg := 2.0
@@ -26,10 +26,18 @@ var back := 1.45
 var stag_mul := 1.0
 var cdr := 1.0
 var leech := 0.0
+var taken := 1.0            # damage taken
+var wrath_mul := 1.0
+var run := 1.0
+var dash_wait := 1.7        # seconds to win back a dash
+var flask_mul := 1.0
 var marrow := false
 var twin := false
+var rules := {}             # the rarer effects, see Items.EFFECTS
+var dash_max := 2
+var owed := 0.0             # THE SHADOW'S DEBT: time left to collect
 var ilv := 100
-var gear: Array = []
+var gear: Array = []        # worn pieces
 
 var yaw := PI * 0.75
 var goal := Vector3.ZERO
@@ -44,6 +52,9 @@ var dashes := 2
 var dash_cd := 0.0
 var dash_t := 0.0
 var dash_again := false
+var dash_safe := 0.0        # the part of invuln that a dash paid for
+var dodge_wait := 0.0
+var rites_t := 0.0          # LAST RITES is doing the killing
 var spin_t := 0.0
 var spin_tick := 0.0
 var saw: MeshInstance3D       # the disc of Engine Requiem
@@ -59,6 +70,10 @@ var scarves: Array = []
 var scarf_mesh := ImmediateMesh.new()
 
 func _ready() -> void:
+	recalc()
+	hp = max_hp
+	hp_lag = hp
+	G.bag.changed.connect(recalc)
 	add_child(rig)
 	rig.setup(Art.hero(), "hero_idle")
 	rig.stride = 46
@@ -83,6 +98,11 @@ func _ready() -> void:
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	_rearm()
+	G.bag.weapon_changed.connect(_rearm)
+
+func _rearm() -> void:
+	arm(G.bag.weapon_plus())
 
 ## Which blade he carries, by enchant level: 0-2, 3-4, 5.
 func arm(plus: int) -> void:
@@ -99,6 +119,33 @@ func _smoulder(dt: float) -> void:
 	var w: Transform3D = rig.j["w"].global_transform
 	G.fx._emit(G.fx.spk, w * Vector3(0, 0.05, randf_range(-1.9, -0.7)), Vector3(randf_range(-0.3, 0.3), randf_range(0.8, 1.8), randf_range(-0.3, 0.3)),
 		Color(1.3, 0.55, 0.12) if look == 1 else Color(1.4, 1.0, 0.5), 0.05, 0.02, 0.7, 0.8, -0.5)
+
+## Reads the worn gear. Nothing is ever added on top, so swapping a piece is always clean.
+func recalc() -> void:
+	var s: Dictionary = G.bag.stats()
+	gear = G.bag.worn_list()
+	ilv = s.ilv
+	atk = s.atk
+	max_hp = s.hp
+	hp = minf(hp, max_hp)
+	crit = s.crit
+	crit_dmg = s.crit_dmg
+	back = s.back
+	stag_mul = s.stagger
+	cdr = 1.0 - s.cooldown
+	leech = s.leech
+	taken = 1.0 - s.armour
+	wrath_mul = s.wrath
+	run = s.move
+	dash_wait = 1.7 * (1.0 - s.dash)
+	flask_mul = s.flask
+	twin = s.twin > 0
+	marrow = s.marrow > 0
+	rules = s
+	dash_max = 2 + int(s.dash_extra)
+	dashes = mini(dashes, dash_max)
+	if dashes < dash_max and dash_cd <= 0:
+		dash_cd = dash_wait
 
 func fwd() -> Vector3:
 	return G.dir_of(yaw)
@@ -121,10 +168,12 @@ func can_act() -> bool:
 	return not dead and lock <= 0 and spin_t <= 0
 
 func _hit(list: Array, mult: float, o := {}) -> int:
+	if hp < max_hp * 0.35:
+		mult *= 1.0 + rules.last_stand
 	for e in list:
 		e.hurt(atk * mult, o)
 	if list.size():
-		wrath = minf(100.0, wrath + minf(list.size(), 4) * o.get("w", 0.3) * 2.0)
+		wrath = minf(100.0, wrath + minf(list.size(), 4) * o.get("w", 0.3) * 2.0 * wrath_mul)
 		if leech > 0:
 			hp = minf(max_hp, hp + max_hp * leech * 0.1 * list.size())
 	return list.size()
@@ -201,7 +250,9 @@ func cast(k: String, at: Vector3) -> void:
 		"W": _grave()
 		"E": _rebuke()
 		"R": _requiem()
-		"V": _rites(at)
+		"V":
+			rites_t = 2.1 # its last blow lands at 1.95
+			_rites(at)
 
 func dash(at: Vector3) -> void:
 	if dead or dashes <= 0:
@@ -212,29 +263,44 @@ func dash(at: Vector3) -> void:
 	dash_t = 0.15
 	dashes -= 1
 	if dash_cd <= 0:
-		dash_cd = 1.7
+		dash_cd = dash_wait
 	face(at)
 	spin_t = 0
 	lock = 0.0
 	moving = false
 	invuln = maxf(invuln, 0.34)
+	dash_safe = 0.34
 	lunge(fwd(), 23.0, 0.19)
 	rig.play("dash")
 	G.sfx.play("dash", -8.0)
 	G.fx.dust(position, 5, 0.6)
+	if rules.dash_back > 0:
+		owed = 1.5
+	if rules.dash_burn > 0:
+		_burn(position)
+
+## CINDER STEPS: whatever the dash passed through catches fire.
+func _burn(a: Vector3) -> void:
+	for i in 4:
+		G.main.after(0.04 + i * 0.045, func() -> void: G.fx.fire(position + Vector3(0, 0.2, 0), Color(0.9, 0.28, 0.04), 3, 0.7, 0.5, 1.2))
+	G.main.after(0.20, func() -> void:
+		var b := position
+		_hit(G.foes.filter(func(e): return not e.dead and Geometry3D.get_closest_point_to_segment(G.flat(e.position), a, b).distance_to(G.flat(e.position)) < 0.9 + e.radius), rules.dash_burn, {w = 0.3, stag = 2.0, kb = 0.5, from = a, burn = true}))
 
 func flask() -> void:
 	if not can_act() or flasks <= 0 or hp >= max_hp:
 		return
 	flasks -= 1
+	G.main.flasks += 1
 	lock = 0.5
 	moving = false
 	rig.play("drink")
 	G.sfx.play("level", -10.0)
 	G.main.after(0.25, func() -> void:
 		if dead: return
-		hp = minf(max_hp, hp + max_hp * 0.5)
-		G.nums.word(position + Vector3(0, 2.2, 0), "+%d" % int(max_hp * 0.5), 1, 0.8)
+		var gain := max_hp * minf(1.0, 0.5 * flask_mul)
+		hp = minf(max_hp, hp + gain)
+		G.nums.word(position + Vector3(0, 2.2, 0), "+%d" % int(gain), 1, 0.8)
 		G.fx.sparks(position + Vector3(0, 0.8, 0), Color(1.2, 0.7, 0.15), 22, 4.0, Vector3.UP, 0.7, 0.07, 0.8)
 		G.fx.ring(position, HOT, 1.8, 0.4))
 
@@ -411,8 +477,13 @@ func _rites(at: Vector3) -> void:
 
 func wound(a: float, from: Vector3) -> bool:
 	if invuln > 0 or dead:
+		if dash_safe > 0 and dodge_wait <= 0 and not dead:
+			dodge_wait = 0.4
+			G.main.dodges += 1
 		return false
+	a *= taken
 	hp -= a
+	G.main.hits += 1
 	flash = 1.0
 	invuln = 0.45
 	G.nums.hit(position + Vector3(0, 1.9, 0), a, false, 2, 0.4)
@@ -444,6 +515,10 @@ func _process(dt: float) -> void:
 		pop[k] = maxf(0, pop[k] - dt * 3.0)
 	lock = maxf(0, lock - dt)
 	invuln = maxf(0, invuln - dt)
+	dash_safe = maxf(0, dash_safe - dt)
+	dodge_wait = maxf(0, dodge_wait - dt)
+	rites_t = maxf(0, rites_t - dt)
+	owed = maxf(0, owed - dt)
 	combo_t = maxf(0, combo_t - dt)
 	buf_t = maxf(0, buf_t - dt)
 	flash = maxf(0, flash - dt * 7)
@@ -455,8 +530,8 @@ func _process(dt: float) -> void:
 	if dash_cd > 0:
 		dash_cd -= dt
 		if dash_cd <= 0:
-			dashes = mini(2, dashes + 1)
-			dash_cd = 1.7 if dashes < 2 else 0.0
+			dashes = mini(dash_max, dashes + 1)
+			dash_cd = dash_wait if dashes < dash_max else 0.0
 	if buf != "" and buf_t > 0 and can_act():
 		var k := buf
 		buf = ""
@@ -480,7 +555,7 @@ func _process(dt: float) -> void:
 		if d != Vector3.ZERO:
 			going = 1.0
 			yaw = lerp_angle(yaw, G.yaw_of(d), minf(1, dt * 18))
-			position += d.normalized() * 6.4 * dt
+			position += d.normalized() * 6.4 * run * dt
 			if rig.busy() and rig.ct > 0.2:
 				rig.stop()
 			step_t += dt
