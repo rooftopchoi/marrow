@@ -54,6 +54,27 @@ func _gain(rule: String, e: Foe, blow: Callable) -> float:
 	h.rules[rule] = keep
 	return got[1] / got[0]
 
+## Frames until a 0.2 s step runs, counted after `prep`.
+func _frames(prep: Callable) -> int:
+	var hit := [false]
+	var n := 0
+	G.main.stop_t = 0.0
+	G.main.slow_t = 0.0
+	await get_tree().process_frame
+	prep.call()
+	G.main.after(0.2, func() -> void: hit[0] = true)
+	while not hit[0] and n < 600:
+		await get_tree().process_frame
+		n += 1
+	return n
+
+func _step(ran: Array) -> void:
+	ran[0] += 1
+
+## A callback that belongs to no object, only to the script.
+static func _loose(ran: Array) -> void:
+	G.main.after(0.05, func() -> void: ran[0] += 1)
+
 func _near(a: float, w: float) -> bool:
 	return absf(a - w) < 0.02
 
@@ -260,6 +281,44 @@ func _ready() -> void:
 	deep = m.depth
 	await _wait(0.6)
 	ok("an exit that opens under the hero waits", m.depth == deep and m.chest != null)
+	# delayed steps: every kind of callback still runs, and none outlives its owner
+	var ran := [0, 0]
+	var filler := []
+	m.after(0.05, func() -> void: ran[0] += 1)
+	m.after(0.05, _step.bind(ran))
+	_loose(ran)
+	for i in 300:
+		var gone := Foe.new()
+		gone._at(0.05, func() -> void: ran[1] += 1)
+		gone.free()
+		var next := Drop.new() # likely to land in the memory just freed
+		next.set_process(false)
+		add_child(next)
+		filler.append(next)
+	await _wait(0.3)
+	for junk: Drop in filler:
+		junk.queue_free()
+	ok("delayed steps run, whatever kind of callback they are", ran[0] == 3, "%d of 3" % ran[0])
+	ok("a delayed step dies with its owner", ran[1] == 0)
+	var plain: int = await _frames(func() -> void: pass)
+	var stopped: int = await _frames(func() -> void: m.hitstop(0.3))
+	var slowed: int = await _frames(func() -> void: m.slow(0.3))
+	ok("hit-stop and slow-mo hold delayed steps back", stopped > plain + 8 and slowed > plain + 4, "%d frames, %d in hit-stop, %d in slow-mo" % [plain, stopped, slowed])
+	m.enter(2)
+	m.wave_i = 99
+	m.wave_t = -999.0
+	await _wait(0.1)
+	var boss := _add("boss", Vector3(-2.5, 0, -2.5))
+	boss.hp = 1.0
+	boss.hurt(1000.0)
+	await _wait(2.15)
+	ok("the dead boss is removed before its chest is due", not is_instance_valid(boss) and m.chest == null)
+	await _wait(0.6)
+	ok("the chest still comes, with the loot saved as owed", m.chest != null and b.owed.size() > 0, "%d things" % b.owed.size())
+	await _wait(1.0)
+	m.chest.open()
+	await _wait(6.0)
+	ok("the chest still throws every piece", m.chest.drops.size() > 0 and m.chest.drops.size() == b.owed.size(), "%d on the floor" % m.chest.drops.size())
 	m.enter(0)
 	var d: Dictionary = m.deeds()
 	ok("a new dungeon starts every deed at zero", Items.DEEDS.all(func(k): return d.has(k) and d[k] == 0), str(d))

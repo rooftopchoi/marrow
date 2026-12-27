@@ -375,7 +375,7 @@ func _show(i: int) -> void:
 
 # ------------------------------------------------------------------ feel
 func after(t: float, f: Callable) -> void:
-	timers.append([t, f])
+	timers.append([t, f, f.get_object_id()])
 
 func hitstop(d: float) -> void:
 	stop_t = maxf(stop_t, d)
@@ -543,11 +543,11 @@ func _process(dt: float) -> void:
 	for i in range(timers.size() - 1, -1, -1):
 		timers[i][0] -= dt
 		if timers[i][0] <= 0:
-			due.push_front(timers[i][1])
+			due.push_front(timers[i])
 			timers.remove_at(i)
-	for f: Callable in due:
-		if f.is_valid():
-			f.call()
+	for d: Array in due: # ask for the owner by id: is_valid() reads the memory of a deleted owner, which may hold something else by now
+		if is_instance_id_valid(d[2]):
+			d[1].call()
 	combo_t -= dt
 	if combo_t <= 0:
 		combo = 0
