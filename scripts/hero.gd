@@ -73,6 +73,8 @@ var spin_t := 0.0
 var spin_tick := 0.0
 var saw: MeshInstance3D       # the disc of R
 var look := 0                 # see arm()
+var plus := 0
+var eye: MeshInstance3D       # only on a +10
 var bite := 0.0               # flares the disc when it cuts something
 var deep := false             # R was pressed again at the right moment
 var again := {}               # keys that do something when pressed again, see _offer()
@@ -119,17 +121,51 @@ func _ready() -> void:
 func _rearm() -> void:
 	arm(G.bag.weapon_plus())
 
-## Which blade he carries, by enchant level: 0-2, 3-4, 5.
-func arm(plus: int) -> void:
-	var l := 2 if plus >= 5 else (1 if plus >= 3 else 0)
+## Which blade he carries, by enchant level: Art.tier() has the steps.
+func arm(level: int) -> void:
+	plus = level
+	var l := Art.tier(plus)
 	if l > look and is_inside_tree() and G.fx:
 		G.fx.star(rig.j["w"].global_position, HOT, 1.2)
 	look = l
-	rig.j["w"].mesh = Art.blade(l)
+	rig.j["w"].mesh = Art.blade(plus)
+	if (l >= 5) != (eye != null):
+		if eye:
+			eye.queue_free()
+			eye = null
+		else:
+			eye = MeshInstance3D.new()
+			eye.mesh = Art.eye()
+			eye.position = Art.EYE
+			rig.j["w"].add_child(eye)
+
+## From +7 the blade is a jaw. The third blow of the combo closes it.
+func _snap() -> void:
+	if look < 3:
+		return
+	rig.j["w"].mesh = Art.blade(plus, true)
+	G.sfx.play("clang", -14.0)
+	G.main.after(0.2, func() -> void: rig.j["w"].mesh = Art.blade(plus))
+
+## The eye watches whoever is closest, as far as the camera can still see it.
+func _watch() -> void:
+	if eye == null or not visible:
+		return
+	var at := eye.global_position
+	var to := fwd()
+	var near := 14.0
+	for e in G.foes:
+		var d: float = e.position.distance_to(position)
+		if not e.dead and d < near:
+			near = d
+			to = (e.position + Vector3(0, 0.9, 0) - at).normalized()
+	var way: Vector3 = to * 0.8 + (G.cam.global_position - at).normalized()
+	if way.length() > 0.1 and absf(way.normalized().y) < 0.99:
+		eye.global_basis = Basis.looking_at(way)
 
 ## Sparks off a gilt edge: a few glints, never a cloud.
 func _glint(dt: float) -> void:
-	if look == 0 or not visible or randf() > dt * [0.0, 5.0, 14.0][look]:
+	if look == 0 or not visible or randf() > dt * [0.0, 5.0, 14.0, 16.0, 20.0, 24.0][look] * (2.5 if look > 3 and lock > 0 else 1.0):
 		return
 	var w: Transform3D = rig.j["w"].global_transform
 	G.fx._emit(G.fx.spk, w * Vector3(0, 0.05, randf_range(-1.9, -0.7)), Vector3(randf_range(-0.3, 0.3), randf_range(0.8, 1.8), randf_range(-0.3, 0.3)),
@@ -223,6 +259,7 @@ func attack(at: Vector3, step := INF) -> void:
 		G.main.after(0.16, func() -> void:
 			if dead: return
 			G.sfx.play("heavy", -4.0)
+			_snap()
 			var q := position + fwd() * 1.6
 			G.fx.chop(position + Vector3(0, 1.0, 0) + fwd() * 0.3, yaw, HOT, 2.6, 0.24)
 			G.fx.ring(q, HOT, 2.5, 0.3)
@@ -761,6 +798,7 @@ func wound(a: float, from: Vector3) -> bool:
 
 func _process(dt: float) -> void:
 	_glint(dt)
+	_watch()
 	for k in cds:
 		var b: float = cds[k]
 		cds[k] = maxf(0, b - dt)

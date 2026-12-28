@@ -540,6 +540,9 @@ func _key(k: int) -> void:
 	if k == KEY_F11:
 		var w := get_window()
 		w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+	if G.panel.form.open:
+		G.panel.form.key(k)
+		return
 	if G.panel.open:
 		if k in [KEY_I, KEY_C, KEY_ESCAPE]:
 			G.panel.close()

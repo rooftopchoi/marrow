@@ -14,3 +14,11 @@ static func fill(b: Bag) -> void:
 	if b.weapon().size():
 		b.weapon().plus = 3
 	b.changed.emit()
+
+## Leaves the dice so that the next roll against `odds` wins or loses.
+static func luck(b: Bag, win: bool, odds: float) -> void:
+	for i in 9999:
+		b.rng.seed = i
+		if (b.rng.randf() < odds) == win:
+			b.rng.seed = i
+			return

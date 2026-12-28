@@ -127,15 +127,20 @@ func _ready() -> void:
 	it.lv = 100
 	await _click(p._find("level"))
 	ok("RAISE adds levels", it.lv == 100 + Items.level_step(), str(it.lv))
-	it.plus = 0
-	it.fails = 0
-	var plain: String = Items.of_kind("stone").filter(func(e): return Items.usable(e))[0].id
-	b.mats[plain] = 5
+	it.plus = 6
+	b.mats["knot"] = 1
+	var other := Items.make(it.base, 100)
+	b._own(other)
+	b.items.append(other)
 	await _frames()
-	if p._find("stone", plain).size.x > 0: await _click(p._find("stone", plain))
-	var had := b.count(plain)
+	await _click(_at(other))
+	await _click(p._find("move"))
+	ok("MOVE carries the enchant over and uses the knot", other.plus == 6 and it.plus == 0 and b.count("knot") == 0)
+	await _click(_at(it))
+	ok("without a knot there is no MOVE", p._find("move").size.x == 0)
 	await _click(p._find("enchant"))
-	ok("ENCHANT uses one stone and reaches +1", it.plus == 1 and b.count(plain) == had - 1)
+	ok("ENCHANT opens the form", p.form.open)
+	await _key(KEY_ESCAPE)
 	await _click(p._find("tab", "FORGE"))
 	for e in p._recipes():
 		for q in e.recipe: b.mats[q] = 99

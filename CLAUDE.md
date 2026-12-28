@@ -1,7 +1,7 @@
 # Marrow: notes for agents
 
 Godot 4.7.2, GDScript only. `main.tscn` is a stub; everything is built from `scripts/main.gd`.
-The rules, numbers and ids came from Guttersaint. Marrow's own: mouse-only movement, three separate bottles, the second presses (`SK.*.again`), and the second level with its boss.
+The rules, numbers and ids came from Guttersaint. Marrow's own: mouse-only movement, three separate bottles, the second presses (`SK.*.again`), the second level with its boss, and enchanting to +10 on Form 9 with the spade that grows a mouth (The Bite).
 
 ## Setup in a new worktree or clone
 `.godot/` is not committed, so class names do not resolve until you import once:
@@ -14,6 +14,7 @@ The rules, numbers and ids came from Guttersaint. Marrow's own: mouse-only movem
     bash tools/run.sh 25 --headless --fixed-fps 60 -- --bot --room=2 --mech   # counter and dash rules, must all PASS
     bash tools/run.sh 50 --headless --fixed-fps 60 -- --bot --room=0 --rules  # item rules
     bash tools/run.sh 40 --headless --fixed-fps 60 -- --bot --room=1 --ui     # character panel
+    bash tools/run.sh 50 --headless --fixed-fps 60 -- --bot --room=1 --form   # enchanting screen: real clicks, every outcome
     bash tools/run.sh 55 --headless --fixed-fps 60 -- --bot --room=1 --mouse --secs=150   # real clicks and keys, tooltips against measured damage, second presses
     bash tools/run.sh 55 --headless --fixed-fps 60 -- --bot --room=4 --heart --secs=200   # rules of the Heart, exits, falling
     bash tools/run.sh 40 --headless --script res://tools/test_gear.gd         # bag, chest, forge
@@ -23,7 +24,7 @@ The rules, numbers and ids came from Guttersaint. Marrow's own: mouse-only movem
     bash tools/run.sh 15 -- --bot --title --tag=a                             # or --dead, --pause
 
 The headless ones can run side by side. First argument of `run.sh` is a hard timeout in seconds. `--mouse --only=skills,twice` runs parts of that test.
-Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourth Chamber (boss). `-- --room=N` without `--bot` starts a real game there. `--stage=Q2,W2,E2,R2,tips` shows the second presses and the tooltips. Other bot flags are listed at the top of `tools/bot.gd`.
+Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourth Chamber (boss). `-- --room=N` without `--bot` starts a real game there. `--stage=Q2,W2,E2,R2,tips` shows the second presses and the tooltips, `form` and `form2` the enchanting screen, `arms` the six looks of the spade; `--plus=7` carries a +7 in any stage. Other bot flags are listed at the top of `tools/bot.gd`.
 `--panel=BAG|FORGE|DUNGEON` needs `--room=1` or more. Always look at screenshots for visual changes. Headless runs do not draw.
 
 ## Map
@@ -46,6 +47,9 @@ Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourt
 | `scripts/look.gd`, `plate.gd` | Character panel and loot labels: colours, plates, icons, bars |
 | `scripts/ink.gd`, `px.gd` | Lettering, drawn in code / text styles |
 | `scripts/items.gd`, `bag.gd`, `chest.gd`, `drop.gd`, `panel.gd`, `spoils.gd` | Loot, crafting and their screens |
+| `scripts/form.gd` | FORM 9, the enchanting screen: phases, clicks, the show. The rules are in `Bag.enchant()` |
+| `scripts/form_art.gd` | Its pictures: paper, spade, the Hand. The spade is the same weapon as `Art.blade()`: change both |
+| `scripts/quill.gd` | Flat inked 2D drawing, recorded once and replayed as a mesh |
 | `scripts/kit.gd` | Mesh builder |
 | `scripts/sfx.gd` | Synthesised sound and music |
 | `shaders/lamp.gdshaderinc` | Ink colour, shadow colour, lamps, hatching, cracks: include it in every world shader |
@@ -70,5 +74,7 @@ Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourt
 - A skill's numbers go in `Hero.SK`, not in its code: the tooltip reads them from there.
 - A second press is `_offer(key, free, act)`. Timed ones have `at` and `tol` in `SK`, and the HUD draws the two rings by itself.
 - Every boss hit must be telegraphed. Counterable attacks call `_open_counter(1.0)`: one second of blue, frontal only (`Foe.is_frontal`).
+- GDScript works out the arguments of a call before the object it is called on: in `k.mat(c).poly(.., k.col)`, `k.col` is still the old colour.
+- Do not switch `msaa_2d` on the main window while the game runs: it breaks rendering. `Form` has a `SubViewport` for that.
 - `:=` fails on values read from `G.*` or untyped variables. Write the type.
 - Target hardware is integrated graphics at 60 FPS.

@@ -1,13 +1,13 @@
 extends Node
 ## Dev tool. Plays by itself for balance logs and screenshots.
 ##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--depth=N] [--gear=N]
-##   --panel=BAG|FORGE|DUNGEON [--worn] opens the character panel, --chest skips to the chest, --ui tests the panel, --rules the item rules,
+##   --panel=BAG|FORGE|DUNGEON [--worn] opens the character panel, --chest skips to the chest, --ui tests the panel, --form the enchanting screen, --rules the item rules,
 ##   --mouse real clicks and keys, the tooltips and the second presses, --heart the boss of the second level
 ##   --wear=ID,ID puts on exactly those pieces at the depth's level
 ##   --title, --dead or --pause saves that screen and quits
 ##   --gear=N opens N chests of every depth above first and spends the loot sensibly
 ##   --force=A,B stages boss attacks on a timer: bluesweep, sanctuary, ... or, in room 4, beat, race, cough, jets, clots, clock
-##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,Q2,W2,E2,R2,crowd,boss,edge,ui,tips,num,arms --tag=x   same seed, foes and frames every run
+##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,Q2,W2,E2,R2,crowd,boss,edge,ui,tips,num,arms,form,form2 --tag=x   same seed, foes and frames every run; --plus=N for another spade
 var shots := 0.0
 var secs := 60.0
 var room := 0
@@ -39,6 +39,7 @@ const STAGE := {
 }
 var stage: PackedStringArray = []
 var in_room := -1
+var plus := -1                 # --plus=7 : the spade looks like a +7 in a staged picture
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -46,6 +47,7 @@ func _ready() -> void:
 		if a.begins_with("--shots="): shots = v.to_float()
 		elif a.begins_with("--secs="): secs = v.to_float()
 		elif a.begins_with("--room="): room = v.to_int()
+		elif a.begins_with("--plus="): plus = v.to_int()
 		elif a.begins_with("--tag="): tag = v
 		elif a.begins_with("--gear="): gear = v.to_int()
 		elif a.begins_with("--depth="): depth = v.to_int()
@@ -159,7 +161,7 @@ func _process(dt: float) -> void:
 			testing = true
 			_mech()
 		return
-	for q in ["panel", "rules", "mouse", "heart"]: # --ui, --rules, --mouse and --heart hand over to a test
+	for q in ["panel", "form", "rules", "mouse", "heart"]: # --ui, --form, --rules, --mouse and --heart hand over to a test
 		if ("--ui" if q == "panel" else "--" + q) in OS.get_cmdline_user_args():
 			if not jump and not testing and m.fade <= 0:
 				testing = true
@@ -390,10 +392,41 @@ func _ui() -> void:
 		await _wait(8 if i != 4 else 40)
 		get_viewport().get_texture().get_image().save_png("res://shots/%s_ui%d.png" % [tag, i + 1])
 
+func _form(list: Array) -> void:
+	var b: Bag = G.bag
+	Samples.fill(b)
+	var w := b.weapon()
+	var f: Form = G.panel.form
+	for c: Array in list:
+		w.plus = c[1]
+		b.mats.merge({Items.SALT: 24, Items.DUST: 18, Items.WAGE: 6}, true)
+		G.panel.show_up()
+		f.wage = c[0] == "saved"
+		f.dust = true
+		f.show_up(w)
+		Samples.luck(b, c[0] == "win", Items.odds(w.plus, true))
+		var sheet := Image.create(1920, 1080, false, Image.FORMAT_RGBA8)
+		await _wait(4)
+		var at := 0
+		for q: Array in [["idle", 0.0], ["load", 0.4], ["rite", 0.6], ["rite", 3.5], ["hush", 0.4], ["out", 0.06], ["out", 0.32], ["out", 0.95], ["out", 1.9]]:
+			if at == 1: f.sign_it()
+			while f.phase != q[0] or f.t < q[1]: await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var im := get_viewport().get_texture().get_image()
+			im.convert(Image.FORMAT_RGBA8)
+			im.resize(640, 360, Image.INTERPOLATE_LANCZOS)
+			sheet.blit_rect(im, Rect2i(0, 0, 640, 360), Vector2i(at % 3 * 640, at / 3 * 360))
+			at += 1
+		sheet.save_png("res://shots/%s_form_%s%d.png" % [tag, c[0], c[1]])
+		while f.busy(): await get_tree().process_frame
+		f.close()
+		G.panel.close()
+
 ## Plays each skill on the same frozen crowd and saves the same frames, for before/after sheets.
 func _stage() -> void:
 	var m = G.main
 	var h: Hero = G.hero
+	if plus >= 0: h.arm(plus)
 	for s in stage:
 		if s == "ui":
 			await _ui()
@@ -411,25 +444,41 @@ func _stage() -> void:
 				get_viewport().get_texture().get_image().save_png("res://shots/%s_tip%s.png" % [tag, k])
 			G.hud.tip.pin = ""
 			continue
-		if s == "arms": # the three looks of the weapon: in play, then up close in the gallery
+		if s in ["form", "form2"]: # a try on Form 9 of every kind, nine moments on a sheet
+			await _form([["win", 6], ["fall", 8], ["saved", 8]] if s == "form" else [["keep", 2], ["win", 9], ["win", 5]])
+			continue
+		if s == "arms": # the six looks of the weapon: in play, then up close in the gallery, then side by side
+			var levels := [0, 3, 5, 7, 9, 10]
+			_dummy("brute", h.position + Vector3(-3.0, 0, 1.5))
 			for close in [false, true]:
 				if close:
 					m.gallery(true)
 					while not is_instance_valid(m.gal_rig): await get_tree().process_frame
-				for i in 3:
-					if close: m.gal_rig.j["w"].mesh = Art.blade(i)
-					else: h.arm([0, 3, 5][i])
-					await _wait(50)
-					get_viewport().get_texture().get_image().save_png("res://shots/%s_arms%d.png" % [tag, i + (4 if close else 1)])
+				var sheet := Image.create(1920, 720, false, Image.FORMAT_RGBA8)
+				for i in 6:
+					if close: m.gal_rig.j["w"].mesh = Art.blade(levels[i])
+					else: h.arm(levels[i])
+					await _wait(40)
+					var im := get_viewport().get_texture().get_image()
+					im.convert(Image.FORMAT_RGBA8)
+					if close: im.resize(640, 360, Image.INTERPOLATE_LANCZOS)
+					sheet.blit_rect(im, Rect2i(0 if close else 380, 0 if close else 160, 640, 360), Vector2i(i % 3 * 640, i / 3 * 360))
+				sheet.save_png("res://shots/%s_arms%d.png" % [tag, 2 if close else 1])
 			m.gal_rig.visible = false
-			for i in 3: # side by side, broad side to the camera
+			for i in 7: # broad side to the camera; the last one has its jaw shut
 				var mi := MeshInstance3D.new()
-				mi.mesh = Art.blade(i)
-				mi.basis = Basis(G.cam.global_basis.z, G.cam.global_basis.y, -G.cam.global_basis.x)
-				mi.position = G.cam.global_basis.y * (1.95 - i * 1.05) - G.cam.global_basis.x * 1.0 + G.cam.global_basis.z * 6.0
+				mi.mesh = Art.blade(levels[mini(i, 5)], i == 6)
+				mi.basis = Basis(G.cam.global_basis.x, G.cam.global_basis.z, -G.cam.global_basis.y)
+				mi.position = G.cam.global_basis.x * (i - 3) * 1.95 - G.cam.global_basis.y * 0.9
 				m.add_child(mi)
+				if i > 4:
+					var e := MeshInstance3D.new()
+					e.mesh = Art.eye()
+					e.position = Art.EYE
+					mi.add_child(e)
+					e.global_basis = G.cam.global_basis * Basis(Vector3.UP, PI)
 			await _wait(10)
-			get_viewport().get_texture().get_image().save_png("res://shots/%s_arms7.png" % tag)
+			get_viewport().get_texture().get_image().save_png("res://shots/%s_arms3.png" % tag)
 			continue
 		if s == "edge": # hero in each corner of the room, to check what the camera shows past the walls
 			for i in 4:

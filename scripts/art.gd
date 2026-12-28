@@ -557,46 +557,117 @@ static func _heart() -> Dictionary:
 	d.dims = {parts = [["low", Vector3.ZERO, 0.12, 0.085], ["top", Vector3(0, 2.62, 0.10), 0.0, 0.075], ["wound", Vector3(-0.06, 1.62, -1.42), 0.14, 0.12], ["thorns", Vector3(0, 1.02, 0), 0.13, 0.04], ["cup", Vector3.ZERO, 0.0, 0.0]]}
 	return d
 
-## The spade. look 0: as issued. 1 (from +3): gilt edge and a row of teeth. 2 (+5): black iron, with the lamp burning in it.
-static func blade(look: int) -> Mesh:
-	return _once("blade%d" % look, func() -> Mesh:
+## Which of its six looks a spade has: 0 as issued, then from +3, +5, +7, +9 and at +10.
+static func tier(plus: int) -> int:
+	return [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 5][clampi(plus, 0, 10)]
+
+## The spade, a little more of a mouth every time: teeth, then black iron on fire, then the blade splits into a jaw, then ribs and
+## candles, then an eye (see eye()). Every plus is a notch in the handle. shut: the jaw is closed. FormArt draws the same weapon on paper.
+static func blade(plus: int, shut := false) -> Mesh:
+	shut = shut and tier(plus) >= 3
+	return _once("blade%d%s" % [plus, shut], func() -> Mesh:
 		var k := Kit.new()
-		var face: Color = [Pal.STEEL, Pal.STEEL, IRON][look]
-		k.mat(WOOD if look < 2 else INK, 0, 1).tube([Vector3(0, 0, 0.52), Vector3(0, 0, -1.05)], [0.045, 0.045], 9)
+		var look := tier(plus)
+		var face: Color = Pal.STEEL if look < 2 else Color("4a4350")
+		k.mat(WOOD if look < 2 else Color("2a1d26"), 0, 1).tube([Vector3(0, 0, 0.52), Vector3(0, 0, -1.05)], [0.045, 0.045], 9)
 		k.mat(WOOD if look < 1 else Pal.YEL, 0, 1).tube([Vector3(-0.17, 0, 0.55), Vector3(0.17, 0, 0.55)], [0.05, 0.05], 8)
-		k.mat(IRON, 0, 1).tube([Vector3(0, 0.01, -0.86), Vector3(0, 0.02, -1.25)], [0.075, 0.05], 8)
-		var w := 1.0 + 0.10 * look
+		k.mat(IRON, 0, 1).tube([Vector3(0, 0.01, -0.86), Vector3(0, 0.02, -1.25 if look < 3 else -1.10)], [0.075, 0.05], 8)
+		k.mat(Pal.YEL, 0, 1)
+		for i in plus:                                                                                              # notches
+			k.box(Vector3(0, 0, 0.44 - i * 0.075), Vector3(0.11, 0.11, 0.032), 0.0)
+		var w: float = [1.0, 1.10, 1.20, 1.24, 1.28, 1.32][look]
+		var gape := 0.0 if look < 3 else (0.03 if shut else 0.27 + 0.04 * (look - 3))
+		var hinge := Vector3(0, 0, -1.0)
 		for s: float in [-1.0, 1.0]:                                                                                # two leaves, folded a little along the middle
+			var leaf := Transform3D(Basis(Vector3.UP, -s * gape), hinge) * Transform3D(Basis.IDENTITY, -hinge)
+			k.xf = leaf
 			var b := Basis(Vector3.BACK, s * 0.20)
 			var out := [Vector2(0, -0.98), Vector2(0.24, -0.98), Vector2(0.37, -1.10), Vector2(0.38, -1.66), Vector2(0.23, -2.02), Vector2(0, -2.26)]
 			var lip := [Vector2(0.27, -1.04), Vector2(0.37, -1.10), Vector2(0.38, -1.66), Vector2(0.23, -2.02), Vector2(0, -2.26), Vector2(0, -2.14), Vector2(0.17, -1.95), Vector2(0.29, -1.63), Vector2(0.28, -1.14)]
-			for sd: float in [-1.0, 1.0]:
-				k.mat(face if sd > 0 else face.darkened(0.25), 0, 1).poly(out.map(func(q: Vector2) -> Vector3: return b * Vector3(q.x * s * w, sd * 0.03, q.y)), Vector3(0, sd, 0), k.col)
-			for i in out.size() - 1:
+			var tone := face if s < 0 else (Color("8d8791") if look < 2 else IRON)                                    # one leaf is always the darker one
+			k.mat(tone, 0, 1)
+			for sd: float in [-1.0, 1.0]:                                                                          # both sides: in play you mostly see the back
+				k.poly(out.map(func(q: Vector2) -> Vector3: return b * Vector3(q.x * s * w, sd * 0.03, q.y)), Vector3(0, sd, 0), tone)
+			for i in out.size() if look > 2 else out.size() - 1:                                                      # a split blade has an inner side too
 				var p: Vector2 = out[i]
-				var q: Vector2 = out[i + 1]
-				k.mat(face.darkened(0.15), 0, 1).poly([b * Vector3(p.x * s * w, 0.03, p.y), b * Vector3(q.x * s * w, 0.03, q.y), b * Vector3(q.x * s * w, -0.03, q.y), b * Vector3(p.x * s * w, -0.03, p.y)], b * Vector3(s, 0, -0.2), k.col)
-			for i in 4:                                                                                             # sharpened rim
-				var e: Color = [Pal.CREAM, Pal.YEL, FLAME][look]
+				var q: Vector2 = out[(i + 1) % out.size()]
+				k.poly([b * Vector3(p.x * s * w, 0.03, p.y), b * Vector3(q.x * s * w, 0.03, q.y), b * Vector3(q.x * s * w, -0.03, q.y), b * Vector3(p.x * s * w, -0.03, p.y)], b * Vector3(s if i < out.size() - 1 else -s, 0, -0.2), tone.darkened(0.15))
+			for i in 3:                                                                                             # sharpened rim
+				var e: Color = [Pal.CREAM, Pal.YEL, FLAME][mini(look, 2)]
 				var p0: Vector2 = lip[1 + i]
-				var p1: Vector2 = lip[2 + i] if i < 3 else lip[4]
-				var q0: Vector2 = lip[8 - i] if i > 0 else lip[8]
+				var p1: Vector2 = lip[2 + i]
+				var q0: Vector2 = lip[8 - i]
 				var q1: Vector2 = lip[7 - i]
-				if i < 3:
-					k.mat(e, 0, 1, 1.0 if look == 2 else 0.0).poly([b * Vector3(p0.x * s * w, 0.036, p0.y), b * Vector3(p1.x * s * w, 0.036, p1.y), b * Vector3(q1.x * s * w, 0.036, q1.y), b * Vector3(q0.x * s * w, 0.036, q0.y)], Vector3.UP, e)
+				k.mat(e, 0, 1, 1.0 if look > 1 else 0.0)
+				for y: float in [-0.038, 0.038]:
+					k.poly([p0, p1, q1, q0].map(func(q: Vector2) -> Vector3: return b * Vector3(q.x * s * w, y, q.y)), Vector3(0, y, 0), e)
 			if look > 0:
 				k.mat(BONE, 0, 1)
-				for i in 4:                                                                                         # teeth
+				for i in 4 if look < 3 else 5:                                                                       # teeth
 					var z := -1.16 - i * 0.17
-					k.horn(b * Vector3(s * 0.36 * w, 0, z), b * Vector3(s * 0.46 * w, 0, z - 0.02), b * Vector3(s * (0.56 + 0.03 * look) * w, 0, z - 0.08), 0.065, 6, 2)
-		if look > 0:
-			k.mat(Pal.ROOF, 0, 1).at(Vector3(0, 0, -0.62), Vector3(90, 0, 0)).cyl(0.075, -0.16, 0.16, 10, 0.0)
+					var x := 0.36 if i < 4 else 0.29
+					k.horn(b * Vector3(s * x * w, 0, z), b * Vector3(s * (x + 0.10) * w, 0, z - 0.02), b * Vector3(s * (x + 0.20 + 0.03 * look) * w, 0, z - 0.08), 0.065, 6, 2)
+			if look > 1:                                                                                            # fire between the teeth
+				for i in 3 if look < 3 else 2:
+					var z: float = -1.25 - i * 0.25 if look < 3 else -1.42 - i * 0.42
+					var x: float = [0.36, 0.37, 0.31][i] if look < 3 else [0.38, 0.27][i]
+					_fire(k, leaf, b * Vector3(s * x * w, 0.0, z), Vector3(s * 0.8, 0.1, -0.85 - i * 0.2), [0.0, 0.0, 0.8, 0.8, 0.8, 0.9][look] * (1.0 + 0.25 * (i % 2)))
+			if look > 2:                                                                                            # and more teeth inside the mouth
+				k.xf = leaf
+				k.mat(Pal.CREAM, 0, 1)
+				for i in 5:
+					var z := -1.34 - i * 0.18
+					k.horn(b * Vector3(s * 0.01, 0, z), b * Vector3(-s * 0.06, 0, z - 0.01), b * Vector3(-s * (0.15 + 0.04 * (i % 2)), 0, z - 0.03), 0.065, 6, 2)
+			if look > 3:                                                                                            # candles down the back
+				for c: Array in [[0.38, -1.52, 0.20], [0.30, -1.88, 0.24], [0.13, -2.14, 0.18]]:
+					var d := Vector3(s * 0.45, 0.12, -0.9).normalized()
+					var at := b * Vector3(s * c[0] * w * 0.97, 0, c[1])
+					k.xf = leaf * Transform3D(Basis(Quaternion(Vector3.UP, d)), at)
+					k.mat(WAX, 0, 1).cyl(0.055, 0, c[2], 8, 0.01)
+					_fire(k, leaf, at + d * c[2], d, 0.6)
+		k.home()
+		if look > 0:                                                                                                # red binding
+			k.mat(Pal.ROOF, 0, 1).at(Vector3(0, 0, -0.68), Vector3(90, 0, 0)).cyl(0.075, -0.14, 0.14, 10, 0.0)
 			k.home()
-		if look > 1:
-			k.at(Vector3(0, 0.05, -1.52), Vector3(0, 0, 0)).mat(FLAME, 0, 1, 1.0).cyl(0.13, 0.0, 0.05, 14, 0.0)
-			k.mat(INK, 0, 1).box(Vector3(0, 0.055, 0), Vector3(0.03, 0.02, 0.26), 0.0)
+		if look == 2:                                                                                               # the lamp burning in it
+			k.at(Vector3(0, 0, -1.52)).mat(FLAME, 0, 1, 1.0).cyl(0.13, -0.07, 0.07, 14, 0.0)
+			k.mat(INK, 0, 1).box(Vector3.ZERO, Vector3(0.03, 0.16, 0.26), 0.0)
+			k.home()
+		if look > 2 and not shut:                                                                                   # the throat
+			_fire(k, Transform3D.IDENTITY, Vector3(0, -0.02, -1.06), Vector3(0, -0.05, -1), 1.7)
+			k.home()
+		if look > 3:                                                                                                # a spine, and ribs round the hand
+			k.mat(BONE, 0, 1)
+			for i in 4:
+				var z := -0.20 - i * 0.115
+				k.box(Vector3(0, 0, z), Vector3(0.15, 0.13, 0.065), 0.02)
+				if i % 2 == 0: continue
+				for s: float in [-1.0, 1.0]:
+					k.tube([Vector3(0, 0.02, z), Vector3(s * 0.20, 0.05, z - 0.06), Vector3(s * 0.31, 0.02, z + 0.06), Vector3(s * 0.25, -0.02, z + 0.22)], [0.045, 0.045, 0.04, 0.015], 7)
+		if look > 4:                                                                                                # the socket
+			k.at(EYE).mat(IRON, 0, 1).hoop(0.25, 0.075, 20, 7)
+			k.mat(BONE, 0, 1)
+			for i in 9:
+				var o := Vector3(cos(TAU * i / 9), 0, sin(TAU * i / 9))
+				k.horn(o * 0.29, o * 0.36, o * 0.44 + Vector3(0, 0.03, 0), 0.055, 6, 2)
 			k.home()
 		return Kit.smooth(k.mesh(toon), 35.0))
+
+const EYE := Vector3(0, 0.02, -1.24)
+## The eye in the jaw of a +10. It looks along -Z; the hero turns it.
+static func eye() -> Mesh:
+	return _once("eye", func() -> Mesh:
+		var k := Kit.new()
+		k.mat(Pal.CREAM, 0, 1, 1.0).ball(Vector3.ZERO, 0.21, 16)
+		k.mat(INK, 0, 1).orb(Vector3(0, 0, -0.085), Vector3(0.155, 0.155, 0.135), Kit.one(INK), 16, 8)
+		k.mat(Pal.YEL, 0, 1, 1.0).orb(Vector3(0, 0, -0.105), Vector3(0.125, 0.125, 0.125), Kit.one(Pal.YEL), 16, 8)
+		k.mat(INK, 0, 1).orb(Vector3(0, 0, -0.125), Vector3(0.045, 0.115, 0.117), Kit.one(INK), 10, 8)
+		return Kit.smooth(k.mesh(toon), 60.0))
+
+## A flame at p, leaning along d, in the space of `from`.
+static func _fire(k: Kit, from: Transform3D, p: Vector3, d: Vector3, s: float) -> void:
+	k.xf = from * Transform3D(Basis(Quaternion(Vector3.UP, d.normalized())), p)
+	flame(k, s)
 
 # ================================================================== things
 ## The coffer the Hand leaves behind: a jaw with a hinge.

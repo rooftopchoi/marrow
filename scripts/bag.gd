@@ -11,7 +11,9 @@ var mats := {}               # material or stone id -> count
 var owed: Array = []         # a chest's contents not picked up yet: {gear} or {id, count}
 var deepest := 1             # deepest dungeon unlocked
 var start := 1               # depth the next run begins at
-var dry := 0                 # chests in a row without an enchant stone
+var day := 0                 # the last day a wage was paid, and how many that day
+var paid := 0
+var date := func() -> int: return int(Time.get_unix_time_from_datetime_dict(Time.get_datetime_dict_from_system()) / 86400)   # today; tests bring their own
 var next_uid := 1
 var rng := RandomNumberGenerator.new()
 
@@ -29,7 +31,8 @@ func _fresh() -> void:
 	owed = []
 	deepest = 1
 	start = 1
-	dry = 0
+	day = 0
+	paid = 0
 	for id: String in Items.tables.get("start", ["cleaver", "apron"]):
 		if Items.defs.has(id):
 			var it := Items.make(id, Items.LV_START)
@@ -105,7 +108,6 @@ func gain(loot: Dictionary) -> void:
 		_own(it)
 		items.append(it)
 	_add(loot.mats)
-	_dried(loot)
 	_touch()
 
 ## A chest was earned. Its contents are owed until picked up, and saved, so nothing can lose them.
@@ -114,7 +116,6 @@ func owe(loot: Dictionary) -> void:
 		owed.append({"id": id, "count": loot.mats[id]})
 	for it: Dictionary in loot.gear:
 		owed.append({"gear": it})
-	_dried(loot)
 	_touch()
 
 ## Moves one owed thing into the bag.
@@ -143,10 +144,6 @@ func _receive(what: Dictionary) -> void:
 	else:
 		_add({what.id: what.count})
 
-func _dried(loot: Dictionary) -> void:
-	if loot.get("full", true):
-		dry = 0 if Items.has_stone(loot.mats) else dry + 1
-
 func unlock(depth: int) -> void:
 	if depth > deepest:
 		deepest = depth
@@ -166,7 +163,16 @@ func lacks(id: String) -> bool:
 	return count(id) == 0 and not (items + worn.values()).any(func(it): return Items.def(it).get("recipe", {}).has(id))
 
 func open_chest(depth: int, done := {}) -> Dictionary:
-	return Items.roll_chest(depth, rng, done, dry, lacks, pays(depth))
+	var loot := Items.roll_chest(depth, rng, done, lacks, pays(depth))
+	if pays(depth) and wages_left() > 0: # the town pays for the first three graves of a day
+		paid = paid + 1 if day == date.call() else 1
+		day = date.call()
+		loot.mats[Items.WAGE] = 1
+	return loot
+
+## How many more chests hold a day's wage before midnight.
+func wages_left() -> int:
+	return maxi(0, int(Items.tables.enchant.get("wages", 0)) - (paid if day == date.call() else 0))
 
 # ------------------------------------------------------------------ crafting
 func count(id: String) -> int:
@@ -214,20 +220,29 @@ func level_up(it: Dictionary) -> bool:
 	_touch()
 	return true
 
-func can_enchant(it: Dictionary, stone: String) -> bool:
-	return Items.def(it).slot == "blade" and it.plus < Items.MAX_PLUS and count(stone) > 0 and Items.usable(Items.defs[stone])
+func can_enchant(it: Dictionary, dust := false, wage := false) -> bool:
+	return Items.def(it).slot == "blade" and it.plus < Items.MAX_PLUS and count(Items.SALT) > 0 and (not dust or count(Items.DUST) > 0) and (not wage or count(Items.WAGE) > 0)
 
-## Uses one stone. Returns -1 if it could not be tried, 0 if it failed, 1 if the blade gained a level.
-func enchant(it: Dictionary, stone: String) -> int:
-	if not has(it) or not can_enchant(it, stone):
-		return -1
-	var won := rng.randf() < Items.odds(it, stone)
-	_add({stone: 1}, -1)
-	if won:
-		it.plus += 1
-	it.fails = 0 if won else it.fails + 1
-	_touch(won and is_worn(it))
-	return int(won)
+## Would a failed try cost this blade anything a wage could save?
+static func at_risk(it: Dictionary) -> bool:
+	return it.plus < Items.MAX_PLUS and Items.falls_to(it.plus) < it.plus
+
+## One try at the next plus. Returns what happened: "win", "keep" (nothing lost), "saved" (the wage held it), "fall", or ""
+## if it could not be tried. All of it is decided and saved here, before anybody sees a stamp.
+func enchant(it: Dictionary, dust := false, wage := false) -> String:
+	wage = wage and at_risk(it) # never spent where it could not help
+	if not has(it) or not can_enchant(it, dust, wage):
+		return ""
+	var won := rng.randf() < Items.odds(it.plus, dust)
+	_add({Items.SALT: 1}, -1)
+	if dust: _add({Items.DUST: 1}, -1)
+	if wage: _add({Items.WAGE: 1}, -1)
+	var was: int = it.plus
+	var end := "win" if won else ("keep" if not at_risk(it) else ("saved" if wage else "fall"))
+	if won: it.plus += 1
+	elif end == "fall": it.plus = Items.falls_to(it.plus)
+	_touch(it.plus != was and is_worn(it))
+	return end
 
 func can_move(to: Dictionary, stone: String) -> bool:
 	return count(stone) > 0 and Items.defs[stone].get("action", "") == "move" and Items.def(to).slot == "blade" and not is_worn(to) and weapon_plus() > to.plus
@@ -238,9 +253,7 @@ func move_enchant(to: Dictionary, stone: String) -> bool:
 		return false
 	_add({stone: 1}, -1)
 	to.plus = weapon_plus()
-	to.fails = 0
 	weapon().plus = 0
-	weapon().fails = 0
 	_touch(true)
 	return true
 
@@ -252,7 +265,7 @@ func save() -> void:
 	if f == null:
 		push_warning("could not write the save: %s" % error_string(FileAccess.get_open_error()))
 		return
-	f.store_string(JSON.stringify({version = VERSION, deepest = deepest, start = start, dry = dry, mats = mats, items = items, worn = worn, owed = owed}, "\t"))
+	f.store_string(JSON.stringify({version = VERSION, deepest = deepest, start = start, day = day, paid = paid, mats = mats, items = items, worn = worn, owed = owed}, "\t"))
 	var ok := f.get_error() == OK
 	f.close()
 	if ok: # the old save is replaced only by a complete new one
@@ -281,7 +294,8 @@ func _dict(v: Variant) -> Dictionary:
 func _read(d: Dictionary) -> void:
 	deepest = clampi(int(_num(d, "deepest", 1)), 1, 999)
 	start = clampi(int(_num(d, "start", deepest)), 1, deepest)
-	dry = clampi(int(_num(d, "dry", 0)), 0, 999)
+	day = int(_num(d, "day", 0))
+	paid = clampi(int(_num(d, "paid", 0)), 0, 99)
 	var m := _dict(d.get("mats"))
 	for id in m:
 		var n := int(_num(m, id, 0))
@@ -320,6 +334,5 @@ func _piece(v: Variant) -> Dictionary:
 		return {}
 	var slot: String = Items.defs[id].slot
 	var it := Items.make(id, clampi(int(_num(d, "lv", 100)), 1, 99999), clampf(_num(d, "roll", 0.5), 0, 1), clampi(int(_num(d, "plus", 0)), 0, Items.MAX_PLUS if slot == "blade" else 0))
-	it.fails = clampi(int(_num(d, "fails", 0)), 0, 99)
 	_own(it)
 	return it
