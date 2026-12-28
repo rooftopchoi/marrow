@@ -2,17 +2,38 @@
 
 Action RPG drawn like a storybook for bad children: flat colour, thick ink, and a dark that only lamps push back.
 A god died on top of the town. The town moved in. You dig graves, and this one is for a god.
-Godot 4.7.2. Built on Guttersaint: the same bones, a different world, and one level further down.
 
 ![The title](docs/title.jpg)
+
+## Download and play
+It is free, and nothing gets installed. You need a Windows PC, a mouse and a keyboard.
+
+1. **Get Godot 4.7.2**, the free program that runs the game: [download for Windows](https://downloads.godotengine.org/?version=4.7.2&flavor=stable&slug=win64.exe.zip&platform=windows.64).
+   Right click the file in Downloads, choose *Extract All*, and leave it in Downloads.
+2. **Get Marrow**: [download the game](https://github.com/rooftopchoi/marrow/archive/refs/heads/main.zip), or press the green *Code* button on this page and then *Download ZIP*.
+   Right click it and choose *Extract All* as well.
+3. **Open the folder** `marrow-main` and double-click **`Play Marrow.cmd`**. The first start takes a few seconds longer.
+
+Then click ENTER GAME. The game teaches you everything it needs in the first few minutes.
+
+| If this happens | Do this |
+|---|---|
+| "Windows protected your PC" | Click *More info*, then *Run anyway*. Windows says this about files it has not seen often |
+| "Marrow needs Godot 4.7.2" | Step 1 is missing, or Godot was put somewhere else. Move its folder into `marrow-main` or Downloads |
+| It runs slowly | Close other games and browser tabs. F11 switches between a window and the full screen |
+| You want a newer version | Download the game again and replace the folder. Your progress is kept somewhere else and stays |
+| You want to get rid of it | Delete both folders. Your progress is in `%APPDATA%\Godot\app_userdata\Marrow` |
+
+**Mac or Linux:** nobody has tried it there yet, but it should work. Get Godot 4.7.2 from [its download page](https://godotengine.org/download/archive/4.7.2-stable/), open it, click *Import*, choose `project.godot` in the game's folder, and press F5.
+
+## What it looks like
 ![The gravedigger](docs/digger.jpg)
 ![A fight in Molar Square](docs/fight.jpg)
 ![The Left Hand](docs/boss.jpg)
 ![The Heart](docs/heart.jpg)
 ![The lesson](docs/lesson.jpg)
 
-Open the folder in Godot and press F5, run `godot --path .`, or double-click `Play Marrow.cmd`.
-
+## Controls
 | Input | Action |
 |---|---|
 | Right click | Walk there. Hold to keep walking. On a foe: walk up and attack, hold to keep attacking |
@@ -120,7 +141,7 @@ The Heart cannot move, so its fight is about where you stand:
 When a boss falls and its chest is open, a light shows the way on. Walk into it: both lead to town.
 `godot --path . -- --room=3 --mythic=2` starts the second level directly, at Mythic 2 (rooms count from 0, and 5 is the town).
 
-## The rest
+## For the curious
 
 You carry the only light. Street lamps catch as you come near and stay lit, so the town uncovers itself where you have been.
 
@@ -133,3 +154,4 @@ What a chest pays is `payout` in `scripts/items.gd`, with its numbers and those 
 
 Every asset is generated in code at startup: models, textures, lettering, effects, sound and music.
 There are no imported art or audio files.
+Built with Godot 4.7.2 on the bones of an earlier game, Guttersaint. To work on it, open the folder in Godot, or run `godot --path .` after importing it once; `CLAUDE.md` has the map of the code and the tests.

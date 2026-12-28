@@ -69,7 +69,7 @@ Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourt
 ## Rules that keep the look
 - Flat colour, one hard shadow step, thick ink on every edge. No glow, no gradients, no fading: things are bitten, splintered or scratched out.
 - Scenery is ink black where no lamp reaches, and the edge of the light is hatched. Figures (`Art.toon`) are always lit, so a threat is never hidden by the dark.
-- `Room._process` hands up to 16 lamps (x, y, z, reach) to `Art.scene`, `Art.ground` and `Art.pen` every frame. The hero's lantern comes first; street lamps wake within `Room.NEAR` metres and stay lit. Blows are short lamps too: `G.fx.light()`.
+- `Room._process` hands up to 16 lamps (x, y, z, reach) to `Art.scene`, `Art.ground` and `Art.pen` every frame. The hero's lantern comes first; street lamps wake within `Room.NEAR` metres and stay lit. Everything shines `Room.SEE` times as far as it was built with, because the player found the dark too tight; the title and the opening do not (`see`), and LIGHTS OUT is as dark as it was. Blows are short lamps too: `G.fx.light()`.
 - Red with white teeth is always danger. Strong blue is always "counter now". Neither is used for anything else in the world.
 - The digger's blows are cream with lamp yellow inside and ink round them.
 - Blood is flat dark red ink on the ground. No gore on bodies.

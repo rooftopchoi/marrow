@@ -25,7 +25,8 @@ const SOLIDS := {
 const MOUTH := 10.2               # how far away from the middle of the yard the open mouth is, straight up the screen
 const GATE := [Vector3(-6.2933, 0, -6.2933), 0.95]   # nobody walks in while the teeth are shut
 const MAX := 16                   # lamps the shaders know about
-const NEAR := 7.4                 # how close the digger must be to wake one
+const NEAR := 9.6                 # how close the digger must be to wake one
+const SEE := 1.3                  # how much further everything shines, the lantern too, than the reach it was built with
 const INK := Pal.INK
 const BONE := Pal.BONE
 const BON2 := Pal.BON2
@@ -37,6 +38,7 @@ var theme := "street"
 var rng := RandomNumberGenerator.new()
 var solids: Array = []     # [Vector3, radius]
 var k: Kit
+var see := SEE             # 1.0 where the light belongs to a picture: the title and the opening
 var lamps: Array = []      # [position, reach, lit 0..1, flame mesh or null, awake]
 var flashes: Array = []    # [position, reach, age, life]
 var vigils: Array = []     # the only lights left while the big lamps are out
@@ -50,6 +52,8 @@ var figures: Array[Rig] = []  # those who stand in the title picture, breathing
 
 func build(th: String, sd: int) -> void:
 	theme = th
+	if th == "title":
+		see = 1.0
 	rng.seed = sd * 77 + 31
 	for s: Array in SOLIDS[th]:
 		solids.append([Vector3(s[0], 0, s[1]), s[2]])
@@ -123,7 +127,7 @@ func _process(dt: float) -> void:
 	var hero: Vector3 = G.hero.position if G.hero and is_instance_valid(G.hero) and G.hero.is_inside_tree() else Vector3(0, -50, 0)
 	var out := PackedVector4Array()
 	if hero.y > -10.0:
-		out.append(Vector4(hero.x + 0.3, 1.6, hero.z + 0.3, 6.6 + 0.12 * sin(t * 7.0) - 1.2 * hush_k))
+		out.append(Vector4(hero.x + 0.3, 1.6, hero.z + 0.3, lerpf(6.6 * see, 5.4, hush_k) + 0.12 * sin(t * 7.0))) # lights out is as dark as ever
 	else:
 		out.append(Vector4(0.6, 2.0, 0.6, 7.6 + 0.10 * sin(t * 6.0)))                    # nobody to carry the lantern: the gallery hangs one up
 	for v: Vector4 in vigils:
@@ -146,7 +150,7 @@ func _process(dt: float) -> void:
 			l[3].visible = l[2] > 0.3 and hush_k < 0.6
 		if l[2] > 0.01:
 			var k_ := 1.0 - pow(1.0 - l[2], 3.0)                                        # leaps up, then settles
-			out.append(Vector4(l[0].x, l[0].y, l[0].z, l[1] * k_ * (1.0 - 0.94 * hush_k) * (1.0 + 0.015 * sin(t * 6.0 + i * 2.1))))
+			out.append(Vector4(l[0].x, l[0].y, l[0].z, l[1] * see * k_ * (1.0 - 0.94 * hush_k) * (1.0 + 0.015 * sin(t * 6.0 + i * 2.1))))
 	out.resize(MAX)
 	for m: ShaderMaterial in [Art.scene, Art.ground, Art.pen]:
 		m.set_shader_parameter("lamps", out)

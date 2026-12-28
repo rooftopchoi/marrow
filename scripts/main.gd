@@ -4,7 +4,7 @@ const PITCH := 48.0          # camera elevation in play; portraits (title, galle
 const PITCH_LOW := 42.0
 const PITCH_TITLE := 9.0     # the title looks along the ground at the horizon
 const RES := [720.0, 648.0, 576.0] # heights the 3D world may render at; the UI always draws at window resolution
-const VIEW := 14.0           # metres of height on screen at zoom 1
+const VIEW := 15.4           # metres of height on screen at zoom 1
 ## Each room: name, subtitle, theme, seed, waves of [kind, count]. door: where the hero comes in, if not the usual place
 const ROOMS := [
 	{name = "RIB STREET", sub = "I. MIND THE THIRD RIB", theme = "street", seed = 0, waves = [[["thug", 7]], [["thug", 8], ["gunner", 3]], [["thug", 8], ["gunner", 2], ["brute", 1]]]},
