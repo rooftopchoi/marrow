@@ -753,6 +753,11 @@ func _tree() -> void:
 	Bones.start("")
 	h.recalc()
 
+## A click on one of the places of THE FORM.
+func _sign(z: String) -> void:
+	await _click((G.form.get_global_transform_with_canvas() * G.form.spot(z)).get_center(), MOUSE_BUTTON_LEFT)
+	await _frames(2)
+
 ## The end of a boss: the chest falls, he opens it, walks over what is in it and spends it on THE FORM.
 func _chest() -> void:
 	m.enter(2)
@@ -769,7 +774,7 @@ func _chest() -> void:
 	var boss := _foe(Vector3(-1.0, 0, -1.0), "boss")
 	m.boss_down(boss)
 	G.foes.erase(boss)
-	ok("what the boss leaves is his at once", b.owed.size() == 6 and b.owed.all(func(q): return not q.has("gear")), str(b.owed))
+	ok("what the boss leaves is his at once", b.owed.size() == 7 and b.owed.all(func(q): return not q.has("gear")), str(b.owed))
 	var due := {}
 	for q: Dictionary in b.owed: due[q.id] = due.get(q.id, 0) + q.count
 	for i in 60:
@@ -788,7 +793,7 @@ func _chest() -> void:
 		await _tap(KEY_G)
 		await _wait(1.2)
 	ok("the loot key fetches the rest", c.drops.is_empty() and due.keys().all(func(k): return b.count(k) == due[k]) and b.owed.is_empty(), str(b.mats))
-	ok("he owns gold and what enchanting takes, and no gear to put on", not G.gear and b.items.is_empty() and b.mats.keys().all(func(k): return k in ["gold", "grave_salt", "ash"]), str(b.mats.keys()))
+	ok("he owns gold and what enchanting takes, and no gear to put on", not G.gear and b.items.is_empty() and b.mats.keys().all(func(k): return k in ["gold", Items.SALT, Items.DUST, Items.WAGE]), str(b.mats.keys()))
 	await _tap(KEY_I)
 	ok("no key opens a bag: this one is the skill tree", G.tree.open and not G.panel.open)
 	await _tap(KEY_I)
@@ -796,48 +801,51 @@ func _chest() -> void:
 	ok("now the button for THE FORM is there", G.hud.knows_form() and G.hud.badge2.size.x > 0)
 	await _click(G.hud.badge2.get_center(), MOUSE_BUTTON_LEFT)
 	await _frames(3)
-	var form: FormScreen = G.form
-	ok("a click on it opens the sheet, and is not a swing", form.open and h.lock <= 0)
+	var f: Form = G.form
+	ok("a click on it opens the sheet, and is not a swing", f.open and not G.panel.open and h.lock <= 0)
 	var clock: float = m.clock
 	await get_tree().create_timer(0.3, true, false, true).timeout
 	ok("the game stands still behind it", m.clock - clock < 0.02)
-	b._add({"grave_salt": 40, "ash": 40})
+	b._add({Items.SALT: 40, Items.DUST: 40, Items.WAGE: 5})
 	var a0 := h.atk
-	form.dust = true
+	f.dust = true
 	await _frames(3)
-	await _click(form.zones.sign.get_center(), MOUSE_BUTTON_LEFT)
-	ok("the first one is never refused, and Tooth Dust is not wasted on it", form.done == 1 and b.weapon_plus() == 1 and b.count("ash") == 40 + due.ash and b.count("grave_salt") == 39 + due.grave_salt)
-	ok("nobody is told before the stamp comes down", form.told() == 0)
-	ok("he hits as hard as the sheet said", h.atk > a0 and absf(h.atk - form._attack(1)) < 1.0, "%d, was %d" % [h.atk, a0])
+	await _sign("go")
+	ok("signing decides and saves at once", b.weapon_plus() == 1 and f.busy() and b.count(Items.SALT) == 39 + due[Items.SALT])
+	ok("but nobody is told before the stamp comes down", f.told() == 0)
 	await _frames(3)
-	await _click(Vector2(320, 60), MOUSE_BUTTON_LEFT)
-	await _frames(3)
-	ok("a click hurries the Hand", form.told() == 1 and form.at_ >= FormScreen.FALL)
-	await _click(Vector2(320, 60), MOUSE_BUTTON_LEFT)
-	await _frames(3)
-	ok("and one more takes a new sheet", form.at_ < 0 and form.open)
-	await _click(form.zones.dust.get_center(), MOUSE_BUTTON_LEFT)
-	ok("the box can be ticked off", not form.dust)
-	var ash := b.count("ash")
-	await _click(form.zones.sign.get_center(), MOUSE_BUTTON_LEFT)
-	ok("then no dust goes in", b.count("ash") == ash and form.done >= 0)
-	form.at_ = -1.0
-	b.weapon().plus = Items.MAX_PLUS
-	await _frames(3)
-	var salt := b.count("grave_salt")
-	await _click(form.zones.sign.get_center(), MOUSE_BUTTON_LEFT)
-	ok("a perfect hammer has no form", b.count("grave_salt") == salt and form.at_ < 0)
-	b.weapon().plus = 0
-	b.mats.erase("grave_salt")
-	await _frames(3)
-	await _click(form.zones.sign.get_center(), MOUSE_BUTTON_LEFT)
-	ok("without Grave Salt nothing is signed", b.weapon_plus() == 0 and form.at_ < 0)
-	await _click(form.zones.close.get_center(), MOUSE_BUTTON_LEFT)
-	ok("DONE puts it away", not form.open)
 	await _tap(KEY_H)
-	ok("its key opens it", form.open)
+	ok("nobody leaves while the Hand is over the page", f.open)
+	while f.busy(): await get_tree().process_frame
+	ok("then it says +1, and he hits harder", f.told() == 1 and h.atk > a0, "%d, was %d" % [h.atk, a0])
+	await _sign("dust")
+	ok("the box can be ticked off", not f.dust)
+	b.weapon().plus = 8
+	f._idle()
+	await _sign("wage")
+	ok("from +4 on a wage can go in", f.wage)
+	b.weapon().plus = 0
+	b.mats.erase(Items.SALT)
+	f._idle()
+	await _frames(3)
+	await _sign("go")
+	ok("without Grave Salt nothing is signed", b.weapon_plus() == 0 and not f.busy())
+	await _sign("leave")
+	ok("LEAVE puts it away, and the world is there again", not f.open and G.cam.cull_mask != 0 and h.lock <= 0)
+	await _tap(KEY_H)
+	ok("its key opens it", f.open and G.cam.cull_mask == 0)
+	await _tap(KEY_H)
+	ok("and closes it", not f.open and G.cam.cull_mask != 0)
+	await _tap(KEY_H)
 	await _tap(KEY_ESCAPE)
-	ok("ESC closes it, and is not a pause", not form.open and not m.paused)
+	ok("so does ESC, and that is not a pause", not f.open and not m.paused and G.cam.cull_mask != 0)
+	Keys.put("form", KEY_B)
+	await _tap(KEY_H)
+	ok("on another key the old one is dead", not f.open)
+	await _tap(KEY_B)
+	await _tap(KEY_B)
+	ok("and the new one opens and closes it", not f.open and G.cam.cull_mask != 0)
+	Keys.reset()
 	h.position = c.way + (G.flat(Vector3.ZERO) - c.way).normalized() * 2.4
 	await _wait(0.6)
 	await _click(_at(c.way))

@@ -1,9 +1,9 @@
 # Marrow: notes for agents
 
 Godot 4.7.2, GDScript only. `main.tscn` is a stub; everything is built from `scripts/main.gd`.
-The rules, numbers and ids came from Guttersaint. Marrow's own: mouse-only movement, keys the player can change, three separate bottles, the leap that is held and let go (`SK.F`), the opening and the lesson, the hammer, the skill tree, THE FORM, and the second level with its boss.
+The rules, numbers and ids came from Guttersaint. Marrow's own: mouse-only movement, keys the player can change, three separate bottles, the leap that is held and let go (`SK.F`), the opening and the lesson, the hammer, the skill tree, the second level with its boss, and enchanting to +10 on THE FORM with the hammer that grows a mouth (The Bite).
 There are no items in the game except for enchanting: a dungeon drops gold, Grave Salt and Tooth Dust, and nothing else (`docs/gameDirection.md`, Decided 4). Gear is put away, not deleted: `G.gear` is false unless the game starts with `--items` (or a test that needs it). Keep it working, but show nothing of it: no pieces, bag, forge or depth.
-What the chest pays is `Items.wages`, and it is spent on THE FORM. That state is in `user://purse.json`; with `--items` it is `save.json`.
+What the chest pays is `Items.payout`, plus THE DAY'S WAGE in the first three chests of a day (`Bag._day_wage`), and it is spent on THE FORM. That state is in `user://purse.json`; with `--items` it is `save.json`.
 
 ## Setup in a new worktree or clone
 `.godot/` is not committed, so class names do not resolve until you import once:
@@ -16,6 +16,7 @@ What the chest pays is `Items.wages`, and it is spent on THE FORM. That state is
     bash tools/run.sh 25 --headless --fixed-fps 60 -- --bot --room=2 --mech   # counter and dash rules, must all PASS
     bash tools/run.sh 50 --headless --fixed-fps 60 -- --bot --room=0 --rules  # item rules
     bash tools/run.sh 40 --headless --fixed-fps 60 -- --bot --room=1 --ui     # character panel
+    bash tools/run.sh 55 --headless --fixed-fps 60 -- --bot --room=1 --form --secs=150   # THE FORM: real clicks, every outcome
     bash tools/run.sh 55 --headless --fixed-fps 60 -- --bot --room=1 --mouse --secs=150   # real clicks and keys, tooltips against measured damage, the leap, the key screen, title to first wave. Too long for one go: see --only
     bash tools/run.sh 55 --headless --fixed-fps 60 -- --bot --room=4 --heart --secs=200   # rules of the Heart, exits, falling
     bash tools/run.sh 40 --headless --script res://tools/test_gear.gd         # bag, chest, forge
@@ -25,7 +26,7 @@ What the chest pays is `Items.wages`, and it is spent on THE FORM. That state is
     bash tools/run.sh 15 -- --bot --title --tag=a                             # or --dead, --pause, --keys; with --fixed-fps 60 also --tale, --lesson
 
 The headless ones can run side by side. First argument of `run.sh` is a hard timeout in seconds. `--mouse --only=skills,leaping` runs parts of that test; the parts are walking, bottles, tips, skills, leaping, keys, dragging, tree, chest, entering, learning, and they can run at the same time. `walking` takes nearly a minute by itself.
-Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourth Chamber (boss). `-- --room=N` without `--bot` starts a real game there, without the opening. `--stage=F,tips` shows the leap and the tooltips, `run` the run, `cut` Q, `dash` the dash, `drag` an icon moved along the bar, `tree` the skill tree, `loot` the chest, `form` THE FORM, `digger` the hero from all sides. `--lesson` plays the first half of the lesson, `--lesson --second` the rest and the way in. `--tree=S1,Q1` starts with these upgrades. The Heart: `--room=4 --shots=1 --secs=20 --force=beat,race`. Other bot flags are listed at the top of `tools/bot.gd`.
+Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourth Chamber (boss). `-- --room=N` without `--bot` starts a real game there, without the opening. `--stage=F,tips` shows the leap and the tooltips, `run` the run, `cut` Q, `dash` the dash, `drag` an icon moved along the bar, `tree` the skill tree, `loot` the chest, `form` and `form2` THE FORM with every outcome, `arms` the six looks of the hammer, `digger` the hero from all sides. `--lesson` plays the first half of the lesson, `--lesson --second` the rest and the way in. `--plus=7` carries a +7 in any stage. `--tree=S1,Q1` starts with these upgrades. The Heart: `--room=4 --shots=1 --secs=20 --force=beat,race`. Other bot flags are listed at the top of `tools/bot.gd`.
 `--panel=BAG|FORGE|DUNGEON` needs `--room=1` or more. Always look at screenshots for visual changes. Headless runs do not draw.
 
 ## Map
@@ -39,7 +40,6 @@ Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourt
 | `scripts/tale.gd`, `lesson.gd` | The opening, shot by shot / the lesson: `STEPS`, one card each, on the dummy in the yard |
 | `scripts/dummy.gd`, `post_rig.gd` | The training dummy, a foe that only strikes when the lesson asks / its skeleton |
 | `scripts/bones.gd`, `teeth.gd` | Rules of the skill tree: sixteen upgrades, ten points, `tree.json` / its screen, OPEN WIDE: a mouth with one row of teeth for damage, use, defence and survival, and gold fillings |
-| `scripts/form.gd` | THE FORM: the sheet that makes the hammer better, and the Left Hand that stamps it. The rule is `Bag.ask`, the odds `Items.form_odds` |
 | `scripts/foe.gd` | Enemy and boss AI, telegraphs, stagger, counter, damage formula, clots. Hooks for a boss of its own: `settle`, `soak`, `_milestones`, `_brain` |
 | `scripts/heart.gd` | THE HEART: arteries, beats, jets, cough, clots |
 | `scripts/rig.gd` | Shared skeleton, `POSES` and `CLIPS`, size of each model |
@@ -54,6 +54,9 @@ Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourt
 | `scripts/look.gd`, `plate.gd` | Character panel and loot labels: colours, plates, icons, bars |
 | `scripts/ink.gd`, `px.gd` | Lettering, drawn in code / text styles |
 | `scripts/items.gd`, `bag.gd`, `chest.gd`, `drop.gd`, `panel.gd`, `spoils.gd` | Loot, crafting and their screens. Gold is defined in `items.gd`, not in the item file |
+| `scripts/form.gd` | THE FORM, the enchanting screen: phases, clicks, the show. Odds in `tables.enchant` of the item file, rules in `Bag.enchant()`. Before the stamp comes down nothing may tell the result: ask `Form.told()` |
+| `scripts/form_art.gd` | Its pictures: paper, hammer, the Hand. The hammer is the same weapon as `Art.hammer()`: change both |
+| `scripts/quill.gd` | Flat inked 2D drawing, recorded once and replayed as a mesh |
 | `scripts/kit.gd` | Mesh builder |
 | `scripts/sfx.gd` | Synthesised sound and music |
 | `shaders/lamp.gdshaderinc` | Ink colour, shadow colour, lamps, hatching, cracks: include it in every world shader |
@@ -74,7 +77,7 @@ Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourt
 
 ## Rules that keep the feel
 - Forward is -Z. Yaw comes from `G.yaw_of(dir)`.
-- The hammer has an axe head on each side, across the handle along its local X. A pose that brings it down needs `w` rolled by 90 degrees, or it lands on its flat.
+- The hammer has an axe head on each side, across the handle along its local X, at every plus. From +7 each of them is a jaw, and the third blow of the combo shuts them (`Hero._snap`). A pose that brings it down needs `w` rolled by 90 degrees, or it lands on its flat.
 - Aim with `G.main.pointer()`, never the mouse itself: bots and tests put their own pointer there.
 - Delay gameplay with `G.main.after()`, not timers, so hit-stop and slow-mo apply.
 - Boss attacks: `_begin()`, then `_tele()` to draw the danger zone, then `_at()` for the hit. `_at` is cancelled by a counter or stagger.
@@ -86,5 +89,7 @@ Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourt
 - A skill goes by the letter it started on (`"Q"`, `"F"`), which is not the key it is on. Never compare keycodes or write a key's name into a text: `Keys.act(ev)`, `Keys.down(a)`, `Keys.called(a)`, `Keys.short(a)`. Plates are in the order of `Keys.row`.
 - THE GRIP starts with its bar at 0.30. Taking stagger away from the hero, or giving him more, moves how often it can be broken: measure it with a dozen runs of room 2.
 - Every boss hit must be telegraphed. Counterable attacks call `_open_counter(1.0)`: one second of blue, frontal only (`Foe.is_frontal`).
+- GDScript works out the arguments of a call before the object it is called on: in `k.mat(c).poly(.., k.col)`, `k.col` is still the old colour.
+- Do not switch `msaa_2d` on the main window while the game runs: it breaks rendering. `Form` has a `SubViewport` for that.
 - `:=` fails on values read from `G.*` or untyped variables. Write the type.
 - Target hardware is integrated graphics at 60 FPS.

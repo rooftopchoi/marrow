@@ -27,7 +27,7 @@ func setup(w: Dictionary, from: Vector3, to: Vector3) -> void:
 	a = from
 	b = to
 	position = a
-	var shape: String = e.get("slot", e.kind)
+	var shape: String = "wage" if e.id == Items.WAGE else e.get("slot", e.kind)
 	mi.mesh = Art._once("drop_%s_%d" % [shape, e.r], func() -> Mesh: return _model(shape, col))
 	if e.kind != "material":
 		mi.scale = Vector3.ONE * 1.3
@@ -71,7 +71,7 @@ static func _model(shape: String, c: Color) -> Mesh:
 			k.at(Vector3(0, 0.18, -0.50), Vector3(0, 0, 90)).mat(c, 0, 1).lathe([Vector2(0, -0.17), Vector2(0.14, -0.17), Vector2(0.14, 0.17), Vector2(0, 0.17)], 8, false)
 			k.mat(Pal.CREAM, 0, 1).cyl(0.165, -0.05, 0.05, 8, 0.0, false)
 			k.at(Vector3(0, 0.18, -0.50), Vector3.ZERO, Vector3.ONE * 0.60)
-			for s: float in [-1.0, 1.0]: Art._axe(k, s, c, Pal.STEEL, 0.0)
+			for s: float in [-1.0, 1.0]: Art._axe(k, k.xf, s, 0, c, Pal.STEEL, 0, false)
 			k.home()
 		"helm": # hat
 			k.mat(c, 0, 1).rev([Vector2(0, 0.0), Vector2(0.42, 0.0), Vector2(0.41, 0.05), Vector2(0.23, 0.08), Vector2(0.21, 0.28), Vector2(0.13, 0.35), Vector2(0, 0.35)], 22, func(_u: float, i: float) -> Color: return Pal.INK if int(i) == 3 else c)
@@ -103,6 +103,12 @@ static func _model(shape: String, c: Color) -> Mesh:
 			k.mat(c, 0, 1).cyl(0.11, 0.05, 0.36, 12, 0.02)
 			k.at(Vector3(0, 0.36, 0))
 			Art.flame(k, 1.3)
+			k.home()
+		"wage": # one big coin with a tooth on it, standing up
+			k.at(Vector3(0, 0.30, 0), Vector3(76, 0, 0)).mat(Color("f2b417"), 0, 1).cyl(0.26, -0.04, 0.04, 18, 0.015)
+			k.mat(Pal.YEL2, 0, 1).cyl(0.20, -0.05, 0.05, 18, 0.0)
+			for s: float in [-1.0, 1.0]:
+				k.mat(Pal.CREAM, 0, 1).box(Vector3(0, s * 0.055, -0.04), Vector3(0.17, 0.02, 0.13), 0.0).box(Vector3(-0.05, s * 0.055, 0.07), Vector3(0.05, 0.02, 0.12), 0.0).box(Vector3(0.05, s * 0.055, 0.07), Vector3(0.05, 0.02, 0.12), 0.0)
 			k.home()
 		"coin": # a few of them, one on its edge
 			for q: Array in [[Vector3(-0.10, 0, 0.04), 3], [Vector3(0.13, 0, 0.10), 2], [Vector3(0.03, 0, -0.14), 1]]:

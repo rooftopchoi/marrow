@@ -3,7 +3,7 @@
 	"items": [
 		{"id": "iron", "name": "COFFIN NAILS", "kind": "material", "rarity": "common", "txt": "LEVELS ANY GEAR. NEVER BEND, SELDOM NEEDED TWICE", "source": "salvage", "chest": {"chance": 1.0, "min": 6, "max": 10}},
 		{"id": "tallow", "name": "GOD TALLOW", "kind": "material", "rarity": "rare", "txt": "FORGES RARE GEAR. BURNS FOR A WEEK", "source": "salvage", "chest": {"chance": 1.0, "min": 2, "max": 4}},
-		{"id": "ash", "name": "TOOTH DUST", "kind": "material", "rarity": "epic", "txt": "FORGES EPIC GEAR. HOLD YOUR BREATH", "source": "salvage", "chest": {"chance": 0.75, "min": 1, "max": 2}},
+		{"id": "ash", "name": "TOOTH DUST", "kind": "material", "rarity": "epic", "txt": "BETTER ODDS ON FORM 9. ALSO FORGES EPIC GEAR", "source": "salvage", "chest": {"chance": 1.0, "min": 1, "max": 2, "deeper": 3}},
 		{"id": "halo", "name": "SPLINTER OF THE JAW", "kind": "material", "rarity": "legendary", "txt": "FORGES LEGENDARIES. IT STILL WANTS TO CLOSE", "source": "salvage", "chest": {"chance": 0.25, "min": 1, "max": 1}},
 
 		{"id": "whetbone", "name": "GOOD SHINBONE", "kind": "material", "rarity": "common", "txt": "FORGES HAMMERS. IT HAD ANOTHER ONE", "source": "salvage", "chest": {"chance": 0.5, "min": 1, "max": 2}},
@@ -28,10 +28,11 @@
 		{"id": "last_candle", "name": "THE LAST CANDLE", "kind": "chase", "rarity": "legendary", "txt": "FORGES THE LONG AMEN", "source": "deed", "chest": {"chance": 0.03, "min": 1, "max": 1}, "deed": {"stat": "rite_kills", "min": 10, "txt": "KILL 10 FOES WITH LAST RITES"}},
 		{"id": "ash_print", "name": "FOOTPRINT IN WAX", "kind": "chase", "rarity": "legendary", "txt": "FORGES NINE STEPS AHEAD", "source": "deed", "chest": {"chance": 0.03, "min": 1, "max": 1}, "deed": {"stat": "dodges", "min": 4, "txt": "DASH THROUGH 4 ATTACKS"}},
 
-		{"id": "grave_salt", "name": "GRAVE SALT", "kind": "stone", "rarity": "rare", "txt": "ONE TRY AT THE NEXT LEVEL", "source": "chest", "odds_add": 0.0, "chest": {"chance": 0.42, "min": 1, "max": 1}},
-		{"id": "weeping_stone", "name": "WEEPING HEADSTONE", "kind": "stone", "rarity": "epic", "txt": "ONE TRY, WITH 20 POINTS BETTER ODDS", "source": "chest", "odds_add": 0.2, "chest": {"chance": 0.1, "min": 1, "max": 1}},
-		{"id": "gold_tooth", "name": "SOMEBODY'S GOLD TOOTH", "kind": "stone", "rarity": "epic", "txt": "ONE TRY, WITH 40 POINTS BETTER ODDS", "source": "chest", "odds_add": 0.4, "chest": {"chance": 0.05, "min": 1, "max": 1, "min_depth": 2}},
-		{"id": "promise", "name": "THE TOWN'S WORD", "kind": "stone", "rarity": "legendary", "txt": "NEVER FAILS. NOBODY ASKED THE TOWN", "source": "chest", "odds_add": 1.0, "chest": {"chance": 0.02, "min": 1, "max": 1, "min_depth": 3}},
+		{"id": "grave_salt", "name": "GRAVE SALT", "kind": "stone", "rarity": "rare", "txt": "ONE TRY AT THE NEXT PLUS. FORM 9 ASKS FOR IT", "source": "chest", "chest": {"chance": 1.0, "min": 1, "max": 1, "deeper": 3}},
+		{"id": "weeping_stone", "name": "WEEPING HEADSTONE", "kind": "stone", "away": true, "rarity": "epic", "txt": "ONE TRY, WITH 20 POINTS BETTER ODDS", "source": "chest", "odds_add": 0.2, "chest": {"chance": 0.1, "min": 1, "max": 1}},
+		{"id": "gold_tooth", "name": "SOMEBODY'S GOLD TOOTH", "kind": "stone", "away": true, "rarity": "epic", "txt": "ONE TRY, WITH 40 POINTS BETTER ODDS", "source": "chest", "odds_add": 0.4, "chest": {"chance": 0.05, "min": 1, "max": 1, "min_depth": 2}},
+		{"id": "promise", "name": "THE TOWN'S WORD", "kind": "stone", "away": true, "rarity": "legendary", "txt": "NEVER FAILS. NOBODY ASKED THE TOWN", "source": "chest", "odds_add": 1.0, "chest": {"chance": 0.02, "min": 1, "max": 1, "min_depth": 3}},
+		{"id": "wage", "name": "THE DAY'S WAGE", "kind": "stone", "rarity": "epic", "txt": "IF A TRY FAILS, THE HAMMER KEEPS ITS PLUS. 3 A DAY", "source": "daily"},
 		{"id": "knot", "name": "SHROUD KNOT", "kind": "stone", "rarity": "epic", "txt": "MOVES YOUR ENCHANT TO ANOTHER HAMMER", "source": "chest", "action": "move", "chest": {"chance": 0.2, "min": 1, "max": 1}},
 
 		{"id": "mercy", "name": "PARISH HAMMER", "kind": "gear", "slot": "blade", "rarity": "common", "txt": "IT CAME WITH THE JOB", "effects": {"crit": 0.02}, "source": "chest"},
@@ -81,10 +82,11 @@
 	],
 	"tables": {
 		"start": ["mercy", "sackcloth"],
-		"chest": {"pieces": [2, 3], "full_within": 1, "shallow_pieces": 1, "stone_dry_max": 1, "deeds": true, "rarity": {"common": 40, "rare": 38, "epic": 18, "legendary": 4}},
+		"chest": {"pieces": [2, 3], "full_within": 1, "shallow_pieces": 1, "deeds": true, "rarity": {"common": 40, "rare": 38, "epic": 18, "legendary": 4}},
 		"salvage": {"common": {"iron": 4}, "rare": {"iron": 5, "tallow": 2}, "epic": {"iron": 6, "tallow": 3, "ash": 1}, "legendary": {"iron": 8, "tallow": 4, "ash": 2, "halo": 1}},
 		"salvage_slot": {"blade": {"whetbone": 1}, "helm": {"choir_lead": 1}, "armour": {"coffin_plate": 1}, "gauntlets": {"bell_metal": 1}, "boots": {"hang_hide": 1}},
 		"level_up": {"step": 5, "cost": {"common": {"iron": 4}, "rare": {"iron": 5, "tallow": 1}, "epic": {"iron": 6, "tallow": 1}, "legendary": {"iron": 8, "tallow": 2}}},
-		"enchant": {"odds": [1.0, 1.0, 0.75, 0.55, 0.40], "bonus": [0.06, 0.12, 0.20, 0.30, 0.45], "fail_add": 0.15}
+		"enchant": {"odds": [1.0, 0.8, 0.65, 0.5, 0.4, 0.33, 0.27, 0.17, 0.1, 0.07], "dust": [1.0, 1.0, 0.98, 0.75, 0.6, 0.5, 0.4, 0.25, 0.15, 0.1],
+			"bonus": [0.06, 0.12, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0, 1.25, 1.5], "falls_to": 3, "wages": 3}
 	}
 }

@@ -1,13 +1,13 @@
 extends Node
 ## Dev tool. Plays by itself for balance logs and screenshots.
 ##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--depth=N] [--gear=N]
-##   --panel=BAG|FORGE|DUNGEON [--worn] opens the character panel, --chest skips to the chest, --ui tests the panel, --rules the item rules,
+##   --panel=BAG|FORGE|DUNGEON [--worn] opens the character panel, --chest skips to the chest, --ui tests the panel, --form the enchanting screen, --rules the item rules,
 ##   --mouse real clicks and keys, the tooltips, the leap and the key screen, --heart the boss of the second level
 ##   --wear=ID,ID puts on exactly those pieces at the depth's level
 ##   --title, --dead, --pause or --keys saves that screen and quits. --tale saves the opening twice a second, --lesson plays the first cards of the lesson with real clicks and keys and saves each, --lesson --second the skills and the way in
 ##   --gear=N opens N chests of every depth above first and spends the loot sensibly
 ##   --force=A,B stages boss attacks on a timer: bluesweep, sanctuary, ... or, in room 4, beat, race, cough, jets, clots, clock
-##   -- --bot --room=N --stage=Q,W,E,R,F,V,LMB,crowd,boss,edge,ui,tips,num,arms,run,drag,cut,dash,tree --tag=x   same seed, foes and frames every run
+##   -- --bot --room=N --stage=Q,W,E,R,F,V,LMB,crowd,boss,edge,ui,tips,num,arms,run,drag,cut,dash,tree,loot,digger,form,form2 --tag=x   same seed, foes and frames every run; --plus=N for another hammer
 var shots := 0.0
 var secs := 60.0
 var room := 0
@@ -38,6 +38,7 @@ const STAGE := {
 var stage: PackedStringArray = []
 var in_room := -1
 var mark := 1.5              # when he will let go of the leap this time
+var plus := -1                 # --plus=7 : the hammer looks like a +7 in a staged picture
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -45,6 +46,7 @@ func _ready() -> void:
 		if a.begins_with("--shots="): shots = v.to_float()
 		elif a.begins_with("--secs="): secs = v.to_float()
 		elif a.begins_with("--room="): room = v.to_int()
+		elif a.begins_with("--plus="): plus = v.to_int()
 		elif a.begins_with("--tag="): tag = v
 		elif a.begins_with("--gear="): gear = v.to_int()
 		elif a.begins_with("--depth="): depth = v.to_int()
@@ -91,6 +93,7 @@ func _process(dt: float) -> void:
 				jump = room > 0 or gear > 0 or depth > 1 or Array(OS.get_cmdline_user_args()).any(func(a): return a.begins_with("--wear="))
 		return
 	if jump and m.state == 1 and m.fade_to == 0:
+		if plus >= 0: G.hero.arm(plus)
 		jump = false
 		G.bag.deepest = depth
 		m.depth = depth
@@ -161,7 +164,7 @@ func _process(dt: float) -> void:
 			testing = true
 			_mech()
 		return
-	for q in ["panel", "rules", "mouse", "heart"]: # --ui, --rules, --mouse and --heart hand over to a test
+	for q in ["panel", "form", "rules", "mouse", "heart"]: # --ui, --form, --rules, --mouse and --heart hand over to a test
 		if ("--ui" if q == "panel" else "--" + q) in OS.get_cmdline_user_args():
 			if not jump and not testing and m.fade <= 0:
 				testing = true
@@ -437,10 +440,40 @@ func _ui() -> void:
 		await _wait(8 if i != 4 else 40)
 		get_viewport().get_texture().get_image().save_png("res://shots/%s_ui%d.png" % [tag, i + 1])
 
+func _form(list: Array) -> void:
+	var b: Bag = G.bag
+	Samples.fill(b)
+	var w := b.weapon()
+	var f: Form = G.form
+	for c: Array in list:
+		w.plus = c[1]
+		b.mats.merge({Items.SALT: 24, Items.DUST: 18, Items.WAGE: 6}, true)
+		f.wage = c[0] == "saved"
+		f.dust = true
+		f.show_up(w)
+		Samples.luck(b, c[0] == "win", Items.odds(w.plus, true))
+		var sheet := Image.create(1920, 1080, false, Image.FORMAT_RGBA8)
+		await _wait(4)
+		var at := 0
+		for q: Array in [["idle", 0.0], ["load", 0.4], ["rite", 0.6], ["rite", 3.5], ["hush", 0.4], ["out", 0.06], ["out", 0.32], ["out", 0.95], ["out", 1.9]]:
+			if at == 1: f.sign_it()
+			while f.phase != q[0] or f.t < q[1]: await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var im := get_viewport().get_texture().get_image()
+			if at in [0, 7]: im.save_png("res://shots/%s_page_%s%d_%d.png" % [tag, c[0], c[1], at])
+			im.convert(Image.FORMAT_RGBA8)
+			im.resize(640, 360, Image.INTERPOLATE_LANCZOS)
+			sheet.blit_rect(im, Rect2i(0, 0, 640, 360), Vector2i(at % 3 * 640, at / 3 * 360))
+			at += 1
+		sheet.save_png("res://shots/%s_form_%s%d.png" % [tag, c[0], c[1]])
+		while f.busy(): await get_tree().process_frame
+		f.close()
+
 ## Plays each skill on the same frozen crowd and saves the same frames, for before/after sheets.
 func _stage() -> void:
 	var m = G.main
 	var h: Hero = G.hero
+	if plus >= 0: h.arm(plus)
 	for s in stage:
 		if s == "ui":
 			await _ui()
@@ -458,25 +491,55 @@ func _stage() -> void:
 				get_viewport().get_texture().get_image().save_png("res://shots/%s_tip%s.png" % [tag, k])
 			G.hud.tip.pin = ""
 			continue
-		if s == "arms": # the three looks of the weapon: in play, then up close in the gallery
+		if s in ["form", "form2"]: # a try on Form 9 of every kind, nine moments on a sheet
+			await _form([["win", 6], ["fall", 8], ["saved", 8]] if s == "form" else [["keep", 2], ["win", 9], ["win", 5]])
+			continue
+		if s == "arms": # the six looks of the weapon: in play, then up close in the gallery, then side by side
+			var levels := [0, 3, 5, 7, 9, 10]
+			_dummy("brute", h.position + Vector3(-3.0, 0, 1.5))
 			for close in [false, true]:
 				if close:
 					m.gallery(true)
 					while not is_instance_valid(m.gal_rig): await get_tree().process_frame
-				for i in 3:
-					if close: m.gal_rig.j["w"].mesh = Art.hammer(i)
-					else: h.arm([0, 3, 5][i])
-					await _wait(50)
-					get_viewport().get_texture().get_image().save_png("res://shots/%s_arms%d.png" % [tag, i + (4 if close else 1)])
+				var sheet := Image.create(1920, 720, false, Image.FORMAT_RGBA8)
+				for i in 6:
+					if close:
+						G.hud.visible = false
+						m.gal_rig.j["w"].mesh = Art.hammer(levels[i])
+						if i == 5: # the eye is a thing of its own
+							var g := MeshInstance3D.new()
+							g.mesh = Art.eye()
+							g.position = Art.EYE
+							m.gal_rig.j["w"].add_child(g)
+							g.global_basis = G.cam.global_basis * Basis(Vector3.UP, PI)
+					else: h.arm(levels[i])
+					await _wait(40)
+					var im := get_viewport().get_texture().get_image()
+					im.convert(Image.FORMAT_RGBA8)
+					if close: im.resize(640, 360, Image.INTERPOLATE_LANCZOS)
+					sheet.blit_rect(im, Rect2i(0 if close else 380, 0 if close else 160, 640, 360), Vector2i(i % 3 * 640, i / 3 * 360))
+				sheet.save_png("res://shots/%s_arms%d.png" % [tag, 2 if close else 1])
 			m.gal_rig.visible = false
-			for i in 3: # side by side, broad side to the camera
+			for i in 8: # broad side to the camera, four at a time; the last two have their jaws shut
+				if i == 4:
+					await _wait(10)
+					get_viewport().get_texture().get_image().save_png("res://shots/%s_arms3.png" % tag)
+					get_tree().call_group("arms", "queue_free")
 				var mi := MeshInstance3D.new()
-				mi.mesh = Art.hammer(i)
-				mi.basis = Basis(G.cam.global_basis.z, G.cam.global_basis.y, -G.cam.global_basis.x)
-				mi.position = G.cam.global_basis.y * (1.95 - i * 1.05) - G.cam.global_basis.x * 1.0 + G.cam.global_basis.z * 6.0
+				mi.add_to_group("arms")
+				mi.mesh = Art.hammer(levels[[0, 1, 2, 3, 4, 5, 3, 5][i]], i > 5)
+				mi.basis = Basis(G.cam.global_basis.x, G.cam.global_basis.z, -G.cam.global_basis.y)
+				mi.scale = Vector3.ONE * 0.62
+				mi.position = G.cam.global_basis.x * (i % 4 - 1.5) * 1.75 + G.cam.global_basis.y * 0.35
 				m.add_child(mi)
+				if i in [5, 7]:
+					var e := MeshInstance3D.new()
+					e.mesh = Art.eye()
+					e.position = Art.EYE
+					mi.add_child(e)
+					e.global_basis = G.cam.global_basis * Basis(Vector3.UP, PI).scaled(Vector3.ONE * 0.62)
 			await _wait(10)
-			get_viewport().get_texture().get_image().save_png("res://shots/%s_arms7.png" % tag)
+			get_viewport().get_texture().get_image().save_png("res://shots/%s_arms4.png" % tag)
 			continue
 		if s == "digger": # him in the gallery, turned round, and how he stands, runs and strikes
 			m.gallery(true)
@@ -530,7 +593,7 @@ func _stage() -> void:
 			Bones.take([])
 			h.recalc()
 			continue
-		if s in ["loot", "form"]: # the chest and what falls out of it; the sheet of paper that is paid with it
+		if s == "loot": # the chest and what falls out of it
 			for e in G.foes: e.queue_free()
 			G.foes.clear()
 			m.wave_i = 99
@@ -539,37 +602,16 @@ func _stage() -> void:
 			var snap := func(n: String) -> void:
 				await RenderingServer.frame_post_draw
 				get_viewport().get_texture().get_image().save_png("res://shots/%s_%s.png" % [tag, n])
-			if s == "loot":
-				h.position = Vector3(2.0, 0, 1.0)
-				h.goal = h.position
-				G.bag.pay(1)
-				m.drop_chest(Vector3(-0.6, 0, -1.0))
-				await _wait(60)
-				await snap.call("loot0")
-				m.chest.open()
-				for i in 4:
-					await _wait([22, 25, 40, 70][i])
-					await snap.call("loot%d" % (i + 1))
-				continue
-			G.bag._add({"gold": 312, "grave_salt": 9, "ash": 3})
-			G.bag.changed.emit()
-			await _wait(5)
-			await snap.call("form0")
-			for run_: Array in [["a", 1, 1], ["b", 4, 0], ["c", 4, 1]]: # from +1 and it works, from +4 and it does not, from +4 and it does
-				G.bag.weapon().plus = run_[1]
-				G.form.show_up()
-				await get_tree().create_timer(0.15, true, false, true).timeout
-				await snap.call("form%s0" % run_[0])
-				G.form.sign_it()
-				G.form.done = run_[2]
-				G.bag.weapon().plus = run_[1] + 1 if run_[2] else 3
-				var last := 0.0
-				for q: float in [0.4, 0.95, 2.0, 2.2, 2.45, 3.2]:
-					await get_tree().create_timer(q - last, true, false, true).timeout
-					last = q
-					await snap.call("form%s%d" % [run_[0], int(q * 10)])
-				G.form.close()
-			G.bag._fresh()
+			h.position = Vector3(2.0, 0, 1.0)
+			h.goal = h.position
+			G.bag.pay(1)
+			m.drop_chest(Vector3(-0.6, 0, -1.0))
+			await _wait(60)
+			await snap.call("loot0")
+			m.chest.open()
+			for i in 4:
+				await _wait([22, 25, 40, 70][i])
+				await snap.call("loot%d" % (i + 1))
 			continue
 		if s in ["cut", "dash"]: # Q or the dash, with nobody in the way
 			for e in G.foes: e.queue_free()

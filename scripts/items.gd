@@ -1,21 +1,22 @@
 class_name Items
 ## Item data and all gear maths. Knows nothing about the scene, so tests can run it alone.
 ## The list itself lives in data/items.json. A piece of gear the player owns is a small
-## dictionary: {uid, base, r, lv, roll, plus, fails}; everything else is looked up from its base id.
+## dictionary: {uid, base, r, lv, roll, plus}; everything else is looked up from its base id.
 const PATH := "res://data/items.json"
 const SLOTS := ["blade", "helm", "armour", "gauntlets", "boots"]
 const RARITY := ["common", "rare", "epic", "legendary"]
 ## Name, colour, and how much more the piece's main stat is worth.
 const RAR := [["COMMON", Color("d9c7a4"), 1.0], ["RARE", Color("5cb4ff"), 1.10], ["EPIC", Color("c48cff"), 1.22], ["LEGENDARY", Color("ff9a2e"), 1.36]]
 const KINDS := ["material", "stone", "chase", "gear"]   # all but gear are kept as counts
-const SOURCES := ["chest", "forge", "salvage", "both", "deed"]
+const SOURCES := ["chest", "forge", "salvage", "both", "deed", "daily"]
 ## What a chase item's deed may ask for; Main.deeds() supplies the numbers.
 const DEEDS := ["counters", "staggers", "back_pct", "hits", "flasks", "time", "best", "kills", "rite_kills", "dodges"]
-const MAX_PLUS := 5
-## Without items a chest pays gold and what a try at THE FORM costs: one Grave Salt each time, and Tooth Dust to make it half again as likely.
-const FORM := [1.0, 0.80, 0.65, 0.50, 0.40]
-const DUST := 1.5
-const FALL := 3              # refused above this, the hammer goes back to it
+const MAX_PLUS := 10
+# what a try at the next plus takes: see The Form
+const SALT := "grave_salt"   # always
+const DUST := "ash"          # better odds
+const WAGE := "wage"         # a failed try keeps the plus
+## Gold is not in the item file: nothing asks for it yet.
 const GOLD := {"id": "gold", "name": "GOLD", "kind": "coin", "rarity": "common", "txt": "THE TOWN PAYS BY THE HOLE", "r": 0, "tint": Color("f2b417")}
 # main stat by slot, before rarity, roll and level
 const MAIN := {"blade": ["atk", 600.0], "gauntlets": ["atk", 250.0], "armour": ["hp", 350.0], "helm": ["hp", 150.0], "boots": ["hp", 100.0]}
@@ -69,6 +70,8 @@ static func use(d: Dictionary) -> void:
 	for it: Variant in d.get("items", []):
 		if not it is Dictionary:
 			problems.append("an entry is not an object")
+			continue
+		if it.get("away", false): # put away for now: not in the game, still in the file
 			continue
 		var bad := _check_item(it)
 		if defs.has(it.get("id", "")):
@@ -132,8 +135,12 @@ static func _check_tables() -> void:
 		for m in costs[k]:
 			if not defs.has(m) or defs[m].kind == "gear":
 				problems.append("%s uses unknown material '%s'" % [k, m])
-	if tables.enchant.get("odds", []).size() < MAX_PLUS or tables.enchant.get("bonus", []).size() < MAX_PLUS:
-		problems.append("enchant needs %d odds and %d bonuses" % [MAX_PLUS, MAX_PLUS])
+	for k in ["odds", "dust", "bonus"]:
+		if tables.enchant.get(k, []).size() != MAX_PLUS:
+			problems.append("enchant needs %d numbers for '%s'" % [MAX_PLUS, k])
+	for id in [SALT, DUST, WAGE]:
+		if not defs.has(id):
+			problems.append("enchanting needs '%s'" % id)
 	for s in SLOTS:
 		if of_kind("gear").filter(func(e): return e.slot == s and drops(e, 1)).is_empty():
 			problems.append("no %s can drop at depth 1" % s)
@@ -146,7 +153,7 @@ static func drops(e: Dictionary, depth: int) -> bool:
 
 # ------------------------------------------------------------------ one piece of gear
 static func make(id: String, lv: int, roll := 0.5, plus := 0) -> Dictionary:
-	return {uid = 0, base = id, r = defs[id].r, lv = lv, roll = roll, plus = plus, fails = 0}
+	return {uid = 0, base = id, r = defs[id].r, lv = lv, roll = roll, plus = plus}
 
 static func def(it: Dictionary) -> Dictionary:
 	return defs[it.base]
@@ -167,17 +174,14 @@ static func main_value(it: Dictionary) -> float:
 static func top_level(depth: int) -> int:
 	return LV_START + (depth - 1) * LV_DEPTH + LV_SPREAD + (RARITY.size() - 1) * 2
 
-static func form_odds(plus: int, dust: bool) -> float:
-	return 0.0 if plus >= MAX_PLUS else minf(1.0, FORM[plus] * (DUST if dust else 1.0))
-
 ## What a chest holds while there is no gear, one entry for each thing that flies out of it.
-static func wages(depth: int, rng: RandomNumberGenerator) -> Array:
+static func payout(depth: int, rng: RandomNumberGenerator) -> Array:
 	var n := 1 + clampi(depth / 5, 0, 3)
 	var out := []
 	for i in 4:
 		out.append({"id": "gold", "count": rng.randi_range(10, 16) * depth})
-	out.append({"id": "ash", "count": n})
-	out.append({"id": "grave_salt", "count": n})
+	out.append({"id": DUST, "count": n})
+	out.append({"id": SALT, "count": n})
 	return out
 
 ## Hero stats for a set of worn pieces. The only place gear turns into numbers.
@@ -262,10 +266,10 @@ static func roll_gear(depth: int, rng: RandomNumberGenerator, not_slots := []) -
 	return make(e.id, LV_START + (depth - 1) * LV_DEPTH + rng.randi_range(0, LV_SPREAD) + e.r * 2, rng.randf())
 
 ## What a dungeon chest holds: {gear: [pieces], mats: {id: count}, deed: id or ""}.
-## done holds this dungeon's deed numbers, dry is how many chests in a row had no stone,
+## done holds this dungeon's deed numbers,
 ## lacks says which chase items the player could still use: a deed pays those out first.
 ## full is false in a shallow dungeon, well above the player's deepest: a little gear, nothing else.
-static func roll_chest(depth: int, rng: RandomNumberGenerator, done := {}, dry := 0, lacks := Callable(), full := true) -> Dictionary:
+static func roll_chest(depth: int, rng: RandomNumberGenerator, done := {}, lacks := Callable(), full := true) -> Dictionary:
 	var out := {gear = [], mats = {}, deed = "", full = full}
 	var n: Array = tables.chest.get("pieces", [2, 3])
 	if not full:
@@ -277,11 +281,7 @@ static func roll_chest(depth: int, rng: RandomNumberGenerator, done := {}, dry :
 	for e: Dictionary in defs.values():
 		var c: Dictionary = e.get("chest", {})
 		if e.kind != "gear" and c.size() and int(c.get("min_depth", 1)) <= depth and rng.randf() < float(c.get("chance", 0)):
-			out.mats[e.id] = rng.randi_range(int(c.get("min", 1)), int(c.get("max", 1)))
-	if not has_stone(out.mats) and dry >= int(tables.chest.get("stone_dry_max", 9999)):
-		var s := of_kind("stone").filter(func(e): return usable(e) and e.get("chest", {}).size() and int(e.chest.get("min_depth", 1)) <= depth)
-		if s.size():
-			out.mats[_weighted(rng, s, func(e): return float(e.chest.get("chance", 0))).id] = 1
+			out.mats[e.id] = rng.randi_range(int(c.get("min", 1)), int(c.get("max", 1))) + mini(depth - 1, int(c.get("deeper", 0)))
 	if tables.chest.get("deeds", false):
 		var met := of_kind("chase").filter(func(e): return e.has("deed") and deed_met(e.deed, done))
 		var lacking := met.filter(func(e): return not lacks.is_valid() or lacks.call(e.id))
@@ -294,13 +294,6 @@ static func roll_chest(depth: int, rng: RandomNumberGenerator, done := {}, dry :
 
 static func deed_met(q: Dictionary, done: Dictionary) -> bool:
 	return done.has(q.stat) and done[q.stat] >= float(q.get("min", -INF)) and done[q.stat] <= float(q.get("max", INF))
-
-## Stones that raise a blade. Others carry an "action" of their own.
-static func usable(e: Dictionary) -> bool:
-	return e.kind == "stone" and e.get("action", "enchant") == "enchant"
-
-static func has_stone(m: Dictionary) -> bool:
-	return m.keys().any(func(id): return defs.has(id) and usable(defs[id]))
 
 static func salvage_yield(it: Dictionary) -> Dictionary:
 	var out := {}
@@ -315,7 +308,10 @@ static func level_cost(it: Dictionary) -> Dictionary:
 static func level_step() -> int:
 	return int(tables.level_up.get("step", 5))
 
-static func odds(it: Dictionary, stone: String) -> float:
-	if it.plus >= MAX_PLUS or not usable(defs[stone]):
-		return 0.0
-	return clampf(float(tables.enchant.odds[it.plus]) + float(defs[stone].get("odds_add", 0.0)) + it.get("fails", 0) * float(tables.enchant.get("fail_add", 0.0)), 0.0, 1.0)
+## Chance of the next plus, with or without Tooth Dust.
+static func odds(plus: int, dust := false) -> float:
+	return float(tables.enchant["dust" if dust else "odds"][plus]) if plus < MAX_PLUS else 0.0
+
+## Where a failed try leaves a blade that nobody paid for.
+static func falls_to(plus: int) -> int:
+	return mini(plus, int(tables.enchant.get("falls_to", 0)))

@@ -200,10 +200,11 @@ func _ready() -> void:
 	ok("and nothing solid is left behind", G.room.solids.is_empty())
 	var deep: int = m.depth
 	await _wait(4.4)
-	ok("it leaves a chest", m.chest != null and G.bag.owed.size() == 6, str(G.bag.owed))
+	ok("it leaves a chest", m.chest != null and G.bag.owed.size() == 7, str(G.bag.owed))
 	while not m.chest.ready_to_open(): await _wait(0.1)
 	m.chest.open()
-	await _wait(2.6)
+	for i in 40: # one thing more on some days, so it takes as long as it takes
+		if m.chest.way == Vector3.INF: await _wait(0.1)
 	ok("and the way out opens after it", m.chest.way != Vector3.INF)
 	ok("the sign over it says that this was all of it, for now", m.below() == ["START AGAIN", "RIB STREET"], str(m.below()))
 	var out: Vector3 = m.chest.way

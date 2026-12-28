@@ -1,6 +1,6 @@
 class_name CharPanel
 extends Control
-## The character panel: worn gear, bag, comparison, forge, enchanting and deeds.
+## The character panel: worn gear, bag, comparison, forge and deeds. Enchanting has a screen of its own, Form, opened from here.
 ## _layout() decides where things are and what they do, _draw() paints them through Look,
 ## and _do() carries out clicks through G.bag. Coordinates come from size, never a fixed screen.
 const COLS := 8
@@ -9,7 +9,6 @@ var open := false
 var tab := "BAG"
 var pick: Dictionary = {}        # the selected piece, if it is one the player owns
 var plan := ""                   # the selected recipe on the forge tab
-var stone := ""                  # which stone the enchant button uses
 var scroll := {"BAG": 0, "FORGE": 0}
 var zones: Array = []            # [{r, act, arg}], topmost last
 var mouse := Vector2.ZERO
@@ -45,6 +44,7 @@ func show_up() -> void:
 	G.sfx.play("clang", -14.0)
 
 func close() -> void:
+	if open: G.form.close()
 	open = false
 	visible = false
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -54,7 +54,7 @@ func _process(_dt: float) -> void: # the game is stopped while this is open, so 
 	var now := Time.get_ticks_usec()
 	var d := minf((now - us) * 1e-6, 0.1)
 	us = now
-	if open:
+	if open and not G.form.open:
 		t += d
 		note_t = maxf(0, note_t - d)
 		_layout()
@@ -90,8 +90,11 @@ func _counted() -> Array:
 		l.append_array(Items.of_kind(k))
 	return l
 
-func _stones() -> Array:
-	return Items.of_kind("stone").filter(func(e): return G.bag.count(e.id) > 0)
+## A knot that could carry the worn blade's enchant over to the picked one, or "".
+func _knot() -> String:
+	for e in Items.of_kind("stone"):
+		if G.bag.can_move(pick, e.id): return e.id
+	return ""
 
 func _precious(it: Dictionary) -> bool:
 	return it.r >= 2 or it.plus > 0
@@ -175,13 +178,9 @@ func _buttons() -> void:
 	b.call(24.0, 0.5, 0.5, 22.0, "salvage")
 	b.call(52.0, 0.0, 1.0, 22.0, "level")
 	if Items.def(pick).slot == "blade":
-		var l := _stones()
-		if not l.any(func(e): return e.id == stone):
-			stone = l[0].id if l.size() else ""
 		b.call(80.0, 0.0, 1.0, 22.0, "enchant")
-		if l.size() > 1:
-			for i in l.size():
-				_zone(Rect2(right.position.x + 1 + i * 24, right.end.y - 106, 20, 20), "stone", l[i].id)
+		if _knot() != "":
+			b.call(108.0, 0.0, 1.0, 22.0, "move")
 
 # ------------------------------------------------------------------ input
 func _gui_input(ev: InputEvent) -> void:
@@ -237,9 +236,6 @@ func _do(act: String, arg: Variant = null) -> void:
 		"tab":
 			tab = arg
 			G.sfx.play("ui", -8.0)
-		"stone":
-			stone = arg
-			G.sfx.play("ui", -8.0)
 		"recipe":
 			plan = arg
 			G.sfx.play("ui", -8.0)
@@ -286,28 +282,12 @@ func _do(act: String, arg: Variant = null) -> void:
 			G.sfx.play("clang", -2.0)
 			G.sfx.play("level", -8.0)
 		"enchant":
-			_enchant()
-
-func _enchant() -> void:
-	var b: Bag = G.bag
-	if stone == "":
-		return _no("ENCHANT STONES COME FROM CHESTS")
-	if Items.defs[stone].get("action", "") == "move":
-		var n := b.weapon_plus()
-		if not b.move_enchant(pick, stone):
-			return _no("PICK A HAMMER IN THE BAG, BELOW +%d" % n if n > 0 else "THE WORN HAMMER HAS NO ENCHANT")
-		say("THE ENCHANT MOVED. THIS HAMMER IS NOW +%d" % n, Look.GOOD)
-		G.sfx.play("counter", -4.0)
-		return
-	match b.enchant(pick, stone):
-		-1: _no("THIS HAMMER CANNOT GO HIGHER" if pick.plus >= Items.MAX_PLUS else "THAT STONE DOES NOT WORK HERE")
-		0:
-			say("IT FAILED. THE HAMMER HOLDS, THE NEXT TRY IS LIKELIER", Look.BAD)
-			G.sfx.play("break", -4.0)
-		1:
-			say("THE HAMMER IS NOW +%d" % pick.plus, Look.HOT)
-			G.sfx.play("counter", -2.0)
-			G.sfx.play("level", -4.0)
+			G.form.show_up(pick)
+		"move":
+			var n := b.weapon_plus()
+			if b.move_enchant(pick, _knot()):
+				say("THE ENCHANT MOVED. THIS HAMMER IS NOW +%d" % n, Look.GOOD)
+				G.sfx.play("counter", -4.0)
 
 func _no(s: String) -> void:
 	say(s, Look.BAD)
@@ -429,6 +409,9 @@ func _draw_dungeon() -> void:
 		Look.text(self, p + Vector2(0, y), "SHALLOW: ONE PIECE OF GEAR ONLY", Look.BAD)
 	if least > 1:
 		Look.text(self, p + Vector2(0, y + 10), "FULL CHESTS FROM DEPTH %d DOWN" % least, Look.DIM)
+		y += 10
+	var n := b.wages_left()
+	Look.text(self, p + Vector2(0, y + 10), "%d MORE CHEST%s WITH A DAY'S WAGE TODAY" % [n, "" if n == 1 else "S"] if n else "TODAY'S WAGES ARE PAID", Look.HOT if n else Look.DIM)
 	y += 26
 	if not deeds:
 		return
@@ -546,16 +529,7 @@ func _draw_buttons() -> void:
 	Look.button(self, _find("level"), "RAISE TO LEVEL %d" % mini(pick.lv + Items.level_step(), top) if pick.lv < top else "HIGHEST LEVEL FOR NOW", b.can_level(pick), _hot("level"), Look.fit(_cost_words(cost), right.size.x) if pick.lv < top else "")
 	if Items.def(pick).slot != "blade":
 		return
-	for z in zones:
-		if z.act == "stone":
-			Look.cell(self, z.r, Items.defs[z.arg], z.r.has_point(mouse), stone == z.arg)
-			Look.corner(self, z.r, str(b.count(z.arg)))
-	var r := _find("enchant")
-	if stone == "":
-		Look.button(self, r, "ENCHANT", false, false, "NO STONES. CHESTS HOLD THEM")
-	elif Items.defs[stone].get("action", "") == "move":
-		Look.button(self, r, "MOVE +%d HERE" % b.weapon_plus(), b.can_move(pick, stone), _hot("enchant"), Look.fit(Items.defs[stone].name, right.size.x - 8))
-	elif pick.plus >= Items.MAX_PLUS:
-		Look.button(self, r, "ENCHANTED TO THE LIMIT", false, false)
-	else:
-		Look.button(self, r, "ENCHANT TO +%d:  %d%%" % [pick.plus + 1, roundi(Items.odds(pick, stone) * 100)], b.can_enchant(pick, stone), _hot("enchant"), Look.fit("%s (%d LEFT)" % [Items.defs[stone].name, b.count(stone)], right.size.x - 8))
+	var top_plus: bool = pick.plus >= Items.MAX_PLUS
+	Look.button(self, _find("enchant"), "ENCHANTED TO THE LIMIT" if top_plus else "ENCHANT TO +%d" % (pick.plus + 1), not top_plus, _hot("enchant"), "" if top_plus else ("FORM 9. %d GRAVE SALT LEFT" % b.count(Items.SALT) if b.count(Items.SALT) > 0 else "NO GRAVE SALT. CHESTS HOLD IT"))
+	if _knot() != "":
+		Look.button(self, _find("move"), "MOVE +%d HERE" % b.weapon_plus(), true, _hot("move"), Look.fit(Items.defs[_knot()].name, right.size.x - 8))

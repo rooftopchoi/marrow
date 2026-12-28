@@ -109,7 +109,7 @@ func _ready() -> void:
 	G.foes = []
 	# bots get a bag of their own and never touch the player's save
 	var alone := Array(OS.get_cmdline_user_args()).any(func(a): return a.begins_with("--bot"))
-	G.gear = Array(OS.get_cmdline_user_args()).any(func(a): return a.get_slice("=", 0) in ["--items", "--rules", "--ui", "--chest", "--panel", "--gear", "--wear"])
+	G.gear = Array(OS.get_cmdline_user_args()).any(func(a): return a.get_slice("=", 0) in ["--items", "--rules", "--ui", "--form", "--chest", "--panel", "--gear", "--wear"])
 	G.bag = Bag.new("" if alone else (SAVE if G.gear else PURSE))
 	Keys.start("" if alone else KEYS)
 	Bones.start("" if alone else BONES)
@@ -178,7 +178,7 @@ func _ready() -> void:
 	over.add_child(G.panel)
 	G.tree = TeethScreen.new()
 	over.add_child(G.tree)
-	G.form = FormScreen.new()
+	G.form = Form.new()
 	over.add_child(G.form)
 	G.binds = KeyScreen.new()
 	over.add_child(G.binds)
@@ -648,9 +648,12 @@ func _key(k: int, a: String) -> void:
 	if a == "full":
 		var w := get_window()
 		w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+	if G.form.open: # in front of the character panel, if that is open as well
+		G.form.key(k, a)
+		return
 	if G.busy():
-		var top: Control = G.panel if G.panel.open else (G.form if G.form.open else G.tree)
-		if k == KEY_ESCAPE or a == ("form" if top == G.form else "bag"):
+		var top: Control = G.panel if G.panel.open else G.tree
+		if k == KEY_ESCAPE or a == "bag":
 			top.close()
 		return
 	if a == "form" and G.hud.knows_form() and not paused and fade_to == 0:

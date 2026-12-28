@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 
 const file = JSON.parse(readFileSync(new URL("./items.json", import.meta.url), "utf8"));
-const { items, tables: T } = file;
+const { tables: T } = file, away = file.items.filter(i => i.away), items = file.items.filter(i => !i.away); // away: not in the game for now
 const by = Object.fromEntries(items.map(i => [i.id, i]));
 const kind = k => items.filter(i => i.kind === k);
 const gear = kind("gear"), mats = kind("material"), chase = kind("chase"), stones = kind("stone");
@@ -17,8 +17,8 @@ const ok = (what, bad, note = "") => {
 const where = (list, f, say = i => i.id) => list.filter(f).map(say);
 
 // ------------------------------------------------------------------ the list
-const count = { material: 15, chase: 8, stone: 5, gear: 40 };
-ok("68 items: 15 materials, 8 chase, 5 enchant, 40 gear", Object.keys(count).filter(k => kind(k).length !== count[k]).map(k => `${k}: ${kind(k).length}`).concat(items.length === 68 ? [] : [`total ${items.length}`]));
+const count = { material: 15, chase: 8, stone: 3, gear: 40 };
+ok("66 items: 15 materials, 8 chase, 3 enchant, 40 gear", Object.keys(count).filter(k => kind(k).length !== count[k]).map(k => `${k}: ${kind(k).length}`).concat(items.length === 66 ? [] : [`total ${items.length}`]));
 ok("ids and names are unique", ["id", "name"].flatMap(k => where(items, (i, n) => items.findIndex(j => j[k] === i[k]) !== n)));
 ok("8 pieces per slot", where(SLOTS, s => gear.filter(g => g.slot === s).length !== 8, s => s));
 
@@ -67,7 +67,7 @@ ok("each chase item forges exactly one legendary, and names it", where(chase, c 
 
 // ------------------------------------------------------------------ can everything be had, and used?
 const salvaged = new Set([...Object.values(T.salvage), ...Object.values(T.salvage_slot)].flatMap(Object.keys));
-const got = new Set(items.filter(i => i.chest?.chance > 0 || salvaged.has(i.id) || (i.kind === "gear" && ["chest", "both"].includes(i.source) && T.chest.rarity[i.rarity] > 0)).map(i => i.id));
+const got = new Set(items.filter(i => i.chest?.chance > 0 || (i.source === "daily" && T.enchant.wages > 0) || salvaged.has(i.id) || (i.kind === "gear" && ["chest", "both"].includes(i.source) && T.chest.rarity[i.rarity] > 0)).map(i => i.id));
 ok("every item can be obtained", where(items, i => !got.has(i.id)));
 ok("every recipe can be completed", where(gear, g => Object.keys(g.recipe ?? {}).some(m => !got.has(m))));
 const used = new Set([...gear.flatMap(g => Object.keys(g.recipe ?? {})), ...Object.values(T.level_up.cost).flatMap(Object.keys)]);
@@ -89,41 +89,31 @@ const pick = (list, w) => { let x = rnd() * list.reduce((a, e) => a + w(e), 0); 
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 const show = a => { a.sort((x, y) => x - y); return `${mean(a).toFixed(1).padStart(5)} on average, half by ${a[a.length >> 1]}, 9 in 10 by ${a[Math.floor(a.length * 0.9)]}`; };
 const N = 40000;
-const enchant = stones.filter(s => (s.action ?? "enchant") === "enchant");
 
-/** Runs until one blade reaches +3 and +5. Depth goes up by one every two runs. */
-function blade(set, careful) {
-	const out = { 3: [], 5: [] }, dry = [0, 0];
-	for (let n = 0; n < N; n++) {
-		let plus = 0, fails = 0, since = 0;
-		const have = {};
-		for (let run = 1; plus < 5; run++) {
-			const open = set.filter(s => (s.chest.min_depth ?? 1) <= 1 + (run - 1) / 2);
-			const drop = open.filter(s => rnd() < s.chest.chance);
-			dry[1]++;
-			if (drop.length) dry[0]++;
-			if (!drop.length && since >= T.chest.stone_dry_max) drop.push(pick(open, s => s.chest.chance));
-			since = drop.length ? 0 : since + 1;
-			for (const s of drop) have[s.id] = (have[s.id] ?? 0) + 1;
-			for (;;) {
-				// careful: plain stones for +1 and +2, the best stone at hand from +3 on
-				const own = set.filter(s => have[s.id] > 0).sort((a, b) => (a.odds_add - b.odds_add) * (careful && plus >= 2 ? -1 : 1));
-				const s = own[0];
-				if (!s || plus >= 5 || (careful && plus < 2 && s.odds_add > 0)) break;
-				have[s.id]--;
-				if (rnd() < T.enchant.odds[plus] + s.odds_add + fails * T.enchant.fail_add) {
-					plus++; fails = 0;
-					if (out[plus]) out[plus].push(run);
-				} else fails++;
-			}
+const E = T.enchant, MAX = E.odds.length;
+ok("ten odds with and without dust, falling, and dust always helps or is not needed", [E.odds, E.dust, E.bonus].some(l => l.length !== 10) || E.odds.some((o, i) => E.dust[i] < o || (i && (o > E.odds[i - 1] || E.dust[i] > E.dust[i - 1] || E.bonus[i] <= E.bonus[i - 1]))) ? ["see tables.enchant"] : []);
+
+/** Tries until one blade reaches `goal`, with dust every time. wage: is there always one at hand */
+function blade(goal, wage) {
+	const tries = [], wages = [];
+	for (let n = 0; n < (wage ? N : 2000); n++) {
+		let plus = 0, t = 0, w = 0;
+		while (plus < goal) {
+			t++;
+			const risk = plus > E.falls_to;
+			if (risk && wage) w++;
+			if (rnd() < E.dust[plus]) plus++;
+			else if (risk && !wage) plus = E.falls_to;
 		}
+		tries.push(t); wages.push(w);
 	}
-	return { ...out, rate: dry[0] / dry[1] };
+	return [tries, wages];
 }
-console.log("\nENCHANTING ONE BLADE: dungeons cleared, counting only the attempts on that blade");
-for (const [name, set, careful] of [["basic stone only, at 50%", [{ id: "x", odds_add: 0, chest: { chance: 0.5 } }], false], ["all four stones, used as they come", enchant, false], ["all four stones, best kept for +3 and up", enchant, true]]) {
-	const r = blade(set, careful);
-	console.log(`  ${name}: a chest rolls a stone ${(r.rate * 100).toFixed(0)}% of the time\n    to +3: ${show(r[3])}\n    to +5: ${show(r[5])}`);
+console.log("\nENCHANTING ONE BLADE, dust in every try");
+for (const goal of [5, 7, 9, MAX]) {
+	const [t, w] = blade(goal, true), d = w.map(x => Math.ceil(x / E.wages));
+	console.log(`  +${goal} with a wage whenever it helps: tries ${show(t)}; wages ${mean(w).toFixed(1)}; days ${show(d)}`);
+	if (goal < 9) console.log(`  +${goal} without any wage: tries ${show(blade(goal, false)[0])}`);
 }
 
 const luck = chase[0].chest.chance;

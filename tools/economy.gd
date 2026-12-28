@@ -11,6 +11,8 @@ func _init() -> void:
 	for p in n:
 		var b := Bag.new()
 		b.rng.seed = p
+		var day := [0]
+		b.date = func() -> int: return day[0] / 3 # three dungeons a day
 		var i := 0
 		for d in range(1, 9):
 			for c in per:
@@ -23,6 +25,7 @@ func _init() -> void:
 				r[4] += s.ilv / float(n)
 				r[5].append(s.atk * (1.0 + s.crit * (s.crit_dmg - 1.0)) / 1200.0 / pow(grow, d - 1))
 				b.gain(b.open_chest(d))
+				day[0] += 1
 				Shopper.spend(b)
 				i += 1
 	print("enemy health x%.2f per depth, %d clear(s) of each depth" % [grow, per])

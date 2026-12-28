@@ -33,9 +33,10 @@ static func spend(b: Bag) -> void:
 			if w.is_empty() or w.r < e.r and w.plus == 0:
 				b.forge(e.id)
 				dress(b)
-	for s: Dictionary in Items.of_kind("stone"):
-		while b.weapon().size() and b.enchant(b.weapon(), s.id) >= 0:
-			pass
+	while b.weapon().size(): # careful from +5 on: only with a wage
+		var wage := Bag.at_risk(b.weapon()) and b.count(Items.WAGE) > 0
+		if b.weapon_plus() >= 5 and not wage or b.enchant(b.weapon(), b.count(Items.DUST) > 0, wage) == "":
+			break
 	var again := true
 	while again:
 		again = false

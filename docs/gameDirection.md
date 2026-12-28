@@ -1,6 +1,6 @@
 # Game direction
 
-Draft 3, 28 December 2026. Nothing here is built in the game yet.
+Draft 4, 28 December 2026. **Built so far:** enchanting (part 3) up to +10 with its screen, the daily 3 wages, and The Bite. The rest is a plan.
 **Decided** is what the owner asked for. **Suggestion** is Claude's view on how to do it, and can be thrown out. Every new number is a first guess.
 
 ## The loop
@@ -25,6 +25,7 @@ A **dungeon** is one boss, the rooms before it and one chest. There are two toda
 7. Falling costs only the time spent trying.
 8. Several characters and classes, later.
 9. The enchanting screen is **The Form** (part 3).
+10. The digger's weapon style is **The Bite** (part 3).
 
 ## 1. Depth
 
@@ -53,7 +54,7 @@ Enemies drop a little gold too, so every room pays something. Today only bosses 
 How Silkroad does it, according to player guides (there are no official numbers): an elixir and an optional lucky powder go into each try. A failed try sends the weapon back to +0, and at higher levels it can break. Special stones protect against both. The weapon's look changes at +3, +5, +7 and +9.
 Guides: [Silkroad Forums](http://www.silkroadforums.com/viewtopic.php?f=2&t=93472), [StrategyWiki](https://strategywiki.org/wiki/Silkroad_Online/Gameplay).
 
-**Suggestion:** the same idea with three things to combine. The first two exist in the game already.
+**Built:** the same idea with three things to combine.
 
 | Goes in | Like Silkroad's | What it does | Comes from |
 |---|---|---|---|
@@ -83,11 +84,11 @@ So unlimited runs can take a weapon to about +7 by gambling, and the daily item 
 
 ### The screen: The Form
 
-**Decided:** of the six [playable mockups](https://claude.ai/artifact/UoogQEhpzMCceQL57k43vR), The Form is the one to build. With no gear in the chest, this is where the excitement lives, so every try is a small show.
+**Decided:** of the six [playable mockups](https://claude.ai/artifact/UoogQEhpzMCceQL57k43vR), The Form was chosen, and it is in the game: press H, or the button above the skill tree. With no gear in the chest, this is where the excitement lives, so every try is a small show.
 
-The town has paperwork for this. The screen is one sheet of paper, "Form 9: Request for a better spade", with an ink drawing of the weapon on the left. The three materials are boxes to tick, the odds are written beside them, and the button is SIGN HERE.
+The town has paperwork for this. The screen is one sheet of paper, "Form 9: Request for a better hammer", with an ink drawing of the weapon on the left. The three materials are boxes to tick, the odds are written beside them, and the button is SIGN HERE.
 
-| Moment | In the mockup | Length |
+| Moment | What happens | Length |
 |---|---|---|
 | Hand it in | The materials drop onto the drawing | 0.9 s |
 | The wait | You sign. The Left Hand hovers, taps a fingernail three times and lifts its stamp | about 4.5 s, a little longer at a high plus |
@@ -101,18 +102,18 @@ A click hurries it along. Nobody should have to sit through the wait thirty time
 
 ### What the weapon looks like
 
-The mockups show three styles: The Bite (teeth), The Vigil (candles) and The Grasp (a giant hand). **Suggestion:** The Bite for the digger, described below, and the other two kept for later classes.
+The mockups show three styles: The Bite (teeth), The Vigil (candles) and The Grasp (a giant hand). **Decided:** The Bite for the digger, described below. The other two are kept for later classes.
 
-The spade already changes at +3 and +5. Marrow has a rule against glow, so it cannot copy Silkroad's glowing blades. It has to get there with shape, flat fire and sparks. In play the spade is small on screen, so each step must change its outline, not only its colours.
+Marrow has a rule against glow, so it cannot copy Silkroad's glowing blades. It has to get there with shape, flat fire and sparks. In play the hammer is small on screen, so each step must change its outline, not only its colours.
 
 | Plus | Look |
 |---|---|
 | +1, +2 | A notch cut in the handle for every plus, up to +10 |
-| +3 | Teeth along the edge, red binding (exists) |
-| +5 | Black handle, burning edge, a few sparks (exists, but its outline is close to +3 and should grow) |
-| +7 | The blade splits into a jaw that snaps shut on the third hit of the combo |
-| +9 | Ribs grow round the handle, candles burn along the back, sparks trail behind every swing |
-| +10 | An eye opens in the blade and watches the nearest foe |
+| +3 | Teeth along a gilt edge, red binding |
+| +5 | Black iron, flames between the teeth, a few sparks |
+| +7 | Both axe heads split into jaws that snap shut on the third hit of the combo |
+| +9 | Ribs grow round the handle, candles burn along the top, sparks trail behind every swing |
+| +10 | An eye opens in the head and watches the nearest foe |
 
 Later, each class needs its own set of these.
 
@@ -205,7 +206,7 @@ Season one could ship alone. Its three mostly reuse what the game has. GRINDING,
 
 ## Rules of today that this would change
 
-- `docs/loot.md`: chests hold gear, a failed enchant never lowers the blade and adds 15 points to the next try, and the top is +5.
+- `docs/loot.md`: chests hold gear.
 - Full chests come from your deepest depth and the one before it. With small steps that should be about the last five.
 - After a boss you go on down. You would go back to town instead.
 - The save holds one character, and depths in big steps. Old saves need converting.
@@ -215,15 +216,14 @@ Season one could ship alone. Its three mostly reuse what the game has. GRINDING,
 | Step | What | What it tells us |
 |---|---|---|
 | 1 | Pick a dungeon and depth from a plain menu, small depth steps, gold and materials in the chest, season one | Do I want one more run? |
-| 2 | Enchanting to +10, the new looks, the daily 3 | Do I care about my weapon? |
+| 2 (built) | Enchanting to +10, the new looks, the daily 3 | Do I care about my weapon? |
 | 3 | The town, gear levels for gold, five consumables | Is there a reason to come home? |
 | 4 | Grave gifts, if we want them, and a third dungeon | Do two runs feel different? |
 | 5 | Several characters, a second class, the other seasons | Is it worth starting over? |
 
 ## Open questions
 
-1. Which weapon style does the digger get? The Bite is suggested.
-2. Do we want grave gifts?
-3. Weapon only at first, and armour enchanting later?
+1. Do we want grave gifts?
+2. Weapon only at first, and armour enchanting later?
 
 The owner left two more to Claude, so the plan goes with these until someone says otherwise: a failed try above +3 without a wage drops the weapon to +3, and gold buys and levels gear in town.

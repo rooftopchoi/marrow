@@ -1,7 +1,7 @@
 # Loot
 
 **Gear is switched off for now.** `G.gear` is false, so none of this shows in the game until it is started with `-- --items`. The rules below are what comes back then.
-The chest is there without gear as well, but it pays gold, Grave Salt and Tooth Dust, and the hammer gets better through The Form. The README has those rules and odds; the numbers are in `scripts/items.gd` (`FORM`, `DUST`, `FALL`, `wages`).
+The chest is there without gear as well, but it pays gold, Grave Salt, Tooth Dust and The Day's Wage (`Items.payout`, `Bag.pay`), and the hammer gets better through The Form. "Enchanting" below holds with and without gear.
 
 Names in this text are Guttersaint's. Here every item has a name of its own, but the ids, numbers, recipes and odds are the same.
 
@@ -14,10 +14,10 @@ The list is in `data/items.json`. `node data/check.mjs` checks it and prints the
 ## The chest
 - 2 or 3 pieces of gear, each for a different slot: common 40%, rare 38%, epic 18%, legendary 4%.
 - Always iron and tallow, usually a few other materials.
-- An enchant stone in half of all chests. A chest without one guarantees one in the next.
+- Always grave salt and tooth dust for enchanting. The first 3 full chests of a day also hold THE DAY'S WAGE.
 - One chase item if you did a deed (below).
 
-**Shallow chests:** you may start at any depth you have reached. A chest pays in full at your deepest unlocked depth and the one before it. Anywhere easier it holds one piece of gear and nothing else, and does not count towards the guaranteed stone. Without this, racing through depth 1 would be the best way to play: in depth 5 gear it takes the bot about 46 seconds instead of 88 and meets three deeds without trying. With it, easy dungeons give less of every material per minute, even at the bot's fastest time.
+**Shallow chests:** you may start at any depth you have reached. A chest pays in full at your deepest unlocked depth and the one before it. Anywhere easier it holds one piece of gear and nothing else, and does not use up one of the three wages. Without this, racing through depth 1 would be the best way to play: in depth 5 gear it takes the bot about 46 seconds instead of 88 and meets three deeds without trying. With it, easy dungeons give less of every material per minute, even at the bot's fastest time.
 
 ## Crafting
 Five slots: blade, helm, armour, gauntlets, boots. Three actions: salvage, forge, raise level. The 15 materials answer three questions, so every recipe reads as "epic + boots + back attack":
@@ -30,20 +30,31 @@ Five slots: blade, helm, armour, gauntlets, boots. Three actions: salvage, forge
 
 Salvage returns the first two kinds. Style materials come only from chests. Commons cannot be forged. A legendary also needs its own chase item. Saving for one piece while buying 2 epic blade levels per dungeon takes about 3 dungeons for a rare, 4 for an epic and 6 for a legendary.
 
-## Enchanting (blades only)
-One stone is one try. A failure uses the stone and adds 15 points to the next try. It never lowers or breaks the blade, whichever stone is used.
+## Enchanting (hammers only)
+Press H, or the button above the skill tree. With gear on, pick a hammer in the character panel and press ENCHANT. Both open Form 9 (`scripts/form.gd`), the only place where a plus is made. The numbers are in `tables.enchant` in `data/items.json`, the rules in `Bag.enchant()`. The result is decided and saved the moment the form is signed, so closing the game during the show changes nothing.
 
-| | +1 | +2 | +3 | +4 | +5 |
-|---|---|---|---|---|---|
-| Success | 100% | 100% | 75% | 55% | 40% |
-| Extra attack on the blade, in total | +6% | +12% | +20% | +30% | +45% |
-
-| Dungeons to reach, same blade throughout | +3 | +5 |
+| Goes in | What it does | Comes from |
 |---|---|---|
-| Basic stone only | 4.9 | 10.3 |
-| With the three better stones | 4.6 (9 in 10 players by 6) | 8.9 (9 in 10 by 12) |
+| GRAVE SALT | One try. Always needed | Every full chest, more when deeper |
+| TOOTH DUST | Better odds. Optional | Every full chest, more when deeper |
+| THE DAY'S WAGE | If the try fails, the hammer keeps its plus. Used up either way. Optional | The first 3 full chests of a day |
 
-The Hangman's Knot (20% per chest) moves the enchant to another blade. The old blade stays in the bag at +0. In simulation, players who swap blades freely average +2.1 after 16 dungeons without it and +3.9 with it.
+| Try for | +1 | +2 | +3 | +4 | +5 | +6 | +7 | +8 | +9 | +10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Salt alone | 100% | 80% | 65% | 50% | 40% | 33% | 27% | 17% | 10% | 7% |
+| With dust | 100% | 100% | 98% | 75% | 60% | 50% | 40% | 25% | 15% | 10% |
+| Extra attack on the hammer, in total | +6% | +12% | +20% | +30% | +45% | +60% | +80% | +100% | +125% | +150% |
+
+Up to +3 a failed try costs only the materials. Above that, a failed try without a wage drops the hammer to +3. It never breaks. The attack from +6 up is a first guess.
+
+| Average tries, dust every time | +5 | +7 | +9 | +10 |
+|---|---|---|---|---|
+| With a wage whenever it helps | 6 | 10.5 (6 wages) | 21 (17 wages) | 31 (27 wages, about 9 days) |
+| Without any wage | 7 | 29 | hopeless | hopeless |
+
+The Shroud Knot (20% per chest) moves the enchant to another hammer. The old one stays in the bag at +0.
+
+Three older stones (WEEPING STONE, GOLD TOOTH, PROMISE) are marked `"away": true` in the file and are not loaded.
 
 ## Deeds
 Each chase item has one deed and forges one legendary. The chest gives one chase item for the deeds done in that dungeon, chosen at random, with items you lack first. If you did only one deed, you get its item. With no deed, each chase item still has a 3% chance. Deeds are listed in the character panel, never during a fight.

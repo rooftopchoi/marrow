@@ -56,18 +56,23 @@ It is a mouth. Each corner of it is one row of teeth: damage, use, defence and s
 Left click fills a tooth with gold, right click pulls the filling again. Points can be moved at any time. What you have filled is listed in the tooltip of the skill and kept in `tree.json`, next to the save.
 
 ## The chest and The Form
-A boss leaves a chest. Click it or press G. It pays gold, one Grave Salt and one Tooth Dust, more of it at greater depth, and all of that is picked up by walking over it. What you leave behind comes along anyway.
+A boss leaves a chest. Click it or press G. It pays gold, one Grave Salt and one Tooth Dust, more of it at greater depth. The first three chests of a day also hold The Day's Wage. All of that is picked up by walking over it. What you leave behind comes along anyway.
 
 ![The Form](docs/form.jpg)
 
-Then press H, or the button above the skill tree: Form 9, request for a better hammer. Enclose a Grave Salt, tick Tooth Dust if you want better odds, and sign. The Left Hand taps a nail three times and stamps it.
+Then press H, or the button above the skill tree: Form 9, request for a better hammer. Enclose a Grave Salt, tick Tooth Dust if you want better odds, add a Wage if you have something to lose, and sign. The Left Hand taps a nail three times and stamps it.
 
-| To | +1 | +2 | +3 | +4 | +5 |
-|---|---|---|---|---|---|
-| Grave Salt alone | 100% | 80% | 65% | 50% | 40% |
-| with Tooth Dust | 100% | 100% | 98% | 75% | 60% |
+| To | +1 | +2 | +3 | +4 | +5 | +6 | +7 | +8 | +9 | +10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Grave Salt alone | 100% | 80% | 65% | 50% | 40% | 33% | 27% | 17% | 10% | 7% |
+| with Tooth Dust | 100% | 100% | 98% | 75% | 60% | 50% | 40% | 25% | 15% | 10% |
+| Extra attack | +6% | +12% | +20% | +30% | +45% | +60% | +80% | +100% | +125% | +150% |
 
-Up to +3 a refusal costs only what you enclosed. From +4 on it also puts the hammer back to +3. At +3 and +5 it looks different.
+Up to +3 a refusal costs only what you enclosed. From +4 on it also puts the hammer back to +3, unless a Wage was in. It never breaks.
+
+![What the hammer turns into](docs/hammers.jpg)
+
+Every plus is a notch in the handle. At +3 the hammer grows teeth, at +5 it runs hot, at +7 both axe heads split into jaws that snap shut on the third blow, at +9 it has ribs and candles, and at +10 it can see.
 Gold has nothing to buy yet: that needs a town.
 
 ## Two levels
@@ -91,12 +96,12 @@ Fall on the second level and you start again at the top of it, not in Rib Street
 
 You carry the only light. Street lamps catch as you come near and stay lit, so the town uncovers itself where you have been.
 
-**There are no items except for enchanting.** Gold, Grave Salt and Tooth Dust are all a dungeon drops, as decided in `docs/gameDirection.md`. No gear, no bag, no forge.
+**There are no items except for enchanting.** Gold, Grave Salt, Tooth Dust and The Day's Wage are all a dungeon drops, as decided in `docs/gameDirection.md`. No gear, no bag, no forge.
 The old gear is put away, not deleted: `godot --path . -- --items` still starts the game with it, for development, and keeps its own save (`save.json`).
 Gold, materials and the plus of the hammer are kept in `purse.json`, in the game's user folder (`%APPDATA%/Godot/app_userdata/Marrow` on Windows), separate from Guttersaint's.
 A save that cannot be read is kept as `<name>.broken-<time>`, and a new one is started.
 
-What a chest pays and the odds of The Form are at the top of `scripts/items.gd`. The gear that is put away is in `data/items.json` and `docs/loot.md`.
+What a chest pays is `payout` in `scripts/items.gd`. The odds of The Form are under `enchant` in `data/items.json`, next to the gear that is put away. `docs/loot.md` explains both.
 
 Every asset is generated in code at startup: models, textures, lettering, effects, sound and music.
 There are no imported art or audio files.

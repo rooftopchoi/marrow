@@ -198,7 +198,7 @@ func _badge() -> void:
 
 ## Before the first chest he has never heard of it.
 func knows_form() -> bool:
-	return not G.gear and G.main.state == G.main.St.PLAY and G.main.lesson == null and (G.bag.count("gold") > 0 or G.bag.count("grave_salt") > 0 or G.bag.weapon_plus() > 0)
+	return not G.gear and G.main.state == G.main.St.PLAY and G.main.lesson == null and (G.bag.count("gold") > 0 or G.bag.count(Items.SALT) > 0 or G.bag.weapon_plus() > 0)
 
 ## The way to THE FORM, above the other one. It asks for attention while there is a try to spend.
 func _badge2() -> void:
@@ -207,7 +207,7 @@ func _badge2() -> void:
 		return
 	badge2 = Rect2(6, size.y - 65, 92, 20)
 	var over := badge2.has_point(G.main.pointer())
-	var n: int = G.bag.count("grave_salt") if G.bag.weapon_plus() < Items.MAX_PLUS else 0
+	var n: int = G.bag.count(Items.SALT) if G.bag.weapon_plus() < Items.MAX_PLUS else 0
 	Plate.card(self, badge2, Look.LIT if over else Color("1c1016"), Pal.YEL if over or n and int(t * 1.6) % 2 else Pal.PLASTER, 1.4, 4.0, 1.5)
 	Look.text(self, badge2.position + Vector2(8, 6), "HAMMER +%d" % G.form.told(), Look.STRONG)
 	KeyScreen.cap(self, Vector2(badge2.end.x - 3, badge2.get_center().y), Keys.short("form"), 2)

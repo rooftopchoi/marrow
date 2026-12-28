@@ -732,58 +732,150 @@ static func _heart() -> Dictionary:
 	d.dims = {parts = [["low", Vector3.ZERO, 0.12, 0.085], ["top", Vector3(0, 2.62, 0.10), 0.0, 0.075], ["wound", Vector3(-0.06, 1.62, -1.42), 0.14, 0.12], ["thorns", Vector3(0, 1.02, 0), 0.13, 0.04], ["cup", Vector3.ZERO, 0.0, 0.0]]}
 	return d
 
+## Which of its six looks the hammer has: 0 as issued, then from +3, +5, +7, +9 and at +10.
+static func tier(plus: int) -> int:
+	return [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 5][clampi(plus, 0, 10)]
+
 ## The sledgehammer, longer than he is and heavier, with an axe head on each side of the block. The head lies across the handle along local X;
 ## a pose rolls it by 90 degrees to come down on an edge.
-## look 0: as issued. 1 (from +3): gilt edges and a row of teeth. 2 (+5): black iron, with the lamp burning along the edges.
+## THE BITE: every plus is a notch in the handle, and every look a little more of a mouth. Teeth along gilt edges, then black iron on fire,
+## then both axe heads split into jaws, then ribs and candles, then an eye in the block (see eye()). shut: the jaws are closed.
+## FormArt draws the same weapon on paper: change both.
 const HAMMER := 1.78                                                                                                 # from his hand to the middle of the head
-static func hammer(look: int) -> Mesh:
-	return _once("hammer%d" % look, func() -> Mesh:
+static func hammer(plus: int, shut := false) -> Mesh:
+	shut = shut and tier(plus) >= 3
+	return _once("hammer%d%s" % [plus, shut], func() -> Mesh:
 		var k := Kit.new()
-		var body: Color = [Color("7d7880"), Color("7d7880"), IRON][look]
-		var face: Color = [Pal.STEEL, Pal.YEL, FLAME][look]
-		var band: Color = [IRON, Pal.YEL2, Color("241d24")][look]
-		var big := 1.0 + 0.06 * look
-		k.mat(WOOD, 0, 1).tube([Vector3(0, 0, 0.55), Vector3(0, 0, -0.5), Vector3(0, 0, -HAMMER)], [0.055, 0.052, 0.070], 9)
+		var look := tier(plus)
+		var step := mini(look, 2)
+		var body: Color = [Color("7d7880"), Color("7d7880"), Color("4a4350")][step]
+		var edge: Color = [Pal.STEEL, Pal.YEL, FLAME][step]
+		var band: Color = [IRON, Pal.YEL2, Color("241d24")][step]
+		var big: float = [1.0, 1.06, 1.12, 1.16, 1.20, 1.24][look]
+		var gape := 0.0 if look < 3 else (0.02 if shut else 0.36 + 0.03 * (look - 3))
+		k.mat(WOOD if look < 2 else Color("2a1d26"), 0, 1).tube([Vector3(0, 0, 0.55), Vector3(0, 0, -0.5), Vector3(0, 0, -HAMMER)], [0.055, 0.052, 0.070], 9)
 		k.mat(INK, 0, 1)
 		for z: float in [0.44, 0.30, 0.16, 0.02, -0.12]:                                                                # the grip
 			k.tube([Vector3(0, 0, z + 0.035), Vector3(0, 0, z - 0.035)], [0.066, 0.066], 9)
-		k.mat(IRON, 0, 1).ball(Vector3(0, 0, 0.58), 0.085, 10)
-		k.tube([Vector3(0, 0, -HAMMER + 0.62), Vector3(0, 0, -HAMMER + 0.30)], [0.080, 0.105], 9)                       # iron up the neck
+		k.mat(Pal.YEL, 0, 1)
+		for i in plus:                                                                                                  # notches
+			k.box(Vector3(0, 0, 0.47 - i * 0.066), Vector3(0.155, 0.155, 0.028), 0.0)
+		k.mat(IRON if look < 1 else Pal.YEL2, 0, 1).ball(Vector3(0, 0, 0.58), 0.085, 10)
+		k.mat(IRON, 0, 1).tube([Vector3(0, 0, -HAMMER + 0.62), Vector3(0, 0, -HAMMER + 0.30)], [0.080, 0.105], 9)       # iron up the neck
+		if look > 0:                                                                                                    # red binding
+			k.at(Vector3(0, 0, -1.00), Vector3(90, 0, 0)).mat(Pal.ROOF, 0, 1).cyl(0.090, -0.13, 0.13, 10, 0.0)
 		k.at(Vector3(0, 0, -HAMMER), Vector3(0, 0, 90), Vector3.ONE * big)
 		k.mat(body, 0, 1).lathe([Vector2(0.0, -0.27), Vector2(0.24, -0.27), Vector2(0.24, 0.27), Vector2(0.0, 0.27)], 8, false)   # the block, eight-sided
 		k.mat(band, 0, 1).lathe([Vector2(0.24, -0.13), Vector2(0.275, -0.11), Vector2(0.275, 0.11), Vector2(0.24, 0.13)], 8, false)
-		k.at(Vector3(0, 0, -HAMMER), Vector3.ZERO, Vector3.ONE * big)
+		var head := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * big), Vector3(0, 0, -HAMMER))
 		for s: float in [-1.0, 1.0]:
-			_axe(k, s, body, face, 1.0 if look == 2 else 0.0)
+			if look < 3:
+				_axe(k, head, s, 0, body, edge, look, false)
+				continue
+			for h: int in [-1, 1]:                                                                                      # each half swings on a hinge at the block
+				var hinge := Vector3(s * 0.24, 0, 0)
+				var half := head * Transform3D(Basis(Vector3.UP, -s * h * gape), hinge) * Transform3D(Basis.IDENTITY, -hinge)
+				_axe(k, half, s, h, body if h < 0 else IRON, edge, look, shut)
+			if not shut:                                                                                                # and there is fire in the throat
+				_fire(k, head, Vector3(s * 0.26, 0, 0), Vector3(s, 0, 0), 1.5)
 		k.home()
-		k.mat(INK if look < 2 else FLAME, 0, 1, 0.0 if look < 2 else 1.0)                                               # a cross stamped on both flat sides
-		for sd: float in [-1.0, 1.0]:
-			var o := Vector3(0, 0.262 * sd * big, -HAMMER)
-			k.box(o, Vector3(0.05, 0.03, 0.17), 0.0).box(o + Vector3(0, 0, -0.025), Vector3(0.12, 0.03, 0.045), 0.0)
-		if look > 0:
+		if look < 5:
+			k.mat(INK if look < 2 else FLAME, 0, 1, 0.0 if look < 2 else 1.0)                                           # a cross stamped on both flat sides
+			for sd: float in [-1.0, 1.0]:
+				var o := Vector3(0, 0.262 * sd * big, -HAMMER)
+				k.box(o, Vector3(0.05, 0.03, 0.17), 0.0).box(o + Vector3(0, 0, -0.025), Vector3(0.12, 0.03, 0.045), 0.0)
+		k.xf = head
+		if look in [1, 2, 3]:                                                                                           # teeth, along the far side of the block
 			k.mat(BONE, 0, 1)
-			for s: float in [-1.0, 1.0]:                                                                                # teeth, along the far edge
-				for n in 2:
-					var x := s * (0.07 + n * 0.14)
-					k.horn(Vector3(x, 0, -HAMMER - 0.18), Vector3(x, 0, -HAMMER - 0.32), Vector3(x + s * 0.03, 0, -HAMMER - 0.44 - 0.04 * look), 0.060, 6, 2)
+			for x: float in [-0.21, -0.07, 0.07, 0.21]:
+				k.horn(Vector3(x, 0, -0.18), Vector3(x, 0, -0.32), Vector3(x * 1.15, 0, -0.44 - 0.04 * look), 0.060, 6, 2)
+		if look > 3:                                                                                                    # candles instead, a spine, and ribs round the hand
+			for c: Array in [[-0.17, 0.20], [0.0, 0.28], [0.17, 0.18]]:
+				_stub(k, head, Vector3(c[0], 0, -0.22), Vector3(c[0] * 0.9, 0, -1), c[1])
+			k.home()
+			k.mat(BONE, 0, 1)
+			for i in 4:
+				var z := -0.26 - i * 0.125
+				k.box(Vector3(0, 0, z), Vector3(0.16, 0.14, 0.070), 0.02)
+				if i % 2 == 0: continue
+				for s: float in [-1.0, 1.0]:
+					k.tube([Vector3(0, 0.02, z), Vector3(s * 0.22, 0.05, z - 0.06), Vector3(s * 0.34, 0.02, z + 0.06), Vector3(s * 0.27, -0.02, z + 0.24)], [0.045, 0.045, 0.04, 0.015], 7)
+		if look > 4:                                                                                                    # the socket, open on both flat sides
+			for sd: float in [-1.0, 1.0]:
+				k.at(EYE + Vector3(0, sd * 0.262 * big, 0)).mat(IRON, 0, 1).hoop(0.255, 0.055, 20, 7)
+				k.mat(BONE, 0, 1)
+				for i in 9:
+					var o := Vector3(cos(TAU * i / 9), 0, sin(TAU * i / 9))
+					k.horn(o * 0.28, o * 0.34 + Vector3(0, sd * 0.03, 0), o * 0.41 + Vector3(0, sd * 0.09, 0), 0.050, 6, 2)
+		k.home()
 		return Kit.smooth(k.mesh(toon), 30.0))
 
 ## One axe head, growing out of the block towards s: a neck, a cheek that flares, and a ground edge in its own colour.
-static func _axe(k: Kit, s: float, body: Color, edge: Color, glow: float) -> void:
+## h: 0 all of it, -1 or 1 only the half on that side, with teeth on the inside.
+static func _axe(k: Kit, from: Transform3D, s: float, h: int, body: Color, edge: Color, look: int, shut: bool) -> void:
 	const N := 8
 	# how far out, how much further back at the horns, half the height, half the thickness
 	const RINGS := [[0.20, 0.0, 0.135, 0.130], [0.34, 0.0, 0.150, 0.105], [0.46, 0.03, 0.280, 0.078], [0.58, 0.10, 0.460, 0.052], [0.74, 0.17, 0.580, 0.0]]
+	var glow := 1.0 if look > 1 else 0.0
 	var at := func(r: Array, i: int, side: float) -> Vector3:
 		var t := i * 2.0 / N - 1.0
 		return Vector3(s * (r[0] - r[1] * t * t), side * r[3], r[2] * t)
+	var first := N / 2 if h > 0 else 0
+	var last := N / 2 if h < 0 else N
+	k.xf = from
 	for j in RINGS.size() - 1:
-		var last := j == RINGS.size() - 2
-		k.mat(edge if last else body, 0, 1, glow if last else 0.0)
-		for i in N:
+		var rim := j == RINGS.size() - 2
+		var c := edge if rim else body
+		k.mat(c, 0, 1, glow if rim else 0.0)
+		for i in range(first, last):
 			for side: float in [-1.0, 1.0]:
-				k.poly([at.call(RINGS[j], i, side), at.call(RINGS[j + 1], i, side), at.call(RINGS[j + 1], i + 1, side), at.call(RINGS[j], i + 1, side)], Vector3(0, side, 0), k.col)
-		for i: int in [0, N]:
-			k.poly([at.call(RINGS[j], i, -1.0), at.call(RINGS[j + 1], i, -1.0), at.call(RINGS[j + 1], i, 1.0), at.call(RINGS[j], i, 1.0)], Vector3(0, 0, 1.0 if i else -1.0), k.col)
+				k.poly([at.call(RINGS[j], i, side), at.call(RINGS[j + 1], i, side), at.call(RINGS[j + 1], i + 1, side), at.call(RINGS[j], i + 1, side)], Vector3(0, side, 0), c)
+		for i: int in [first, last]:
+			k.poly([at.call(RINGS[j], i, -1.0), at.call(RINGS[j + 1], i, -1.0), at.call(RINGS[j + 1], i, 1.0), at.call(RINGS[j], i, 1.0)], Vector3(0, 0, 1.0 if i == last else -1.0), c)
+	if look == 0:
+		return
+	var rim_at := func(t: float) -> Vector3: return Vector3(s * (0.74 - 0.17 * t * t), 0, 0.58 * t)
+	var out_at := func(t: float) -> Vector3: return Vector3(s * 0.58, 0, 0.34 * t).normalized()
+	k.mat(BONE, 0, 1)
+	for t: float in [-0.90, -0.45, 0.0, 0.45, 0.90] if h == 0 else [h * 0.20, h * 0.56, h * 0.92]:                       # teeth along the edge
+		var p: Vector3 = rim_at.call(t)
+		var o: Vector3 = out_at.call(t)
+		k.horn(p - o * 0.05, p + o * 0.07, p + o * (0.15 + 0.02 * look), 0.058, 6, 2)
+	if h != 0:                                                                                                          # and inside the mouth
+		k.mat(Pal.CREAM, 0, 1)
+		for i in 4:
+			var x := s * (0.38 + i * 0.105 + (0.05 if h > 0 else 0.0))
+			k.horn(Vector3(x, 0, h * 0.03), Vector3(x, 0, -h * 0.06), Vector3(x + s * 0.02, 0, -h * (0.14 + 0.03 * (i % 2))), 0.050, 6, 2)
+	if look > 1:                                                                                                        # fire between the teeth
+		for t: float in [-0.68, -0.22, 0.22, 0.68] if h == 0 else [h * 0.38, h * 0.75]:
+			_fire(k, from, rim_at.call(t), out_at.call(t) + Vector3(0, 0.12, -0.55), 0.95 + 0.25 * absf(t))
+	if look > 3 and h < 0:
+		_stub(k, from, Vector3(s * 0.45, 0, -0.26), Vector3(s * 0.1, 0, -1), 0.17)
+
+const EYE := Vector3(0, 0, -HAMMER)
+## The eye in the block of a +10. It looks along -Z; the hero turns it.
+static func eye() -> Mesh:
+	return _once("eye", func() -> Mesh:
+		var k := Kit.new()
+		k.at(Vector3.ZERO, Vector3.ZERO, Vector3.ONE * 1.78)
+		k.mat(Pal.CREAM, 0, 1, 1.0).ball(Vector3.ZERO, 0.21, 16)
+		k.mat(INK, 0, 1).orb(Vector3(0, 0, -0.085), Vector3(0.155, 0.155, 0.135), Kit.one(INK), 16, 8)
+		k.mat(Pal.YEL, 0, 1, 1.0).orb(Vector3(0, 0, -0.105), Vector3(0.125, 0.125, 0.125), Kit.one(Pal.YEL), 16, 8)
+		k.mat(INK, 0, 1).orb(Vector3(0, 0, -0.125), Vector3(0.045, 0.115, 0.117), Kit.one(INK), 10, 8)
+		k.home()
+		return Kit.smooth(k.mesh(toon), 60.0))
+
+## A flame at p, leaning along d, in the space of `from`.
+static func _fire(k: Kit, from: Transform3D, p: Vector3, d: Vector3, s: float) -> void:
+	k.xf = from * Transform3D(Basis(Quaternion(Vector3.UP, d.normalized())), p)
+	flame(k, s)
+	k.xf = from
+
+## A burnt-down candle, the same way.
+static func _stub(k: Kit, from: Transform3D, p: Vector3, d: Vector3, h: float) -> void:
+	k.xf = from * Transform3D(Basis(Quaternion(Vector3.UP, d.normalized())), p)
+	k.mat(WAX, 0, 1).cyl(0.058, -0.04, h, 8, 0.01)
+	_fire(k, from, p + d.normalized() * h, d, 0.65)
 
 # ================================================================== things
 ## The coffer the Hand leaves behind: a jaw with a hinge.
