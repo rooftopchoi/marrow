@@ -5,6 +5,7 @@ const DEF := {
 	"gunner": {hp = 6000.0, speed = 2.6, radius = 0.42, tall = 1.9, idle = "gunner_idle", dmg = 85.0, reach = 7.5, xp = 1, scale = 1.05, rate = 10.0},
 	"brute": {hp = 42000.0, speed = 2.1, radius = 0.75, tall = 2.5, idle = "brute_idle", dmg = 230.0, reach = 2.5, xp = 5, scale = 1.15, rate = 7.0},
 	"boss": {hp = 1000000.0, speed = 2.3, radius = 1.15, tall = 4.4, idle = "boss_idle", dmg = 280.0, reach = 4.2, xp = 50, scale = 1.75, rate = 5.5},
+	"dummy": {hp = 1e7, speed = 0.0, radius = 0.5, tall = 2.2, idle = "idle", dmg = 60.0, reach = 3.2, xp = 0, scale = 1.0, rate = 5.5}, # see dummy.gd
 	"clot": {hp = 5200.0, speed = 2.7, radius = 0.45, tall = 1.0, idle = "idle", dmg = 150.0, reach = 1.5, xp = 1, scale = 1.0, rate = 9.0},
 	# the fight in the fourth chamber, see heart.gd
 	"heart": {hp = 760000.0, speed = 0.0, radius = 1.6, tall = 4.2, idle = "idle", dmg = 260.0, reach = 99.0, xp = 50, scale = 1.0, rate = 5.5},
@@ -64,8 +65,8 @@ func setup(k: String, mult: float, dm: float) -> void:
 	kind = k
 	var d: Dictionary = DEF[k]
 	boss = k in ["boss", "heart"]
-	rooted = k in ["heart", "artery"]
-	big = boss or k in ["brute", "artery"]
+	rooted = k in ["heart", "artery", "dummy"]
+	big = boss or k in ["brute", "artery", "dummy"]
 	max_hp = d.hp * mult
 	hp = max_hp
 	hp_lag = hp
@@ -183,7 +184,10 @@ func hurt(a: float, o := {}) -> void:
 	G.nums.hit(position + Vector3(0, tall * 0.92, 0), a, crit, style if style != 2 or not crit else 2, w, "BACK ATTACK" if is_back and big and w > 0.3 else "")
 	G.main.tally(a, is_back)
 	G.fx.star(chest() + (G.cam.global_basis.z * 0.6), Hero.HOT if not countered else Hero.COLD, 0.5 + w * 0.9)
-	G.fx.spill(chest(), away, int(3 + w * 9), 0.7 + w * 0.6)
+	if kind == "dummy": # straw
+		G.fx.chunks(chest(), Pal.BON2, int(3 + w * 8), 6.0, 0.10)
+	else:
+		G.fx.spill(chest(), away, int(3 + w * 9), 0.7 + w * 0.6)
 	G.sfx.play("hit", -9.0 + w * 4.0)
 	if crit:
 		G.sfx.play("crit", -12.0)
@@ -597,13 +601,14 @@ func _sanctuary() -> void:
 		if safe.any(func(s): return s.distance_to(G.flat(G.hero.position)) < 2.1):
 			G.nums.word(G.hero.position + Vector3(0, 2.3, 0), "STILL LIT", 1, 0.8)
 		else:
-			G.hero.invuln = 0
+			if G.hero.dash_safe <= 0: # a dash at the right moment gets him through, a skill does not
+				G.hero.invuln = 0
 			G.hero.wound(G.hero.max_hp * 0.6, position))
 
 func _stagger_check() -> void:
 	_cancel()
 	check = 9.0
-	stag = 0
+	stag = stag_max * 0.30 # nine seconds of everything he has come to about 135, not 170
 	rig.play("channel")
 	G.hud.announce("THE GRIP", "BREAK IT BEFORE IT CLOSES")
 	G.sfx.play("bell", 0.0)
@@ -628,5 +633,6 @@ func _check_tick(dt: float) -> void:
 		G.main.flash(Pal.RED, 0.6)
 		G.main.shake(1.0)
 		G.fx.ring(position, Pal.FOEHIT, 15.0, 0.7)
-		G.hero.invuln = 0
+		if G.hero.dash_safe <= 0:
+			G.hero.invuln = 0
 		G.hero.wound(G.hero.max_hp * 0.7, position)

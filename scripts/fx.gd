@@ -240,6 +240,13 @@ func slash(pos: Vector3, yaw: float, col: Color, r := 2.5, deg := 180, life := 0
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, tilt + (PI if flip else 0.0))
 	_shape(_arc_mesh(deg, inner), "slash", Transform3D(b * Basis.from_scale(Vector3.ONE * r), pos), col, life, 0.10)
 
+## A cut that flies. Whoever sends it moves the node; it wears thin at the end of its life. r: half its width.
+func crescent(pos: Vector3, yaw: float, col: Color, r: float, life: float, flip := false) -> MeshInstance3D:
+	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, 0.16 if not flip else PI - 0.16)
+	var m := _shape(_arc_mesh(150, 0.42), "slash", Transform3D(b * Basis.from_scale(Vector3.ONE * r), pos + Vector3(0, 0.75, 0)), col, life)
+	m.set_instance_shader_parameter("fly", 1.0)
+	return m
+
 ## Vertical crescent, for overhead chops.
 func chop(pos: Vector3, yaw: float, col: Color, r := 2.4, life := 0.24) -> void:
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, PI * 0.5)
@@ -266,7 +273,7 @@ func halo(pos: Vector3, yaw: float, col: Color, r := 1.8, life := 0.32) -> void:
 	light(pos, 7.0, life)
 	_holy(0, Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, PI * 0.30) * Basis.from_scale(Vector3(r, 1, r) * 1.65), pos + G.cam.global_basis.z * 1.5), col, life)
 
-## The spade going round at waist height. The caller moves it.
+## The hammer going round at waist height. The caller moves it.
 func whirl(pos: Vector3, col: Color, r: float, life: float) -> MeshInstance3D:
 	return _holy(1, Transform3D(Basis.from_scale(Vector3(r, 1, r)), pos), col, life)
 
@@ -317,16 +324,24 @@ func wave_at(m: MeshInstance3D, r: float, wide: float) -> void:
 	m.set_instance_shader_parameter("arg", clampf(1.0 - wide / r, 0.0, 1.0))
 
 ## Returns [node, age, life, place]. Whoever wants it gone early moves the age past the life.
-func spike(pos: Vector3, yaw: float, s: float, life := 0.9) -> Array:
+func spike(pos: Vector3, yaw: float, s: float, life := 0.9) -> void:
 	var m := MeshInstance3D.new()
 	m.mesh = Art.spike()
 	add_child(m)
 	m.position = pos - Vector3(0, 2, 0)
 	m.rotation = Vector3(randf_range(-0.2, 0.2), yaw + randf_range(-0.4, 0.4), randf_range(-0.2, 0.2))
 	m.scale = Vector3.ONE * s
-	var e := [m, 0.0, life, pos]
-	spikes.append(e)
-	return e
+	spikes.append([m, 0.0, life, pos])
+
+## A slab of the ground thrown up, leaning the way yaw points.
+func heave(pos: Vector3, yaw: float, s: float, life := 0.7) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = Art.heave()
+	add_child(m)
+	m.position = pos - Vector3(0, 2, 0)
+	m.rotation = Vector3(randf_range(-0.75, -0.45), yaw + randf_range(-0.25, 0.25), randf_range(-0.2, 0.2))
+	m.scale = Vector3.ONE * s
+	spikes.append([m, 0.0, life, pos])
 
 func boom(pos: Vector3, r: float, col := Pal.HOT) -> void:
 	var p := pos + Vector3(0, 0.4, 0)

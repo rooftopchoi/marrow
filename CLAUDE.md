@@ -1,7 +1,8 @@
 # Marrow: notes for agents
 
 Godot 4.7.2, GDScript only. `main.tscn` is a stub; everything is built from `scripts/main.gd`.
-The rules, numbers and ids came from Guttersaint. Marrow's own: mouse-only movement, three separate bottles, the second presses (`SK.*.again`), and the second level with its boss.
+The rules, numbers and ids came from Guttersaint. Marrow's own: mouse-only movement, keys the player can change, three separate bottles, the leap that is held and let go (`SK.F`), the opening and the lesson, the hammer, the skill tree, and the second level with its boss.
+Items are switched off: `G.gear` is false unless the game starts with `--items` (or a test that needs them). Keep them working, but show nothing of them: no chest, bag, depth or loot key.
 
 ## Setup in a new worktree or clone
 `.godot/` is not committed, so class names do not resolve until you import once:
@@ -14,24 +15,30 @@ The rules, numbers and ids came from Guttersaint. Marrow's own: mouse-only movem
     bash tools/run.sh 25 --headless --fixed-fps 60 -- --bot --room=2 --mech   # counter and dash rules, must all PASS
     bash tools/run.sh 50 --headless --fixed-fps 60 -- --bot --room=0 --rules  # item rules
     bash tools/run.sh 40 --headless --fixed-fps 60 -- --bot --room=1 --ui     # character panel
-    bash tools/run.sh 55 --headless --fixed-fps 60 -- --bot --room=1 --mouse --secs=150   # real clicks and keys, tooltips against measured damage, second presses
+    bash tools/run.sh 55 --headless --fixed-fps 60 -- --bot --room=1 --mouse --secs=150   # real clicks and keys, tooltips against measured damage, the leap, the key screen, title to first wave. Too long for one go: see --only
     bash tools/run.sh 55 --headless --fixed-fps 60 -- --bot --room=4 --heart --secs=200   # rules of the Heart, exits, falling
     bash tools/run.sh 40 --headless --script res://tools/test_gear.gd         # bag, chest, forge
     node data/check.mjs                                                       # items.json
     bash tools/run.sh 45 --headless --fixed-fps 30 -- --bot --room=2 --secs=170   # balance run of one room
     bash tools/run.sh 25 --fixed-fps 60 -- --bot --room=1 --stage=crowd,boss --tag=a  # the same frames every run, into shots/
-    bash tools/run.sh 15 -- --bot --title --tag=a                             # or --dead, --pause
+    bash tools/run.sh 15 -- --bot --title --tag=a                             # or --dead, --pause, --keys; with --fixed-fps 60 also --tale, --lesson
 
-The headless ones can run side by side. First argument of `run.sh` is a hard timeout in seconds. `--mouse --only=skills,twice` runs parts of that test.
-Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourth Chamber (boss). `-- --room=N` without `--bot` starts a real game there. `--stage=Q2,W2,E2,R2,tips` shows the second presses and the tooltips. Other bot flags are listed at the top of `tools/bot.gd`.
+The headless ones can run side by side. First argument of `run.sh` is a hard timeout in seconds. `--mouse --only=skills,leaping` runs parts of that test; the parts are walking, bottles, tips, skills, leaping, keys, dragging, tree, entering, learning, and they can run at the same time.
+Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourth Chamber (boss). `-- --room=N` without `--bot` starts a real game there, without the opening. `--stage=F,tips` shows the leap and the tooltips, `run` the run, `cut` Q, `dash` the dash, `drag` an icon moved along the bar, `tree` the skill tree. `--lesson` plays the first half of the lesson, `--lesson --second` the rest and the way in. `--tree=S1,Q1` starts with these upgrades. The Heart: `--room=4 --shots=1 --secs=20 --force=beat,race`. Other bot flags are listed at the top of `tools/bot.gd`.
 `--panel=BAG|FORGE|DUNGEON` needs `--room=1` or more. Always look at screenshots for visual changes. Headless runs do not draw.
 
 ## Map
 | File | Owns |
 |---|---|
 | `scripts/pal.gd` | Every colour in the world, by what it means |
-| `scripts/main.gd` | State machine, `ROOMS`, `LEVELS`, `BOSS`, `CAST`, waves, input (`order`, `_held`, `swing`), hit-stop, slow-mo, camera |
-| `scripts/hero.gd` | Hero stats, `SK` (every number of every skill), second presses (`_offer`, `_again`, `ripe`), bottles, dash charges, the ends of the scarf |
+| `scripts/main.gd` | State machine, `ROOMS`, `LEVELS`, `BOSS`, `CAST`, waves, input (`_act`, `order`, `_held`, `swing`), hit-stop, slow-mo, camera |
+| `scripts/hero.gd` | Hero stats, `SK` (every number of every skill), the leap (`_leap`, `_dig`, `let_go`, `ripe`, `_quake`), bottles, dash charges, the ends of the scarf |
+| `scripts/keys.gd`, `binds.gd` | Which key does what, kept in `user://keys.json` / the screen where the player changes it |
+| `scripts/lift.gd` | Dragging an icon of the bar onto another one, in the middle of a game: the two trade keys |
+| `scripts/tale.gd`, `lesson.gd` | The opening, shot by shot / the lesson: `STEPS`, one card each, on the dummy in the yard |
+| `scripts/dummy.gd`, `post_rig.gd` | The training dummy, a foe that only strikes when the lesson asks / its skeleton |
+| `scripts/bones.gd`, `bone_tree.gd` | Rules of the skill tree: sixteen upgrades, ten points, `tree.json` / its screen, a first try until a design is chosen |
+| `scripts/way.gd` | The light that opens after a boss while items are off |
 | `scripts/foe.gd` | Enemy and boss AI, telegraphs, stagger, counter, damage formula, clots. Hooks for a boss of its own: `settle`, `soak`, `_milestones`, `_brain` |
 | `scripts/heart.gd` | THE HEART: arteries, beats, jets, cough, clots |
 | `scripts/rig.gd` | Shared skeleton, `POSES` and `CLIPS`, size of each model |
@@ -41,7 +48,7 @@ Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourt
 | `scripts/room.gd` | The places, the title scene, the lamps (`_light`, `flash`, `vigils`, `hush`), `SOLIDS` |
 | `scripts/fx.gd` | Particles, slashes, ground marks |
 | `scripts/nums.gd` | Damage numbers |
-| `scripts/hud.gd`, `altar.gd` | HUD and title / health, skills, dashes and flasks |
+| `scripts/hud.gd`, `altar.gd` | HUD, title, pause, the bar of the leap / health, skills, dashes and flasks |
 | `scripts/tip.gd` | Tooltips over the skills, the dash and the bottles. Holds words, never numbers |
 | `scripts/look.gd`, `plate.gd` | Character panel and loot labels: colours, plates, icons, bars |
 | `scripts/ink.gd`, `px.gd` | Lettering, drawn in code / text styles |
@@ -49,6 +56,7 @@ Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourt
 | `scripts/kit.gd` | Mesh builder |
 | `scripts/sfx.gd` | Synthesised sound and music |
 | `shaders/lamp.gdshaderinc` | Ink colour, shadow colour, lamps, hatching, cracks: include it in every world shader |
+| `shaders/icons.gdshaderinc` | The icons of the skills, the dash and the bottles, for the bar and for the one being dragged |
 
 ## Rules that keep the look
 - Flat colour, one hard shadow step, thick ink on every edge. No glow, no gradients, no fading: things are bitten, splintered or scratched out.
@@ -59,16 +67,22 @@ Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourt
 - Blood is flat dark red ink on the ground. No gore on bodies.
 - Colours are written as they look on screen (`Pal`, `COLOR.rgb`); shaders turn them linear with `lin()`.
 - Mesh vertex channels: COLOR.rgb flat colour, COLOR.a = 1 ignores light. The one real light only casts shadows. Use `Art.toon` for figures and `Art.scene` for scenery.
+- The pen belongs to figures and houses. The lines between paving stones are `JOINT` in `floor.gdshader`: thinner and paler than ink, because the player found full ink too busy and very faint lines too quiet.
 - Hatching is measured in metres along the screen, so it stays still while the camera moves.
 - `Room.SOLIDS` is where nobody can walk. It is a rule, not decoration: build scenery to fit it.
 
 ## Rules that keep the feel
 - Forward is -Z. Yaw comes from `G.yaw_of(dir)`.
+- The hammer has an axe head on each side, across the handle along its local X. A pose that brings it down needs `w` rolled by 90 degrees, or it lands on its flat.
+- Aim with `G.main.pointer()`, never the mouse itself: bots and tests put their own pointer there.
 - Delay gameplay with `G.main.after()`, not timers, so hit-stop and slow-mo apply.
 - Boss attacks: `_begin()`, then `_tele()` to draw the danger zone, then `_at()` for the hit. `_at` is cancelled by a counter or stagger.
-- A new way through danger (the gap in a beat) is lamp yellow on the ground.
+- The gap in a beat of the Heart is only a gap. No arrows and no lines that say where to go: the player asked for them to be taken out.
+- A dash protects for `DASH.safe` seconds against everything, also LIGHTS OUT and THE GRIP; the protection of a skill does not hold against those two. While it lasts he is pale (`_untouched`).
 - A skill's numbers go in `Hero.SK`, not in its code: the tooltip reads them from there.
-- A second press is `_offer(key, free, act)`. Timed ones have `at` and `tol` in `SK`, and the HUD draws the two rings by itself.
+- No skill is pressed twice. The one timed skill is F: `at`, `tol` and `full` in `SK.F` drive the rules, the bar and the tooltip.
+- A skill goes by the letter it started on (`"Q"`, `"F"`), which is not the key it is on. Never compare keycodes or write a key's name into a text: `Keys.act(ev)`, `Keys.down(a)`, `Keys.called(a)`, `Keys.short(a)`. Plates are in the order of `Keys.row`.
+- THE GRIP starts with its bar at 0.30. Taking stagger away from the hero, or giving him more, moves how often it can be broken: measure it with a dozen runs of room 2.
 - Every boss hit must be telegraphed. Counterable attacks call `_open_counter(1.0)`: one second of blue, frontal only (`Foe.is_frontal`).
 - `:=` fails on values read from `G.*` or untyped variables. Write the type.
 - Target hardware is integrated graphics at 60 FPS.

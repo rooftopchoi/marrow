@@ -2,26 +2,25 @@ class_name Hero
 extends Node3D
 ## Every number of every skill. The code below and the tooltips (tip.gd) both read these, so they cannot disagree.
 ## Lengths in metres, times in seconds, dmg in times attack, stag in stagger. `wide` is measured from the middle out.
-## again: the second press of the same key. It is on offer for `wait`; `at` give or take `tol` is the perfect moment for it.
+## What says 0 here does nothing until the skill tree (bones.gd) raises it. In a game always read `sk`, which is this with the tree on top.
+## F is held down: the bar fills for `full`, and letting go `at`, give or take `tol`, is the perfect moment.
 const SK := {
-	"Q": {name = "SIX FEET THROUGH", cd = 5.0, dmg = 3.4, stag = 9.0, speed = 34.0, time = 0.18, past = 1.2, wide = 1.35,
-		again = {dmg = 3.0, stag = 8.0, wide = 1.6, wait = 1.6}},
-	"W": {name = "BONE ORCHARD", cd = 8.0, dmg = 1.7, stag = 8.0, rows = 6, first = 1.6, gap = 1.25, wide = 1.35, grow = 0.12,
-		again = {dmg = 2.4, stag = 8.0, wide = 1.9, wait = 2.0, at = 0.75, tol = 0.16, good = 2.0, good_wide = 2.6}},
-	"E": {name = "LANTERN OUT", cd = 5.0, dmg = 2.6, stag = 12.0, reach = 2.7, deg = 130.0, speed = 15.0, time = 0.12,
-		again = {dmg = 2.0, stag = 10.0, wide = 3.6, wait = 1.2, good = 3.0, down = 1.5}},
-	"R": {name = "TURNING SOIL", cd = 13.0, dmg = 0.85, stag = 2.2, time = 1.55, tick = 0.098, wide = 3.1, drift = 4.8, end = 3.6, end_stag = 12.0, end_wide = 3.7,
-		again = {time = 1.1, wide = 5.0, end = 8.0, end_stag = 26.0, end_wide = 6.0, wait = 1.55, at = 1.0, tol = 0.15}},
-	"V": {name = "LAST RITES", cd = 1.0, dmg = 1.5, stag = 4.0, cuts = 14, wide = 6.3, far = 5.0, end = 16.0, end_stag = 40.0, end_wide = 6.6},
+	"Q": {name = "SIX FEET AWAY", cd = 5.0, dmg = 3.4, stag = 9.0, speed = 24.0, reach = 11.0, wide = 1.5, wait = 0.10, back = 0.0},
+	"W": {name = "BONE ORCHARD", cd = 8.0, dmg = 1.7, stag = 8.0, rows = 6, first = 1.6, gap = 1.25, wide = 1.35, grow = 0.12, guard = 0.0, hold = 4.0},
+	"E": {name = "LANTERN OUT", cd = 5.0, dmg = 2.6, stag = 12.0, reach = 2.7, deg = 130.0, speed = 15.0, time = 0.12, heal = 0.0},
+	"R": {name = "TURNING SOIL", cd = 13.0, dmg = 0.85, stag = 2.2, time = 1.55, tick = 0.098, wide = 3.1, drift = 4.8, end = 3.6, end_stag = 12.0, end_wide = 3.7, guard = 0.0},
+	"F": {name = "BREAKING GROUND", cd = 9.0, dmg = 2.6, stag = 16.0, reach = 6.5, time = 0.42, high = 2.3, wide = 2.1,
+		at = 1.5, tol = 0.13, full = 2.1, brace = 0.5, end = 10.0, end_stag = 60.0, end_wide = 6.2, rings = 3, gap = 0.09, again = 0.0},
+	"V": {name = "LAST RITES", cd = 1.0, dmg = 1.5, stag = 4.0, cuts = 14, wide = 6.3, far = 5.0, end = 16.0, end_stag = 40.0, end_wide = 6.6, heal = 0.0},
 }
-const DASH := {speed = 23.0, time = 0.19, safe = 0.34}
+const DASH := {speed = 23.0, time = 0.19, safe = 0.50, wait = 2.21} # safe: nothing hurts him for so long, and that outlasts the dash itself
 const SIP := 0.5             # how much of his health a bottle gives back
 const NEAR := 1.9            # how close to a foe's edge he walks before he swings
 const HOT := Pal.HOT
 const COLD := Pal.COLD
 var rig := Rig.new()
-var cds := {"Q": 0.0, "W": 0.0, "E": 0.0, "R": 0.0, "V": 0.0}
-var pop := {"Q": 0.0, "W": 0.0, "E": 0.0, "R": 0.0, "V": 0.0}
+var cds := {"Q": 0.0, "W": 0.0, "E": 0.0, "R": 0.0, "F": 0.0, "V": 0.0} # skills go by the letter they started on; which key that is now: see Keys
+var pop := {"Q": 0.0, "W": 0.0, "E": 0.0, "R": 0.0, "F": 0.0, "V": 0.0}
 var radius := 0.4
 var hp := 1200.0
 var max_hp := 1200.0
@@ -43,9 +42,12 @@ var leech := 0.0
 var taken := 1.0            # damage taken
 var wrath_mul := 1.0
 var run := 1.0
-var dash_wait := 1.7        # seconds to win back a dash
+var dash_wait := 2.21       # seconds to win back a dash
 var flask_mul := 1.0
 var marrow := false
+var sk := {}                # SK, with what is lit in the skill tree
+var guard_t := 0.0          # W took hold of somebody: he takes less for so long
+var guard_p := 0.0
 var twin := false
 var rules := {}             # the rarer effects, see Items.EFFECTS
 var dash_max := 2
@@ -67,15 +69,21 @@ var dash_cd := 0.0
 var dash_t := 0.0
 var dash_again := false
 var dash_safe := 0.0        # the part of invuln that a dash paid for
+var pale := false            # and he looks it
 var dodge_wait := 0.0
+var cuts: Array = []        # Q, on its way: [node, place, direction, metres to go, who has been hit, until the next spark, where the scar has got to, the whole way, its share of the damage]
 var rites_t := 0.0          # LAST RITES is doing the killing
 var spin_t := 0.0
 var spin_tick := 0.0
 var saw: MeshInstance3D       # the disc of R
 var look := 0                 # see arm()
 var bite := 0.0               # flares the disc when it cuts something
-var deep := false             # R was pressed again at the right moment
-var again := {}               # keys that do something when pressed again, see _offer()
+var dig := -1.0               # seconds since F went down, as shown by the bar. -1: he is not at it
+var dig_go := false           # the key has been let go
+var dig_down := false         # he has landed and the hammer is in the ground
+var dig_far := 0.0            # how far this leap goes
+var dig_tick := 0.0
+var dug := [0.0, "", 9.0]     # how the last one went: where the bar stood, what it was ("good", "soon", "late"), how long ago
 var buf := ""
 var buf_t := 0.0
 var dead := false
@@ -91,12 +99,14 @@ func _ready() -> void:
 	G.bag.changed.connect(recalc)
 	add_child(rig)
 	rig.setup(Art.hero(), "hero_idle")
-	rig.stride = 46
+	rig.stride = 50
+	rig.runs = "hero_run"
 	var xr := ShaderMaterial.new()
 	xr.shader = load("res://shaders/xray.gdshader")
 	xr.render_priority = 5
 	for part in rig.mis:
-		part.material_overlay = xr
+		if part != rig.j["w"]: # what is stuck in the ground is not behind a wall
+			part.material_overlay = xr
 	for s in 2:
 		var pts := []
 		for i in 9:
@@ -119,25 +129,26 @@ func _ready() -> void:
 func _rearm() -> void:
 	arm(G.bag.weapon_plus())
 
-## Which blade he carries, by enchant level: 0-2, 3-4, 5.
+## Which hammer he carries, by enchant level: 0-2, 3-4, 5.
 func arm(plus: int) -> void:
 	var l := 2 if plus >= 5 else (1 if plus >= 3 else 0)
 	if l > look and is_inside_tree() and G.fx:
 		G.fx.star(rig.j["w"].global_position, HOT, 1.2)
 	look = l
-	rig.j["w"].mesh = Art.blade(l)
+	rig.j["w"].mesh = Art.hammer(l)
 
 ## Sparks off a gilt edge: a few glints, never a cloud.
 func _glint(dt: float) -> void:
 	if look == 0 or not visible or randf() > dt * [0.0, 5.0, 14.0][look]:
 		return
 	var w: Transform3D = rig.j["w"].global_transform
-	G.fx._emit(G.fx.spk, w * Vector3(0, 0.05, randf_range(-1.9, -0.7)), Vector3(randf_range(-0.3, 0.3), randf_range(0.8, 1.8), randf_range(-0.3, 0.3)),
+	G.fx._emit(G.fx.spk, w * Vector3(randf_range(-0.5, 0.5), 0.05, -Art.HAMMER + randf_range(-0.3, 0.3)), Vector3(randf_range(-0.3, 0.3), randf_range(0.8, 1.8), randf_range(-0.3, 0.3)),
 		HOT if look == 1 else Color.WHITE, 0.11, 0.04, 0.7, 0.8, -0.5)
 
-## Reads the worn gear. Nothing is ever added on top, so swapping a piece is always clean.
+## Reads what he starts with (or wears, with items on) and the skill tree. Always from scratch, so taking something back is clean.
 func recalc() -> void:
-	var s: Dictionary = G.bag.stats()
+	var s: Dictionary = Bones.hero(G.bag.stats())
+	sk = Bones.skills()
 	gear = G.bag.worn_list()
 	ilv = s.ilv
 	atk = s.atk
@@ -152,7 +163,7 @@ func recalc() -> void:
 	taken = 1.0 - s.armour
 	wrath_mul = s.wrath
 	run = s.move
-	dash_wait = 1.7 * (1.0 - s.dash)
+	dash_wait = DASH.wait * (1.0 - s.dash)
 	flask_mul = s.flask
 	twin = s.twin > 0
 	marrow = s.marrow > 0
@@ -180,7 +191,7 @@ func lunge(d: Vector3, sp: float, t: float) -> void:
 	vel_t = t
 
 func can_act() -> bool:
-	return not dead and lock <= 0 and spin_t <= 0
+	return not dead and lock <= 0 and spin_t <= 0 and dig < 0
 
 func _hit(list: Array, mult: float, o := {}) -> int:
 	if hp < max_hp * 0.35:
@@ -226,9 +237,10 @@ func attack(at: Vector3, step := INF) -> void:
 			var q := position + fwd() * 1.6
 			G.fx.chop(position + Vector3(0, 1.0, 0) + fwd() * 0.3, yaw, HOT, 2.6, 0.24)
 			G.fx.ring(q, HOT, 2.5, 0.3)
-			G.fx.crack(q, HOT, 1.7)
-			G.fx.chunks(q, Pal.STONE, 7, 7.0, 0.15)
-			G.fx.sparks(q, Pal.SPARK, 14, 10.0, Vector3.UP, 0.9)
+			var under := position + fwd() * 2.3 # where the head comes down
+			G.fx.crack(under, HOT, 1.7)
+			G.fx.chunks(under, Pal.STONE, 7, 7.0, 0.15)
+			G.fx.sparks(under, Pal.SPARK, 14, 10.0, Vector3.UP, 0.9)
 			G.main.shake(0.3)
 			if _hit(G.circle(q, 1.9), 2.3, {w = 0.6, stag = 6.0, kb = 3.0, up = 5.0}):
 				G.main.hitstop(0.085))
@@ -239,8 +251,6 @@ func cast(k: String, at: Vector3) -> void:
 	if k == "V" and wrath < 100.0:
 		G.sfx.play("deny", -14.0)
 		return
-	if again.has(k):
-		return _again(k, at)
 	if cds[k] > 0:
 		if cds[k] < 0.35:
 			buf = k
@@ -252,54 +262,34 @@ func cast(k: String, at: Vector3) -> void:
 		buf = k
 		buf_t = 0.45
 		return
-	cds[k] = SK[k].cd * cdr
+	cds[k] = sk[k].cd * cdr
 	buf = ""
 	face(at)
 	moving = false
 	match k:
 		"Q":
-			_reaper(not twin)
+			_send()
 			if twin:
-				G.main.after(0.42, func() -> void:
+				G.main.after(0.26, func() -> void:
 					if not dead:
 						lock = 0
 						face(G.main.aim)
-						_reaper())
+						_send(true))
 		"W": _grave()
 		"E": _rebuke()
 		"R": _requiem()
+		"F": _leap(at)
 		"V":
 			rites_t = 2.1 # its last blow lands at 1.95
 			_rites(at)
 
-## The same key does something more for a while. act(perfect) carries it out. free: even in the middle of something else.
-func _offer(k: String, free: bool, act: Callable, where := Vector3.INF, trees := []) -> void:
-	var s: Dictionary = SK[k].again
-	again[k] = {t = 0.0, end = s.wait, at = s.get("at", -1.0), tol = s.get("tol", 0.0), free = free, act = act, where = where, trees = trees}
-
-## Is this the moment?
-func ripe(k: String) -> bool:
-	return again.has(k) and again[k].at >= 0 and absf(again[k].t - again[k].at) <= again[k].tol
-
-func _again(k: String, at: Vector3) -> void:
-	var g: Dictionary = again[k]
-	if not g.free and not can_act():
-		buf = k
-		buf_t = 0.45
-		return
-	var good := ripe(k)
-	again.erase(k)
-	buf = ""
-	pop[k] = 1.0
-	if not g.free:
-		face(at)
-		moving = false
-	g.act.call(good)
-
 ## Another place: nothing from the last one can be finished here.
 func forget() -> void:
-	again.clear()
 	_unspin()
+	_undig()
+	cuts.clear()
+	guard_t = 0.0
+	dug = [0.0, "", 9.0]
 
 func dash(at: Vector3) -> void:
 	if dead or dashes <= 0:
@@ -313,6 +303,7 @@ func dash(at: Vector3) -> void:
 		dash_cd = dash_wait
 	face(at)
 	_unspin()
+	_undig()
 	lock = 0.0
 	moving = false
 	invuln = maxf(invuln, DASH.safe)
@@ -325,6 +316,23 @@ func dash(at: Vector3) -> void:
 		owed = 1.5
 	if rules.dash_burn > 0:
 		_burn(position)
+
+## PICKET FENCE: a ring of bone round his feet for as long as it holds.
+func _fenced(dt: float) -> void:
+	if guard_t <= 0:
+		return
+	guard_t -= dt
+	guard_p -= dt
+	if guard_p <= 0:
+		guard_p = 0.45
+		G.fx.ring(position, Pal.BONE, 1.0, 0.45)
+
+## For as long as a dash keeps him safe he is all one pale colour, so that the player can see when it ends.
+func _untouched() -> void:
+	var on := dash_safe > 0 and not dead
+	if on != pale:
+		pale = on
+		rig.param("glow", Vector4(Pal.CREAM.r, Pal.CREAM.g, Pal.CREAM.b, 0.72 if on else 0.0))
 
 ## CINDER STEPS: whatever the dash passed through catches fire.
 func _burn(a: Vector3) -> void:
@@ -365,81 +373,99 @@ func flask(i := -1) -> void:
 func sip() -> float:
 	return max_hp * minf(1.0, SIP * flask_mul)
 
+## Gives back this share of his health.
+func _mend(part: float) -> void:
+	var gain := minf(max_hp - hp, max_hp * part)
+	if gain < 1.0 or dead:
+		return
+	hp += gain
+	G.nums.word(position + Vector3(0, 2.2, 0), "+%d" % int(gain), 1, 0.8)
+	G.fx.sparks(position + Vector3(0, 0.8, 0), HOT, 12, 3.5, Vector3.UP, 0.6, 0.07, 0.8)
+
 ## One empty bottle is full again.
 func refill() -> void:
 	if false in bottles:
 		bottles[bottles.find(false)] = true
 
 # ------------------------------------------------------------------ skills
-func _reaper(last := true) -> void:
-	var s: Dictionary = SK.Q
-	lock = 0.40
-	invuln = maxf(invuln, 0.30)
-	rig.play("reap")
-	G.sfx.play("rev", -5.0)
-	var a := position
-	var d := fwd()
-	var y := yaw
-	lunge(d, s.speed, s.time)
-	G.fx.dust(position, 4, 0.7)
-	for i in 4:
-		G.main.after(0.02 + i * 0.045, func() -> void:
-			G.fx.sparks(position + Vector3(0, 0.1, 0), Pal.SPARK, 5, 9.0, -d + Vector3.UP * 0.5, 0.35))
-	G.main.after(0.17, func() -> void:
-		var b := position
-		var n := _along(a, b + d * s.past, s.wide)
-		if last:
-			G.main.after(0.12, func() -> void:
-				if not dead: _offer("Q", false, func(_good: bool) -> void: _back(a, b)))
-		# the wound arrives after him: one tear the length of the dash, and a furrow that stays hot
-		G.fx.rip(a + Vector3(0, 0.75, 0) - d * 0.6, b + Vector3(0, 0.75, 0) + d * 1.4, HOT, 0.95, 0.34)
-		G.fx.furrow(a, b + d * 1.2, HOT, 1.1, 2.0)
-		G.sfx.play("heavy", -3.0)
+## SIX FEET AWAY: he swings, and the cut goes on without him.
+func _send(flip := false) -> void:
+	var s: Dictionary = sk.Q
+	lock = 0.32
+	rig.play("send2" if flip else "send")
+	G.sfx.play("rev", -8.0)
+	G.main.after(s.wait, func() -> void:
+		if dead: return
+		var d := fwd()
+		var o := G.flat(position) + d * 0.8
+		var far := _open(o, d, s.reach - 0.8)
+		G.fx.slash(position + Vector3(0, 0.9, 0), yaw, HOT, 2.5, 170, 0.20, 0.12, 0.5, flip)
+		G.fx.dust(position, 3, 0.6)
+		G.sfx.play("slash", -1.0)
+		G.sfx.play("heavy", -7.0)
+		G.main.shake(0.22)
+		cuts.append([G.fx.crescent(o, yaw, HOT, s.wide * 1.12, far / s.speed + 0.10, flip), o, d, far, [], 0.0, o, far, 1.0]))
+
+## How far a cut gets before a house or the edge of the place stops it. It goes over anything smaller.
+func _open(o: Vector3, d: Vector3, far: float) -> float:
+	var l := 0.0
+	while l < far:
+		var p := o + d * l
+		if maxf(absf(p.x), absf(p.z)) > Room.R + 0.6 or G.room.solids.any(func(w): return w[1] >= 0.6 and G.flat(p - w[0]).length() < w[1]):
+			break
+		l += 0.25
+	return minf(l, far)
+
+## The cuts on their way. Each goes through everyone, and hits everyone once.
+func _fly(dt: float) -> void:
+	var s: Dictionary = sk.Q
+	for i in range(cuts.size() - 1, -1, -1):
+		var c: Array = cuts[i]
+		var was: Vector3 = c[1]
+		var step: float = minf(s.speed * dt, c[3])
+		c[1] += c[2] * step
+		c[3] -= step
+		c[5] -= dt
+		if is_instance_valid(c[0]):
+			c[0].position += c[2] * step
+		if c[5] <= 0: # what it throws up on the way
+			c[5] = 0.035
+			var side: Vector3 = Vector3(-c[2].z, 0, c[2].x) * float(s.wide)
+			for q: float in [-0.8, 0.8]:
+				G.fx.sparks(c[1] + side * q + Vector3(0, 0.15, 0), Pal.SPARK, 2, 7.0, -c[2] + Vector3.UP * 0.6, 0.4)
+			G.fx.chunks(c[1] + side * randf_range(-0.7, 0.7), Pal.STONE, 1, 5.0, 0.13)
+			G.fx.light(c[1], 4.6, 0.14)
+		if c[1].distance_to(c[6]) > 1.8 or c[3] <= 0: # the scar it leaves, a stretch at a time
+			G.fx.furrow(c[6] - c[2] * 0.3, c[1], HOT, 0.8, 1.3)
+			c[6] = c[1]
+		var n: Array = _along(was, c[1], s.wide).filter(func(e): return not e in c[4])
 		if n.size():
-			_hit(n, s.dmg, {w = 0.7, stag = s.stag, kb = 1.0, up = 4.0, from = a})
+			if c[4].is_empty():
+				G.main.hitstop(0.06)
+				G.main.split(0.4)
+			c[4].append_array(n)
 			for e in n.slice(0, 4):
-				G.fx.cut(e.chest(), HOT, 1.2)
-			G.main.hitstop(0.10)
-			G.main.shake(0.35)
-			G.main.split(0.5))
+				G.fx.cut(e.chest(), HOT, 1.3)
+			G.sfx.play("heavy", -5.0)
+			G.main.shake(0.28)
+			_hit(n, s.dmg * c[8], {by = "Q", w = 0.7, stag = s.stag * c[8], kb = 1.6, up = 4.0, from = c[1] - c[2] * 2.0})
+		if c[3] <= 0 and s.back > 0 and c[8] == 1.0 and c[7] > 1.0: # NOTHING STAYS BURIED
+			var home: Vector3 = -c[2]
+			G.fx.ring(c[1], HOT, 1.8, 0.25)
+			G.sfx.play("slash", -4.0)
+			cuts[i] = [G.fx.crescent(c[1], G.yaw_of(home), HOT, s.wide * 1.12, c[7] / s.speed + 0.10, true), c[1], home, c[7], [], 0.0, c[1], c[7], s.back]
+		elif c[3] <= 0:
+			G.fx.star(c[1] + Vector3(0, 0.6, 0), HOT, 0.9)
+			G.fx.chunks(c[1], Pal.STONE, 6, 7.0, 0.18)
+			G.fx.dust(c[1], 3, 0.7)
+			cuts.erase(c)
 
 ## Everyone within w of the line from a to b.
 func _along(a: Vector3, b: Vector3, w: float) -> Array:
 	return G.foes.filter(func(e): return not e.dead and Geometry3D.get_closest_point_to_segment(G.flat(e.position), G.flat(a), G.flat(b)).distance_to(G.flat(e.position)) < w + e.radius)
 
-## Q again: back to where the dash began, and what was buried in the furrow comes up.
-func _back(a: Vector3, b: Vector3) -> void:
-	var s: Dictionary = SK.Q.again
-	var from := G.flat(position)
-	var d := G.flat(a) - from
-	face(a)
-	lock = 0.42
-	invuln = maxf(invuln, 0.34)
-	rig.play("reap")
-	G.sfx.play("rev", -5.0)
-	G.fx.dust(position, 4, 0.7)
-	lunge(d.normalized(), d.length() / 0.18, 0.18)
-	for i in 6:
-		G.main.after(0.03 + i * 0.03, func() -> void:
-			var p := b.lerp(a, (i + 0.5) / 6.0)
-			G.fx.spike(G.flat(p), PI * 0.25, randf_range(0.7, 0.95), 0.55)
-			G.fx.chunks(p, Pal.STONE, 4, 8.0, 0.16))
-	G.main.after(0.19, func() -> void:
-		if dead: return
-		G.fx.rip(from + Vector3(0, 0.75, 0), a + Vector3(0, 0.75, 0) + d.normalized() * 0.8, HOT, 1.15, 0.36)
-		G.fx.boom(a, 1.7)
-		G.fx.ring(a, HOT, 3.2, 0.35)
-		G.sfx.play("boom", -4.0)
-		G.main.shake(0.45)
-		var n := _along(a, b, s.wide)
-		for e in _along(from, a, s.wide):
-			if not e in n: n.append(e)
-		if _hit(n, s.dmg, {w = 0.8, stag = s.stag, kb = 0.8, up = 8.5, from = from}):
-			G.main.hitstop(0.10)
-			G.main.split(0.6))
-
 func _grave() -> void:
-	var s: Dictionary = SK.W
+	var s: Dictionary = sk.W
 	lock = 0.58
 	rig.play("grave")
 	invuln = maxf(invuln, 0.15)
@@ -454,52 +480,23 @@ func _grave() -> void:
 		G.fx.furrow(o + d * 0.8, o + d * 9.0, HOT, 1.5, 2.2)
 		var rows: int = s.rows
 		var spots := range(rows).map(func(i: int) -> Vector3: return o + d * (s.first + i * s.gap))
-		var trees := []
-		G.main.after(rows * 0.055, func() -> void:
-			if not dead: _offer("W", true, func(good: bool) -> void: _shake(spots, trees, good), o + d * (s.first + s.gap * (rows - 1) * 0.5), trees))
 		for i in rows:
 			G.main.after(i * 0.055, func() -> void:
 				var p: Vector3 = spots[i]
 				for c in 1 + i / 2:
 					var q := p + Vector3(-d.z, 0, d.x) * (c - i / 2 * 0.5) * 0.95
-					trees.append(G.fx.spike(q, PI * 0.25, randf_range(0.85, 1.05) + i * 0.17, SK.W.again.wait + (rows - i) * 0.055)) # broad side to the camera
+					G.fx.spike(q, PI * 0.25, randf_range(0.85, 1.05) + i * 0.17) # broad side to the camera
 					G.fx.chunks(q, Pal.STONE, 3, 7.0, 0.15)
 				G.fx.dust(p, 2, 0.7)
 				if i == rows - 1: # the row that counts: tallest rib, the only shock ring
 					G.fx.ring(p, HOT, 3.2, 0.35)
 				G.sfx.play("clang", -9.0)
-				if _hit(G.circle(p, s.wide + i * s.grow), s.dmg, {w = 0.55, stag = s.stag, kb = 0.6, up = 7.5}):
+				if _hit(G.circle(p, s.wide + i * s.grow), s.dmg, {by = "W", w = 0.55, stag = s.stag, kb = 0.6, up = 7.5}):
 					G.main.hitstop(0.035)
+					if s.guard > 0:
+						guard_t = s.hold
+						guard_p = 0.0
 				G.main.shake(0.2)))
-
-## W again: the ribs burst where they stand. A moment after they stop growing they are ripe.
-func _shake(spots: Array, trees: Array, good: bool) -> void:
-	var s: Dictionary = SK.W.again
-	var r: float = s.good_wide if good else s.wide
-	if can_act():
-		rig.play("punch")
-		lock = 0.20
-	for t: Array in trees:
-		if is_instance_valid(t[0]):
-			G.fx.chunks(t[3] + Vector3(0, 1.0, 0), Pal.BONE, 5 if good else 3, 11.0 if good else 8.0, 0.24)
-			t[1] = t[2] + 0.2 # gone, but for the splinters
-	var line: Vector3 = (spots[-1] - spots[0]).normalized()
-	for i in spots.size():
-		var p: Vector3 = spots[i]
-		if i % 2:
-			G.fx.boom(p, 1.7 if good else 1.0)
-		if good:
-			for q: float in [-1.0, 1.0]:
-				var side := line.rotated(Vector3.UP, q * (0.9 + i * 0.08))
-				G.fx.rip(p + Vector3(0, 0.6, 0), p + side * (r + 1.0) + Vector3(0, 0.9, 0), HOT, 0.42, 0.30)
-	G.sfx.play("break", -3.0)
-	G.sfx.play("boom", 0.0 if good else -5.0)
-	G.main.shake(0.7 if good else 0.4)
-	if good:
-		_perfect("RIPE!", spots[spots.size() / 2] + Vector3(0, 2.4, 0))
-	var n := G.foes.filter(func(e): return not e.dead and spots.any(func(p): return G.flat(e.position - p).length() <= r + e.radius))
-	if _hit(n, s.dmg * (s.good if good else 1.0), {w = 0.95 if good else 0.6, stag = s.stag * (s.good if good else 1.0), kb = 2.0, up = 10.0 if good else 7.0}):
-		G.main.hitstop(0.13 if good else 0.07)
 
 ## The right key at the right moment: three inks, a white word, and time stands still for a blink.
 func _perfect(what: String, p: Vector3) -> void:
@@ -512,7 +509,7 @@ func _perfect(what: String, p: Vector3) -> void:
 	G.sfx.play("level", -9.0)
 
 func _rebuke() -> void:
-	var s: Dictionary = SK.E
+	var s: Dictionary = sk.E
 	lock = 0.34
 	invuln = maxf(invuln, 0.26)
 	rig.play("punch")
@@ -525,94 +522,31 @@ func _rebuke() -> void:
 		G.fx.halo(p + fwd() * 0.6 + Vector3(0, 0.75, 0), yaw, COLD, 2.1, 0.36)
 		G.fx.crack(position + fwd() * 1.6, COLD, 1.5, 1.1)
 		G.fx.sparks(p, COLD, 14, 14.0, fwd(), 0.35)
-		var was: int = G.main.counters
-		if _hit(G.cone(position, yaw, s.reach, s.deg), s.dmg, {w = 0.6, stag = s.stag, kb = 8.0, up = 3.0, counter = true}):
+		var before: int = G.main.counters
+		if _hit(G.cone(position, yaw, s.reach, s.deg), s.dmg, {by = "E", w = 0.6, stag = s.stag, kb = 8.0, up = 3.0, counter = true}):
+			_mend(s.heal * (3.0 if G.main.counters > before else 1.0))
 			G.main.hitstop(0.09)
-			G.main.shake(0.35)
-			var countered: bool = G.main.counters > was
-			_offer("E", false, func(_good: bool) -> void: _high(countered)))
-
-## E again, once it has hit something: the lamp held high. After a counter it is the whole sermon.
-func _high(countered: bool) -> void:
-	var s: Dictionary = SK.E.again
-	var c := COLD if countered else HOT
-	lock = 0.46
-	invuln = maxf(invuln, 0.34)
-	rig.play("lamp")
-	G.fx.inward(position + Vector3(0, 2.3, 0), c, 14, 2.4, 0.13)
-	G.main.after(0.14, func() -> void:
-		if dead: return
-		G.sfx.play("counter" if countered else "glint", -3.0)
-		G.sfx.play("boom", -2.0 if countered else -7.0)
-		G.fx.halo(position + Vector3(0, 2.2, 0), yaw, c, 3.0 if countered else 2.1, 0.40)
-		G.fx.ring(position, c, s.wide * 1.3, 0.40)
-		if countered:
-			G.fx.beam(position, c, 1.1, 14.0, 0.45)
-			for i in 9:
-				var o := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 9.0)
-				G.fx.rip(position + o * 0.8 + Vector3(0, 0.8, 0), position + o * (s.wide + 1.2) + Vector3(0, 0.8, 0), c, 0.40, 0.32)
-			G.main.split(0.8)
-			G.main.ink(0.10)
-		G.main.shake(0.7 if countered else 0.35)
-		var l := G.circle(position, s.wide)
-		if _hit(l, s.dmg * (s.good if countered else 1.0), {w = 0.95 if countered else 0.6, stag = s.stag, kb = 9.0, up = 5.0}):
-			G.main.hitstop(0.12 if countered else 0.06)
-		if countered:
-			for e in l:
-				if is_instance_valid(e) and e.broken > 0: e.broken += s.down)
+			G.main.shake(0.35))
 
 func _requiem() -> void:
-	spin_t = SK.R.time
+	spin_t = sk.R.time
 	spin_tick = 0.12
-	deep = false
-	_offer("R", true, _deeper)
 	invuln = maxf(invuln, 0.3)
 	rig.play("spin")
 	rig.param("heat", 2.2)
 	G.sfx.play("engine", -3.0)
 	saw = G.fx.whirl(position + Vector3(0, 0.95, 0), HOT, 3.2, 1.62)
 
-## R again while he turns. Once, and only as the ring closes: twice as wide, longer, and the ground gives way at the end.
-func _deeper(good: bool) -> void:
-	if spin_t <= 0:
-		return
-	if not good:
-		G.nums.word(position + Vector3(0, 2.5, 0), "TOO SOON" if spin_t > SK.R.time - SK.R.again.at else "TOO LATE", 0, 0.7, 0.8)
-		G.sfx.play("deny", -8.0)
-		return
-	var s: Dictionary = SK.R.again
-	deep = true
-	spin_t = s.time
-	invuln = maxf(invuln, 0.5)
-	if is_instance_valid(saw):
-		saw.queue_free()
-	saw = G.fx.whirl(position + Vector3(0, 0.95, 0), HOT, s.wide + 0.1, spin_t + 0.07)
-	rig.play("spin")
-	rig.param("heat", 3.0)
-	_perfect("DEEPER!", position + Vector3(0, 2.6, 0))
-	G.sfx.play("engine", 0.0)
-	G.main.hitstop(0.10)
-	G.main.shake(0.6)
-	G.fx.ring(position, HOT, s.wide * 1.2, 0.45)
-	for i in 9:
-		var q := position + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 9.0) * 3.4
-		G.main.after(i * 0.03, func() -> void:
-			G.fx.spike(G.room.push_out(G.flat(q), 0.2), PI * 0.25, randf_range(0.75, 1.0), s.time)
-			G.fx.chunks(q, Pal.STONE, 3, 8.0, 0.16))
-
 ## The disc and the heat go with the spin, however it ended.
 func _unspin() -> void:
-	if spin_t > 0 or deep:
+	if spin_t > 0:
 		rig.param("heat", 1.0)
 	spin_t = 0.0
-	deep = false
-	again.erase("R")
 	if is_instance_valid(saw):
 		saw.queue_free()
 
 func _spin(dt: float) -> void:
-	var s: Dictionary = SK.R
-	var wide: float = s.again.wide if deep else s.wide
+	var s: Dictionary = sk.R
 	spin_t -= dt
 	spin_tick -= dt
 	rotation.y += dt * 24.0
@@ -622,63 +556,172 @@ func _spin(dt: float) -> void:
 	if spin_tick <= 0:
 		spin_tick = s.tick
 		var o := Vector3(sin(rotation.y), 0, cos(rotation.y))
-		G.fx.sparks(position + o * (wide - 0.4) + Vector3(0, 0.15, 0), Pal.SPARK, 6, 10.0, o.cross(Vector3.UP) + Vector3.UP * 0.35, 0.3)
+		G.fx.sparks(position + o * (s.wide - 0.4) + Vector3(0, 0.15, 0), Pal.SPARK, 6, 10.0, o.cross(Vector3.UP) + Vector3.UP * 0.35, 0.3)
 		G.sfx.play("slash", -10.0)
-		if _hit(G.circle(position, wide), s.dmg, {w = 0.26, stag = s.stag, kb = -2.6 if deep else -1.2}):
+		if _hit(G.circle(position, s.wide), s.dmg, {by = "R", w = 0.26, stag = s.stag, kb = -1.2}):
 			G.main.hitstop(0.018)
-			G.main.shake(0.2 if deep else 0.12)
+			G.main.shake(0.12)
 			bite = 1.0
 	if is_instance_valid(saw):
 		bite = maxf(0, bite - dt * 9.0)
 		saw.position = position + Vector3(0, 0.95, 0)
 		saw.set_instance_shader_parameter("arg", bite)
 	if spin_t <= 0:
-		var good := deep
 		_unspin()
+		rig.param("heat", 1.0)
 		rotation.y = yaw
 		lock = 0.35
 		rig.play("slash3", 1.4)
-		if good:
-			_collapse()
-			return
 		G.main.after(0.1, func() -> void:
 			G.fx.boom(position + fwd() * 0.8, 2.6)
 			G.fx.slash(position + Vector3(0, 0.8, 0), yaw, HOT, 3.8, 340, 0.28, 0.0, 0.5)
 			G.sfx.play("boom", -2.0)
 			G.main.shake(0.6)
-			if _hit(G.circle(position, s.end_wide), s.end, {w = 0.85, stag = s.end_stag, kb = 7.0, up = 7.0}):
+			if _hit(G.circle(position, s.end_wide), s.end, {by = "R", w = 0.85, stag = s.end_stag, kb = 7.0, up = 7.0}):
 				G.main.hitstop(0.11))
 
-## How a perfect R ends: headstones come down all round him and the ground breaks between them.
-func _collapse() -> void:
-	var s: Dictionary = SK.R.again
-	lock = 0.55
-	invuln = maxf(invuln, 0.5)
-	var c := G.flat(position)
-	for i in 7:
-		var o := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 7.0 + 0.2)
-		G.main.after(0.02 + i * 0.012, func() -> void: G.fx.fall(c + o * 3.9, PI * 0.25 + randf_range(-0.4, 0.4), randf_range(1.0, 1.25), 0.13, 0.9))
-	G.main.after(0.18, func() -> void:
-		if dead: return
-		G.fx.beam(c, HOT, 1.5, 14.0, 0.45)
-		G.fx.boom(c, 3.2)
-		for i in 7:
-			var o := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 7.0 + 0.2)
-			G.fx.furrow(c + o * 0.9, c + o * 6.0, HOT, 1.5, 2.2)
-			G.fx.chunks(c + o * 3.9, Pal.STONE, 4, 9.0, 0.22)
-		G.fx.ring(c, HOT, s.end_wide * 1.25, 0.55)
-		G.fx.ring(c, HOT, s.end_wide * 0.7, 0.35)
-		G.sfx.play("boom", 2.0)
-		G.sfx.play("bell", -6.0)
-		G.main.flash(Pal.CREAM, 0.6)
-		G.main.split(1.0)
-		G.main.shake(1.0)
-		if _hit(G.circle(c, s.end_wide), s.end, {w = 1.0, stag = s.end_stag, kb = 6.0, up = 10.0}):
-			G.main.hitstop(0.15))
+## BREAKING GROUND. One long movement on one held key: up, down with the hammer first, and then wait for it.
+func _leap(at: Vector3) -> void:
+	var s: Dictionary = sk.F
+	dig = 0.0
+	dig_go = false
+	dig_down = false
+	dig_tick = 0.0
+	dug = [0.0, "", 9.0]
+	dig_far = minf(G.flat(at - position).length(), s.reach)
+	vel_t = 0.0
+	invuln = maxf(invuln, s.time + 0.10)
+	rig.play("leap")
+	G.sfx.play("dash", -5.0)
+	G.sfx.play("rev", -9.0)
+	G.fx.dust(position, 6, 0.8)
+	G.fx.ring(position, HOT, 1.5, 0.25)
 
-## Awakening: three inks, while the spade works.
+## The key came up. In the air that means a leap and nothing more.
+func let_go() -> void:
+	if dig >= 0:
+		dig_go = true
+
+## Is this the moment?
+func ripe() -> bool:
+	return dig >= 0 and absf(dig - sk.F.at) <= sk.F.tol
+
+func _dig(dt: float) -> void:
+	var s: Dictionary = sk.F
+	var was := ripe()
+	dig += dt
+	if not dig_down:
+		var p := minf(dig / s.time, 1.0)
+		rig.position.y = s.high * 4.0 * p * (1.0 - p)
+		position += fwd() * dig_far * minf(dt, s.time - (dig - dt)) / s.time
+		if p >= 1.0:
+			_land()
+		return
+	if ripe() and not was:
+		G.sfx.play("glint", -6.0)
+	if dig_go or dig >= s.full:
+		var how := "good" if ripe() else ("soon" if dig < s.at else "late")
+		var at := dig
+		_undig()
+		dug = [at, how, 0.0]
+		if how == "good":
+			_quake()
+		else:
+			_pull(how)
+		return
+	dig_tick -= dt
+	if dig_tick <= 0: # the ground is already working loose, further out every time
+		dig_tick = 0.13
+		var k := clampf(dig / s.at, 0.0, 1.0)
+		var o := Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(0.8, 1.2 + s.end_wide * 0.6 * k)
+		G.fx.chunks(position + o, Pal.STONE, 2, 3.0 + 4.0 * k, 0.12)
+		G.fx.dust(position + o, 1, 0.45)
+		G.fx.crack(position + o * 0.6, HOT, 0.6 + 0.8 * k, 0.7)
+		G.sfx.play("clang", -26.0 + 10.0 * k)
+		G.main.shake(0.12 + 0.16 * k)
+
+func _land() -> void:
+	var s: Dictionary = sk.F
+	dig_down = true
+	rig.position.y = 0.0
+	rig.play("plant")
+	position = G.room.push_out(position, radius)
+	G.fx.chop(position + Vector3(0, 1.0, 0), yaw, HOT, 2.4)
+	G.fx.boom(position + fwd() * 1.7, 1.5)
+	G.sfx.play("heavy", -3.0)
+	G.sfx.play("boom", -6.0)
+	G.main.shake(0.45)
+	if _hit(G.circle(position, s.wide), s.dmg, {by = "F", w = 0.65, stag = s.stag, kb = 2.5, up = 5.0}):
+		G.main.hitstop(0.06)
+	if dig_go: # only a leap
+		_undig()
+		lock = 0.22
+		rig.play("land")
+
+## Too early or too late: the hammer comes out and that is all.
+func _pull(how: String) -> void:
+	lock = 0.30
+	rig.play("land")
+	G.nums.word(position + Vector3(0, 2.5, 0), "TOO SOON" if how == "soon" else "TOO LATE", 0, 0.8, 0.8)
+	G.fx.chunks(position + fwd() * 1.8, Pal.STONE, 6, 6.0, 0.16)
+	G.fx.dust(position, 3, 0.6)
+	G.sfx.play("deny", -8.0)
+
+## On the moment: the ground goes, in rings, starting from him. Each ring hits what it reaches, once.
+func _quake() -> void:
+	var s: Dictionary = sk.F
+	var c := G.flat(position)
+	lock = 0.55
+	invuln = maxf(invuln, 0.55)
+	rig.play("quake")
+	_perfect("GROUND BROKEN", c + Vector3(0, 2.8, 0))
+	G.fx.beam(c, HOT, 1.2, 14.0, 0.45)
+	_rings(c, 1.0)
+	if s.again > 0: # AFTERSHOCK
+		G.main.after(1.0, func() -> void:
+			if not dead: _rings(c, s.again))
+
+## part: how much of the damage. The first time it is all of it.
+func _rings(c: Vector3, part: float) -> void:
+	var s: Dictionary = sk.F
+	var hit := []
+	for i in 9: # the cracks run ahead of it
+		var o := Vector3.FORWARD.rotated(Vector3.UP, TAU * (i + randf_range(-0.2, 0.2)) / 9.0)
+		G.fx.furrow(c + o * 0.7, c + o * (s.end_wide + randf_range(-0.6, 0.5)), HOT, 1.3, 2.6)
+	for n: int in s.rings:
+		G.main.after(0.02 + n * s.gap, func() -> void:
+			if dead: return
+			var r: float = s.end_wide * (n + 1.0) / s.rings
+			var many := 5 + n * 4
+			for i in many:
+				var a := TAU * (i + 0.5 * (n % 2)) / many
+				var o := Vector3.FORWARD.rotated(Vector3.UP, a)
+				var q := c + o * (r - 0.75)
+				if G.room.push_out(q, 0.1).distance_to(q) > 0.05: # not through a wall
+					continue
+				G.fx.heave(q, G.yaw_of(o), randf_range(0.75, 1.0) * (0.72 + 0.22 * n), 0.75 - n * 0.06)
+				if i % 2 == 0:
+					G.fx.chunks(q, Pal.STONE, 3, 8.5, 0.20)
+					G.fx.puffs(q + Vector3(0, 0.3, 0), Pal.DUST, 1, 0.9, 0.5, 2.0)
+			G.fx.ring(c, HOT, r * 1.15, 0.32)
+			G.fx.crack(c, HOT, r * 0.8, 2.6)
+			G.sfx.play("boom", 1.0 - n * 2.0)
+			G.main.shake(1.0 - n * 0.15)
+			var l := G.circle(c, r).filter(func(e): return not e in hit)
+			hit.append_array(l)
+			if _hit(l, s.end * part, {by = "F", w = 1.0, stag = s.end_stag * part, kb = 4.0, up = 10.0, from = c}):
+				G.main.hitstop(0.10 if n == 0 else 0.05))
+
+## The hammer is out of the ground, however that came about.
+func _undig() -> void:
+	dig = -1.0
+	dig_go = false
+	dig_down = false
+	rig.position.y = 0.0
+
+## Awakening: three inks, while the hammer works.
 func _rites(at: Vector3) -> void:
-	var s: Dictionary = SK.V
+	var s: Dictionary = sk.V
 	wrath = 0
 	lock = 2.2
 	invuln = 2.7
@@ -705,7 +748,7 @@ func _rites(at: Vector3) -> void:
 			G.fx.rip(c + side - o * 6.5, c + side + o * 6.5, Pal.SPARK, randf_range(0.35, 0.7), 0.24)
 			G.sfx.play("slash", -6.0)
 			G.main.shake(0.25)
-			_hit(G.circle(c, s.wide), s.dmg, {w = 0.4, stag = s.stag, kb = -0.6, up = 2.0}))
+			_hit(G.circle(c, s.wide), s.dmg, {by = "V", w = 0.4, stag = s.stag, kb = -0.6, up = 2.0}))
 	G.main.after(1.78, func() -> void:
 		visible = true
 		position = G.room.push_out(c + Vector3(2.0, 0, 2.0), radius)
@@ -726,16 +769,19 @@ func _rites(at: Vector3) -> void:
 		G.fx.ring(c, HOT, 8.0, 0.6)
 		G.fx.furrow(c + u * 5.0, c - u * 7.0, HOT, 2.4, 3.0)
 		G.fx.furrow(c + u * 2.0 - Vector3(u.z, 0, -u.x) * 3.8, c + u * 2.0 + Vector3(u.z, 0, -u.x) * 3.8, HOT, 2.4, 3.0)
-		_hit(G.circle(c, s.end_wide), s.end, {w = 1.0, stag = s.end_stag, kb = 6.0, up = 11.0})
+		_hit(G.circle(c, s.end_wide), s.end, {by = "V", w = 1.0, stag = s.end_stag, kb = 6.0, up = 11.0})
+		_mend(s.heal)
 		G.main.hitstop(0.16))
 
 func wound(a: float, from: Vector3) -> bool:
 	if invuln > 0 or dead:
 		if dash_safe > 0 and dodge_wait <= 0 and not dead:
-			dodge_wait = 0.4
+			dodge_wait = DASH.safe
 			G.main.dodges += 1
+			G.nums.word(position + Vector3(0, 2.4, 0), "DODGED", 1, 0.8, 0.7)
+			G.sfx.play("glint", -8.0)
 		return false
-	a *= taken
+	a *= taken * (sk.F.brace if dig_down else 1.0) * (1.0 - sk.R.guard if spin_t > 0 else 1.0) * (1.0 - sk.W.guard if guard_t > 0 else 1.0)
 	hp -= a
 	G.main.hits += 1
 	flash = 1.0
@@ -746,7 +792,7 @@ func wound(a: float, from: Vector3) -> bool:
 	G.main.hitstop(0.06)
 	G.sfx.play("hurt", -3.0)
 	G.fx.sparks(position + Vector3(0, 1, 0), Pal.BLOOD, 12, 8.0, G.flat(position - from).normalized() + Vector3.UP * 0.4, 0.7, 0.09)
-	if lock <= 0 and spin_t <= 0:
+	if lock <= 0 and spin_t <= 0 and dig < 0:
 		rig.play("hurt")
 		lock = 0.18
 		moving = false
@@ -775,16 +821,10 @@ func _process(dt: float) -> void:
 	owed = maxf(0, owed - dt)
 	combo_t = maxf(0, combo_t - dt)
 	buf_t = maxf(0, buf_t - dt)
-	for k: String in again.keys():
-		var g: Dictionary = again[k]
-		var was := ripe(k)
-		g.t += dt
-		if ripe(k) != was: # the ribs turn yellow for exactly as long as the moment lasts
-			for t: Array in g.trees:
-				if is_instance_valid(t[0]): t[0].set_instance_shader_parameter("glow", Vector4(HOT.r, HOT.g, HOT.b, 0.0 if was else 1.0))
-			if not was: G.sfx.play("glint", -12.0)
-		if g.t > g.end:
-			again.erase(k)
+	dug[2] += dt
+	_fenced(dt)
+	_fly(dt)
+	_untouched()
 	flash = maxf(0, flash - dt * 7)
 	hp_lag = move_toward(hp_lag, hp, dt * max_hp * 0.35)
 	dash_t = maxf(0, dash_t - dt)
@@ -811,6 +851,8 @@ func _process(dt: float) -> void:
 		position += vel * dt
 	elif spin_t > 0:
 		_spin(dt)
+	elif dig >= 0:
+		_dig(dt)
 	elif can_act():
 		var d := Vector3.ZERO
 		if moving:

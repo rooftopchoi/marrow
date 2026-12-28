@@ -5,7 +5,7 @@ render_mode unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_dis
 uniform sampler2D noise_t : repeat_enable, filter_linear;
 instance uniform vec4 tint = vec4(1.0);      // a = random offset
 instance uniform float prog = 0.0;
-instance uniform int kind = 0;               // 0 lantern flash (E)  1 spade going round (R)  2 tear (Q, V)  3 where a blow lands
+instance uniform int kind = 0;               // 0 lantern flash (E)  1 hammer going round (R)  2 tear (Q, V)  3 where a blow lands
 instance uniform float arg = 0.0;
 // field of a ragged star: negative inside
 float spikes(vec2 q, float n, float deep, float seed) {
@@ -30,7 +30,7 @@ void fragment() {
 		a = step(black, 0.0);
 		c = white < 0.0 ? CREAM : (blue < 0.0 ? t : INK);
 	} else if (kind == 1) {
-		// three spade cuts chasing each other round
+		// three cuts chasing each other round
 		float sp = TIME * 3.4;
 		float k = fract((ang + sp * 0.9) * 3.0);                       // 0 tail .. 1 leading edge
 		float mid = 0.80 + 0.05 * sin(ang * 31.0), w = 0.15 * pow(k, 0.8);

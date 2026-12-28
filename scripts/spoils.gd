@@ -31,7 +31,7 @@ func at(p: Vector2) -> Drop:
 	return null
 
 func _live() -> bool:
-	return G.main.state == 1 and G.main.fade <= 0 and not G.panel.open
+	return G.main.state == 1 and G.main.fade <= 0 and not G.busy()
 
 func _process(dt: float) -> void:
 	t += minf(get_process_delta_time() / maxf(Engine.time_scale, 0.02), 0.05)
@@ -91,6 +91,9 @@ func _draw() -> void:
 	if not _live():
 		return
 	var c: Chest = G.main.chest
+	if G.main.way:
+		var on: Array = G.main.below()
+		_tag(G.main.way.position + Vector3(0, 1.6, 0), on[0], on[1])
 	if c:
 		if c.ready_to_open():
 			_tag(c.position + Vector3(0, 1.9, 0), "CLICK TO OPEN")
@@ -111,9 +114,9 @@ func _draw() -> void:
 		Look.text(self, r.position + Vector2(20, 3), l[1] + ("  X%d" % l[2] if l[2] > 1 else ""), l_col(l))
 		y += 18
 	if log_.size():
-		Look.text(self, Vector2(12, y + 3), "[I] EQUIP AND CRAFT", Look.STRONG)
+		Look.text(self, Vector2(12, y + 3), "[%s] EQUIP AND CRAFT" % Keys.called("bag"), Look.STRONG)
 	elif tags.size():
-		Look.text(self, Vector2(12, y + 3), "CLICK LOOT OR PRESS [G]", Look.DIM)
+		Look.text(self, Vector2(12, y + 3), "CLICK LOOT OR PRESS [%s]" % Keys.called("loot"), Look.DIM)
 
 func l_col(l: Array) -> Color:
 	return Items.RAR[l[0].r][1]

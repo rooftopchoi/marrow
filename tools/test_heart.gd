@@ -87,7 +87,7 @@ func _ready() -> void:
 	b.last = ""
 	b._choose("beat")
 	await _wait(0.5)
-	ok("the gap is shown before the beat leaves", b.waves.is_empty() and b.tele.size() >= 2)
+	ok("the gap is shown before the beat leaves", b.waves.is_empty() and b.tele.size() == 1)
 	await _wait(0.7)
 	ok("then it leaves", b.waves.size() == 1)
 
@@ -184,17 +184,14 @@ func _ready() -> void:
 	ok("everything of its own dies with it", G.foes.is_empty())
 	ok("and nothing solid is left behind", G.room.solids.is_empty())
 	var deep: int = m.depth
-	var best: int = G.bag.deepest
-	await _wait(3.2)
-	ok("it leaves a chest, and the next depth is open", m.chest != null and G.bag.deepest == maxi(best, deep + 1))
-	await _wait(1.0)
-	m.chest.open()
-	await _wait(5.0)
-	ok("the sign over the exit says depth %d" % (deep + 1), m.below() == ["DESCEND", "DEPTH %d" % (deep + 1)])
-	h.position = m.chest.way + (m.chest.position - m.chest.way).normalized() * 2.0
-	h.move_to(m.chest.way)
+	await _wait(4.4)
+	ok("it leaves no chest, only a way out", m.chest == null and m.way != null)
+	ok("the sign over it says that this was all of it, for now", m.below() == ["START AGAIN", "RIB STREET"], str(m.below()))
+	h.position = G.room.push_out(m.way.position + Vector3(0, 0, -2.4), h.radius)
+	await _wait(0.2)
+	h.move_to(m.way.position)
 	await _wait(2.5)
-	ok("and that is where it leads", m.depth == deep + 1 and m.room_i == 0)
+	ok("and that is where it leads, no deeper than before", m.depth == deep and m.room_i == 0 and m.way == null)
 
 	# falling
 	m.enter(4)
@@ -208,7 +205,7 @@ func _ready() -> void:
 	e.pressed = true
 	m._unhandled_input(e)
 	await get_tree().create_timer(1.5, true, false, true).timeout
-	ok("whoever falls down here starts again at the top of this level", m.room_i == 3 and m.depth == deep + 1 and m.state == m.St.PLAY and not G.hero.dead, "room %d depth %d" % [m.room_i, m.depth])
+	ok("whoever falls down here starts again at the top of this level", m.room_i == 3 and m.depth == deep and m.state == m.St.PLAY and not G.hero.dead, "room %d depth %d" % [m.room_i, m.depth])
 	ok("with its deeds counted from zero", m.deeds().counters == 0, str(m.deeds()))
 	print("RESULT %s" % ("ALL PASS" if fails == 0 else "%d FAILED" % fails))
 	get_tree().quit()

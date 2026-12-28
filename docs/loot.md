@@ -1,5 +1,7 @@
 # Loot
 
+**Switched off for now.** `G.gear` is false, so none of this shows in the game until it is started with `-- --items`. The rules below are what comes back then.
+
 Names in this text are Guttersaint's. Here every item has a name of its own, but the ids, numbers, recipes and odds are the same.
 
 Marrow has a second level, and its boss leaves a chest too. "Dungeon" below means one level: one boss, one chest, one set of deeds. A depth is two of them, and only the second boss opens the next depth.

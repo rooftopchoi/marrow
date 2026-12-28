@@ -6,7 +6,7 @@ uniform sampler2D noise_t : repeat_enable, filter_linear;
 uniform vec4 safe[2];                  // the candle rings while the lights are out: x, z, radius
 instance uniform vec4 tint = vec4(1.0);
 instance uniform float prog = 0.0;
-instance uniform int kind = 0; // 0 shock 1 crack 2 rings 3 tele-circle 4 tele-cone 5 tele-line 6 blot 7 facing 8 candle ring 9 tele-donut 10 gash 11 lights out 12 heartbeat 13 the way through it
+instance uniform int kind = 0; // 0 shock 1 crack 2 rings 3 tele-circle 4 tele-cone 5 tele-line 6 blot 7 facing 8 candle ring 9 tele-donut 10 gash 11 lights out 12 heartbeat
 instance uniform float arg = 0.0;
 const float GAP = 0.40;                // half the gap in a heartbeat, in radians. The same as Heart.GAP
 varying vec3 wp;
@@ -102,17 +102,6 @@ void fragment() {
 		float rim = step(-0.05, (r - arg) * m) * step(-0.05, (1.0 - r) * m) * step(-0.05, side);    // ink round all of it
 		c = mix(INK, c, in_);
 		a = max(a, rim * (1.0 - in_));
-	} else if (kind == 13) {
-		// and where that is: two chalk lines in lamp yellow, with arrows between them
-		float side = (abs(ang) - GAP) * r * m, out_ = r * m;
-		float on = step(2.6, out_) * step(r, min(1.0, prog * 7.0)) * step(prog, 0.97);
-		float dash_ = step(fract(out_ * 0.62), 0.74);
-		float across = abs(ang) * r * m;
-		float v = fract((out_ + across * 0.9) * 0.42 - prog * 2.0);
-		float arrow = step(v, 0.16) * step(across, 0.62), arrow_o = step(v, 0.22) * step(0.94, v + 1.0 - step(v, 0.22)) * step(across, 0.72);
-		float chalk = max(ln(side, 0.075, px) * dash_, arrow);
-		a = on * max(max(ln(side, 0.135, px) * step(fract(out_ * 0.62 + 0.03), 0.80), arrow_o), chalk);
-		c = mix(INK, t, chalk);
 	} else if (kind == 11) {
 		// the god's nerves, once nobody is looking: red veins over everything the candles do not reach
 		float far = 1e3;
@@ -147,7 +136,7 @@ void fragment() {
 		c = mix(INK, vec3(0.72, 0.47, 0.09), back);
 		c = mix(c, mix(vec3(0.55, 0.50, 0.40), vec3(0.050, 0.527, 1.0), arg), horn);
 	} else if (kind == 10) {
-		// what the spade leaves behind: a trench
+		// what the hammer leaves behind: a trench
 		float len = length(MODEL_MATRIX[2].xyz);
 		float side = (q.x + (texture(noise_t, vec2(q.y * len * 0.12 + tint.a, 0.3)).r - 0.5) * 0.9 * arg) * m;
 		float taper = 1.0 - pow(abs(q.y), 3.0);

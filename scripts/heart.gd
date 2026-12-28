@@ -3,8 +3,8 @@ extends Foe
 ## THE HEART, the boss of the second level. It cannot walk, so everything here is about where you stand and when.
 ##  - Four arteries feed it. While they hold, most of a blow is lost on it; cut all four and it stops, open to anything.
 ##    It starts again, and they grow back.
-##  - Every other thing it does is a beat: a ring that runs out over the floor with one gap in it, marked beforehand in
-##    lamp yellow. Stand in the gap, or dash through the ring.
+##  - Every other thing it does is a beat: a ring that runs out over the floor with one gap in it. The ring is
+##    shown, gap and all, before it leaves. Stand in the gap, or dash through the ring.
 ##  - In between: a cough (blue: counter it, and an artery tears), jets, clots that crawl home to heal it, and, once it
 ##    is worried, two jets that go round like the hands of a clock.
 ##  - At 60% and 25% it races: six beats in a row, the gap moving on a little each time.
@@ -162,12 +162,8 @@ func _choose(force := "") -> void:
 func _gap() -> float:
 	return G.yaw_of(G.hero.position - position) + randf_range(0.45, 1.25) * (1.0 if randf() < 0.5 else -1.0)
 
-func _show_gap(y: float, t: float) -> void:
-	tele.append(G.fx.ground(13, position, 9.5, Pal.PRIZE, t, y))
-
-## The ring drawn round the heart while it draws breath, with the gap already in it.
+## The ring drawn round the heart while it draws breath, with the gap already in it. That is all the warning there is.
 func _arm(y: float, t: float) -> void:
-	_show_gap(y, t + 1.1)
 	var m: MeshInstance3D = G.fx.wave(position, y, t, false)
 	G.fx.wave_at(m, radius + WIDE, WIDE)
 	tele.append(m)
@@ -197,7 +193,7 @@ func _race() -> void:
 	var n := 6
 	racing = n
 	_begin("race", "swell", 1.7 + n * 0.80)
-	G.hud.announce("IT RACES", "FOLLOW THE GAP", true)
+	G.hud.announce("IT RACES", "SIX BEATS, NO REST", true)
 	G.sfx.play("bell", 0.0)
 	var y := G.yaw_of(G.hero.position - position)
 	var way := 1.0 if randf() < 0.5 else -1.0

@@ -2,12 +2,12 @@ extends Node
 ## Dev tool. Plays by itself for balance logs and screenshots.
 ##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--depth=N] [--gear=N]
 ##   --panel=BAG|FORGE|DUNGEON [--worn] opens the character panel, --chest skips to the chest, --ui tests the panel, --rules the item rules,
-##   --mouse real clicks and keys, the tooltips and the second presses, --heart the boss of the second level
+##   --mouse real clicks and keys, the tooltips, the leap and the key screen, --heart the boss of the second level
 ##   --wear=ID,ID puts on exactly those pieces at the depth's level
-##   --title, --dead or --pause saves that screen and quits
+##   --title, --dead, --pause or --keys saves that screen and quits. --tale saves the opening twice a second, --lesson plays the first cards of the lesson with real clicks and keys and saves each, --lesson --second the skills and the way in
 ##   --gear=N opens N chests of every depth above first and spends the loot sensibly
 ##   --force=A,B stages boss attacks on a timer: bluesweep, sanctuary, ... or, in room 4, beat, race, cough, jets, clots, clock
-##   -- --bot --room=N --stage=Q,W,E,R,V,LMB,Q2,W2,E2,R2,crowd,boss,edge,ui,tips,num,arms --tag=x   same seed, foes and frames every run
+##   -- --bot --room=N --stage=Q,W,E,R,F,V,LMB,crowd,boss,edge,ui,tips,num,arms,run,drag,cut,dash,tree --tag=x   same seed, foes and frames every run
 var shots := 0.0
 var secs := 60.0
 var room := 0
@@ -28,17 +28,16 @@ var worst: Array = []
 var ms: Array = []
 ## Frames to save after each staged cast, at 60 a second (run with --fixed-fps 60).
 const STAGE := {
-	"Q": [3, 7, 11, 16, 24, 40], "W": [8, 16, 20, 28, 40, 64], "E": [3, 6, 9, 13, 20, 34],
-	"R": [6, 18, 40, 100, 112, 126], "V": [24, 60, 90, 128, 150, 176], "LMB": [6, 9, 27, 46, 50, 58],
+	"Q": [3, 7, 10, 14, 20, 28, 40], "W": [8, 16, 20, 28, 40, 64], "E": [3, 6, 9, 13, 20, 34],
+	"R": [6, 18, 40, 100, 112, 126], "F": [6, 14, 21, 27, 60, 88, 92, 97, 102, 108, 116, 134], "V": [24, 60, 90, 128, 150, 176], "LMB": [6, 9, 27, 46, 50, 58],
 	"crowd": [30, 44, 58, 72, 90, 110], "boss": [20, 40, 62, 80, 96, 120],
 	"edge": [1, 2, 3, 4],
 	"ui": [1, 2, 3, 4, 5, 6],
 	"num": [18, 20, 22, 25, 30, 40],
-	"Q2": [30, 38, 44, 48, 54, 66], "W2": [40, 60, 66, 70, 76, 90], "E2": [12, 30, 42, 46, 52, 64],
-	"R2": [30, 60, 64, 72, 100, 128, 137, 143, 152, 170],
 }
 var stage: PackedStringArray = []
 var in_room := -1
+var mark := 1.5              # when he will let go of the leap this time
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -61,7 +60,7 @@ func _process(dt: float) -> void:
 	if G.panel.open: r = 1.0 / 60.0 # the panel stops the game clock, not the bot's
 	t += r
 	st += r
-	for w: String in ["title", "dead", "pause"]: # --title, --dead, --pause: one picture of that screen
+	for w: String in ["title", "dead", "pause", "keys", "tale", "lesson"]: # --title, --dead, --pause: one picture of that screen
 		if "--" + w in OS.get_cmdline_user_args():
 			if t > 2.0 and not testing:
 				testing = true
@@ -108,6 +107,9 @@ func _process(dt: float) -> void:
 					G.bag._own(it)
 					G.bag.worn[Items.def(it).slot] = it
 				G.bag.changed.emit()
+			if a.begins_with("--tree="): # --tree=S1,Q1[,...] : this much of the skill tree is lit
+				Bones.take(a.get_slice("=", 1).split(","))
+		G.hero.recalc()
 		G.hero.hp = G.hero.max_hp
 		m.fade_to = 0.0
 		m.fade_cb = Callable()
@@ -170,12 +172,12 @@ func _process(dt: float) -> void:
 			testing = true
 			_stage()
 		return
+	var h: Hero = G.hero
+	if h.dig >= mark:
+		h.let_go()
 	think -= dt
 	if think > 0: return
 	think = 0.07
-	var h: Hero = G.hero
-	if _twice(h):
-		return
 	var best = null
 	var bd := 1e9
 	if G.foes.any(func(e): return e is Heart):
@@ -202,6 +204,8 @@ func _process(dt: float) -> void:
 			m.chest.nearest()
 		elif m.chest and m.chest.want == null and m.chest.t > linger and m.chest.drops.any(func(d): return d.landed):
 			m.chest.nearest()
+		elif m.way:
+			h.move_to(m.way.position)
 		elif m.chest and m.chest.way != Vector3.INF and m.chest.t > linger and m.chest.drops.is_empty():
 			h.move_to(m.chest.way)
 		return
@@ -216,19 +220,13 @@ func _blows(h: Hero, best: Foe, bd: float) -> void:
 	if h.hp < h.max_hp * 0.4 and h.flasks > 0: h.flask()
 	elif h.wrath >= 100: h.cast("V", m.aim)
 	elif bd < 5 and h.cds.R <= 0: h.cast("R", m.aim)
+	elif bd < Hero.SK.F.reach and h.cds.F <= 0:
+		mark = Hero.SK.F.at + randfn(0.0, 0.08) # about as well as somebody who watches the bar
+		h.cast("F", m.aim)
 	elif bd < 6 and h.cds.W <= 0: h.cast("W", m.aim)
-	elif bd < 6 and h.cds.Q <= 0: h.cast("Q", m.aim)
+	elif bd < 9 and h.cds.Q <= 0: h.cast("Q", m.aim)
 	elif bd < 1.9 + best.radius: h.attack(m.aim)
 	else: h.move_to(m.aim)
-
-## The second presses, about as well as somebody who has read the tooltips.
-func _twice(h: Hero) -> bool:
-	for k: String in h.again.keys():
-		var g: Dictionary = h.again[k]
-		if (h.ripe(k) and randf() < 0.35) if g.at >= 0 else (g.t > 0.2 and randf() < 0.4 and h.can_act()):
-			h.cast(k, G.main.aim)
-			return true
-	return false
 
 ## The fourth chamber: gaps, clots, arteries, and then the heart itself.
 func _fight_heart(h: Hero, e: Heart) -> void:
@@ -323,11 +321,62 @@ func _mech() -> void:
 	for i in 20: await get_tree().process_frame
 	h.dash(m.aim)
 	print("DASH double-tap used %d of 2, third press blocked: %s" % [2 - h.dashes, h.dashes == 0 and h.dash_t <= 0])
+	for c: Array in [["LIGHTS OUT", "dash", false], ["LIGHTS OUT", "skill", true], ["THE GRIP", "dash", false], ["THE GRIP", "skill", true]]: # what gets him through the two big ones
+		b._cancel()
+		b.check = -1.0
+		b.broken = 0.0
+		b.stag = 0.0
+		b.cd = 999.0
+		h.hp = h.max_hp
+		h.position = Vector3(0, 0, 4)
+		h.goal = h.position
+		h.lock = 0.0
+		h.dash_t = 0.0
+		h.dashes = 2
+		h.invuln = 0.0
+		h.dash_safe = 0.0
+		if c[0] == "THE GRIP": b._stagger_check()
+		else: b._sanctuary()
+		var left := func() -> float: return b.check if c[0] == "THE GRIP" else b.act_t - 0.9
+		while left.call() > 0.25: await get_tree().process_frame
+		b.safe.clear() # nowhere to stand
+		h.hp = h.max_hp
+		if c[1] == "dash": h.dash(Vector3(9, 0, 4))
+		else: h.invuln = 0.5
+		await _wait(60)
+		print("%s and a %s: hurt %s  %s" % [c[0], c[1], h.hp < h.max_hp, "PASS" if (h.hp < h.max_hp) == c[2] else "FAIL"])
 	get_tree().quit()
 
 func _screen(w: String) -> void:
 	var m = G.main
-	if w != "title":
+	if w in ["tale", "lesson"]:
+		m.fixed_step = true
+		if w == "tale":
+			m.begin()
+			var i := 0
+			while m.tale == null: await get_tree().process_frame
+			while m.tale:
+				await _wait(30)
+				i += 1
+				get_viewport().get_texture().get_image().save_png("res://shots/%s_tale%02d.png" % [tag, i])
+		else:
+			m.start_run(0, false, true)
+			while m.lesson == null or m.fade > 0: await get_tree().process_frame
+			await _wait(150)
+			var play = load("res://tools/test_mouse.gd").new()
+			play.snap = tag + "_L"
+			m.bot = null
+			m.add_child(play)
+			return
+		get_tree().quit()
+		return
+	if w == "keys":
+		G.binds.show_up()
+		G.binds.pick = "Q"
+		G.binds._give(KEY_W)
+		G.binds.pick = "go"
+		await get_tree().create_timer(0.5, true, false, true).timeout
+	elif w != "title":
 		m.start_run()
 		await get_tree().create_timer(2.5, true, false, true).timeout
 		if w == "dead":
@@ -405,7 +454,7 @@ func _stage() -> void:
 			m.wave_t = -99.0
 			h.flasks = 2
 			await _wait(200)
-			for k in ["Q", "W", "E", "R", "V", "DASH", "2", "3"]:
+			for k in ["Q", "W", "E", "R", "F", "V", "DASH", "2", "3"]:
 				G.hud.tip.pin = k
 				await _wait(4)
 				get_viewport().get_texture().get_image().save_png("res://shots/%s_tip%s.png" % [tag, k])
@@ -417,19 +466,94 @@ func _stage() -> void:
 					m.gallery(true)
 					while not is_instance_valid(m.gal_rig): await get_tree().process_frame
 				for i in 3:
-					if close: m.gal_rig.j["w"].mesh = Art.blade(i)
+					if close: m.gal_rig.j["w"].mesh = Art.hammer(i)
 					else: h.arm([0, 3, 5][i])
 					await _wait(50)
 					get_viewport().get_texture().get_image().save_png("res://shots/%s_arms%d.png" % [tag, i + (4 if close else 1)])
 			m.gal_rig.visible = false
 			for i in 3: # side by side, broad side to the camera
 				var mi := MeshInstance3D.new()
-				mi.mesh = Art.blade(i)
+				mi.mesh = Art.hammer(i)
 				mi.basis = Basis(G.cam.global_basis.z, G.cam.global_basis.y, -G.cam.global_basis.x)
 				mi.position = G.cam.global_basis.y * (1.95 - i * 1.05) - G.cam.global_basis.x * 1.0 + G.cam.global_basis.z * 6.0
 				m.add_child(mi)
 			await _wait(10)
 			get_viewport().get_texture().get_image().save_png("res://shots/%s_arms7.png" % tag)
+			continue
+		if s == "tree": # the skill tree: untouched, half way, and spent, with the pointer on something
+			G.hud.ann_t = 9.0
+			await _wait(30)
+			get_viewport().get_texture().get_image().save_png("res://shots/%s_tree0.png" % tag)
+			G.tree.show_up()
+			var sets := [[[], ""], [["S1", "Q1", "W1", "Q2", "S2"], "E1"], [["S1", "S2", "S3", "S4", "Q1", "Q2", "E1", "F1", "F2", "R1"], "F2"], [["S1"], "V2"]]
+			for i in sets.size():
+				Bones.take(sets[i][0])
+				h.recalc()
+				m.bots = G.tree.spot(sets[i][1]) if sets[i][1] != "" else Vector2(4, 4)
+				for f in 12: await get_tree().process_frame
+				get_viewport().get_texture().get_image().save_png("res://shots/%s_tree%d.png" % [tag, i + 1])
+			G.tree.close()
+			m.bots = Vector2.INF
+			Bones.take([])
+			h.recalc()
+			continue
+		if s in ["cut", "dash"]: # Q or the dash, with nobody in the way
+			for e in G.foes: e.queue_free()
+			G.foes.clear()
+			m.wave_i = 99
+			m.wave_t = -99.0
+			h.position = Vector3(-4, 0, 0)
+			await _wait(200)
+			m.aim = Vector3(9, 0, -1)
+			if s == "cut": h.cast("Q", m.aim)
+			else: h.dash(m.aim)
+			for i in 6:
+				await _wait(5)
+				if s == "dash" and i == 2: h.wound(10.0, Vector3.ZERO)
+				get_viewport().get_texture().get_image().save_png("res://shots/%s_%s%d.png" % [tag, s, i + 1])
+			continue
+		if s == "drag": # an icon on its way from one place of the bar to another
+			G.hud.ann_t = 9.0
+			var o := Vector2(G.hud.size.x * 0.5, G.hud.size.y - Altar.SIZE.y - 1)
+			var way := [Tip.place("Q"), Tip.place("Q") + Vector2(12, -20), Tip.place("R"), Tip.place("R"), Tip.place("2")]
+			for i in 5:
+				var ev: InputEventMouse = InputEventMouseButton.new() if i in [0, 3] else InputEventMouseMotion.new()
+				if i in [0, 3]:
+					ev.button_index = MOUSE_BUTTON_LEFT
+					ev.pressed = i == 0
+				ev.position = get_viewport().get_final_transform() * (o + way[i])
+				ev.global_position = ev.position
+				Input.parse_input_event(ev)
+				await _wait(6)
+				get_viewport().get_texture().get_image().save_png("res://shots/%s_drag%d.png" % [tag, i + 1])
+			Keys.reset()
+			continue
+		if s == "run": # the run: in play, then up close from four sides
+			G.hud.ann_t = 9.0
+			await _wait(20)
+			for i in 6:
+				h.move_to(h.position + Vector3(4, 0, [0, 0, 0, 3, 3, 3][i]))
+				await _wait(5)
+				get_viewport().get_texture().get_image().save_png("res://shots/%s_run%d.png" % [tag, i + 1])
+			m.gallery(true)
+			while not is_instance_valid(m.gal_rig): await get_tree().process_frame
+			m.gal_rig.visible = false
+			var four: Array[Rig] = []
+			for i in 4:
+				var r := Rig.new()
+				m.add_child(r)
+				r.setup(Art.hero(), "hero_idle")
+				r.stride = h.rig.stride
+				r.runs = h.rig.runs
+				r.position = G.cam.global_basis.x * (i * 2.5 - 3.4) + Vector3(0, -0.4, 0)
+				r.rotation.y = [0.6, -1.0, 2.2, PI + 0.5][i]
+				r.scale = Vector3.ONE * 0.8
+				four.append(r)
+			for i in 6:
+				for f in 5:
+					for r in four: r.update(1.0 / 60.0, 1.0, 12.5)
+					await _wait(1)
+				if i > 1: get_viewport().get_texture().get_image().save_png("res://shots/%s_run%d.png" % [tag, i + 5])
 			continue
 		if s == "edge": # hero in each corner of the room, to check what the camera shows past the walls
 			for i in 4:
@@ -484,21 +608,13 @@ func _stage() -> void:
 			"V":
 				h.wrath = 100.0
 				h.cast("V", m.aim)
-			"E2":
-				G.foes[7].position = h.position + f * 2.4
-				G.foes[7].cd = 999.0
-				G.foes[7].act = "test"
-				G.foes[7].act_t = 9.0
-				G.foes[7]._open_counter(1.0)
-				h.cast("E", m.aim)
-			_: h.cast(s.left(1), m.aim)
+			"F": h.cast("F", h.position + f * 2.6)
+			_: h.cast(s, m.aim)
 		var c := 0
 		for i in STAGE[s].size():
 			while c < STAGE[s][i]:
 				if s == "LMB" and h.can_act() and c < 50: h.attack(m.aim)
-				if s.length() == 2: # the second press, at its moment
-					var k := s.left(1)
-					if h.again.has(k) and (h.ripe(k) and h.again[k].t > h.again[k].at if h.again[k].at >= 0 else h.again[k].t > 0.08): h.cast(k, m.aim)
+				if s == "F" and h.dig >= Hero.SK.F.at: h.let_go()
 				await get_tree().process_frame
 				c += 1
 			await RenderingServer.frame_post_draw

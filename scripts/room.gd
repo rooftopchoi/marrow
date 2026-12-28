@@ -13,8 +13,12 @@ const SOLIDS := {
 		[-4.6, -8.2, 0.75], [-2.8, -8.2, 0.75], [-1.0, -8.2, 0.75]],
 	"gullet": [[-7.6, -7.6, 1.75], [-2.2, -8.4, 0.45], [-8.4, -1.6, 0.45], [2.6, -8.3, 0.85], [-8.3, 3.0, 0.85], [7.4, -7.0, 0.95], [-7.0, 7.6, 0.95]],
 	"heart": [],               # the heart brings its own
+	"yard": [[-7.0790, -5.0943, 0.34], [-5.0943, -7.0790, 0.34], [-7.8149, -5.0090, 0.44], [-5.0090, -7.8149, 0.44], [-8.5530, -5.1182, 0.44], [-5.1182, -8.5530, 0.44],
+		[-9.8995, -4.6669, 1.0], [-4.6669, -9.8995, 1.0], [-6.9296, -0.4243, 0.45], [-0.4243, -6.9296, 0.45], [-7.9196, -3.2527, 0.55], [-3.2527, -7.9196, 0.55]],
 	"title": [],
 }
+const MOUTH := 10.2               # how far away from the middle of the yard the open mouth is, straight up the screen
+const GATE := [Vector3(-6.2933, 0, -6.2933), 0.95]   # nobody walks in while the teeth are shut
 const MAX := 16                   # lamps the shaders know about
 const NEAR := 7.4                 # how close the digger must be to wake one
 const INK := Pal.INK
@@ -35,13 +39,16 @@ var hush_t := 0.0
 var hush_k := 0.0
 var t := 0.0
 var all := false
+var maw: Node3D            # the head in the yard: all of it but the lower jaw
+var maw_to := 0.0          # how high it is going
+var figures: Array[Rig] = []  # those who stand in the title picture, breathing
 
 func build(th: String, sd: int) -> void:
 	theme = th
 	rng.seed = sd * 77 + 31
 	for s: Array in SOLIDS[th]:
 		solids.append([Vector3(s[0], 0, s[1]), s[2]])
-	Art.ground.set_shader_parameter("mode", {"street": 0, "square": 1, "jaw": 2, "title": 3, "gullet": 4, "heart": 5}[th])
+	Art.ground.set_shader_parameter("mode", {"street": 0, "square": 1, "jaw": 2, "title": 3, "gullet": 4, "heart": 5, "yard": 1}[th])
 	_sun()
 	k = Kit.new()
 	if th == "title":
@@ -97,6 +104,15 @@ func wake() -> void:
 
 func _process(dt: float) -> void:
 	t += dt
+	for r in figures:
+		r.update(dt, 0.0)
+	if maw and maw.position.y != maw_to:
+		var up := maw_to > 1.0
+		maw.position.y = move_toward(maw.position.y, maw_to, dt * (2.1 if up else 15.0))
+		maw.rotation.z = 0.006 * sin(t * 60.0) if up and maw.position.y != maw_to else 0.0
+		if maw.position.y == maw_to:
+			G.main.shake(0.35 if up else 0.9)
+			G.sfx.play("clang" if up else "boom", -4.0)
 	hush_t = maxf(0, hush_t - dt)
 	hush_k = move_toward(hush_k, 1.0 if hush_t > 0 else 0.0, dt * 2.6)
 	var hero: Vector3 = G.hero.position if G.hero and is_instance_valid(G.hero) and G.hero.is_inside_tree() else Vector3(0, -50, 0)
@@ -331,6 +347,28 @@ func _skull(p: Vector3, s: float) -> void:
 	k.tube([Vector3(-2.5, 13.4, 3.8), Vector3(-1.1, 13.0, 4.15)], [0.10, 0.04], 5)
 	k.home()
 
+## The lower jaw, lying on the ground, and black behind it. Three teeth are out in front: that is the door.
+func _mandible(p: Vector3, s: float) -> void:
+	var b := Basis(Vector3.UP, PI * 0.25)
+	var put := func(q := Vector3.ZERO, turn := 0.0) -> void:
+		k.xf = Transform3D(b * Basis(Vector3.UP, turn) * Basis.from_scale(Vector3.ONE * s), p + b * q * s)
+	put.call()
+	k.mat(INK, 0, 1).box(Vector3(0, 0.0, 0.6), Vector3(5.6, 0.10, 9.4), 0.0)
+	k.box(Vector3(0, 3.0, -3.4), Vector3(8.4, 8.0, 0.5), 0.0)
+	for q: float in [-1.0, 1.0]:
+		put.call()
+		var pts := []
+		for g: float in [0.46, 0.66, 0.86, 1.05]:
+			pts.append(Vector3(q * sin(g) * 3.5, 0.30, 3.0 + cos(g) * 3.6))
+		pts.append_array([Vector3(q * 3.9, 0.55, 2.6), Vector3(q * 4.6, 1.3, 0.6), Vector3(q * 5.0, 2.6, -1.4)])
+		k.mat(BON2, 0, 1).tube(pts, [0.50, 0.62, 0.66, 0.68, 0.72, 0.72, 0.60], 12)
+		k.blob(pts[0], Vector3(0.56, 0.50, 0.56), 12, 8)
+		for i in 3:
+			var g := (i + 2) / 4.0 * 1.05 * q
+			put.call(Vector3(sin(g) * 3.5, 1.05, 3.0 + cos(g) * 3.6), g)
+			k.mat(Color("f6eed6"), 0, 1).box(Vector3.ZERO, Vector3(0.80, 1.45 - i * 0.12, 0.66), 0.06, Vector2(0.84, 0.86))
+	k.home()
+
 ## Small bones, all the way out to where nobody has looked.
 func _litter() -> void:
 	for i in 46:
@@ -373,6 +411,60 @@ func _street() -> void:
 	_candles(Vector3(9.8, 0, -8.6), 5, 0.5, 5.0)
 	_fence(Vector3(5.4, 0, -10.2), Vector3(9.6, 0, -10.2))
 	_fence(Vector3(-10.2, 0, 6.4), Vector3(-10.2, 0, 9.8))
+
+## OUTSIDE THE TEETH. The lesson is held here. The head is shut until it is over.
+func _yard() -> void:
+	_mandible(at(0, 13.5), 0.8)
+	var rest := k
+	k = Kit.new()
+	_skull(Vector3.ZERO, 0.8)
+	maw = _mi(Kit.smooth(k.mesh(Art.scene), 42.0), at(0, 13.5))
+	k = Kit.new()
+	for q: float in [-1.0, 1.0]: # somebody is home, once it opens
+		k.xf = Transform3D(Basis.from_scale(Vector3.ONE), Basis(Vector3.UP, PI * 0.25) * Vector3(q * 2.18, 4.7, 4.62))
+		Art.flame(k, 4.2)
+	var eyes := MeshInstance3D.new()
+	eyes.name = "eyes"
+	eyes.mesh = k.mesh(Art.toon)
+	eyes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	eyes.visible = false
+	maw.add_child(eyes)
+	k = rest
+	_shut()
+	maw.position.y = maw_to
+	for q: float in [-1.0, 1.0]:
+		_lamp(at(q * 4.6, 5.2), 7.4, true)
+		_candles(at(q * 3.3, 7.9), 7, 0.5, 5.6, true)
+		_lamp(at(q * 9.4, -1.4), 7.0)
+		_grave(at(q * 6.9, 7.6), 45, 1.1)
+		_grave(at(q * 8.2, 6.4), 45 + q * 12, 0.95)
+		_grave(at(q * 9.6, 4.4), 45 - q * 9, 1.05)
+	_candles(at(-9.6, -5.6), 5, 0.5, 5.0)
+	_candles(at(9.9, -5.0), 5, 0.5, 5.0)
+	for i in 3: # what is left of whoever lay down in front of it
+		_rib(Vector3(-13.4, 0, 2.4 + i * 3.4), Vector3(-9.9, 0, 1.8 + i * 3.4), 5.6 - i * 0.4)
+		_rib(Vector3(2.4 + i * 3.4, 0, -13.4), Vector3(1.8 + i * 3.4, 0, -9.9), 5.6 - i * 0.4)
+	_fence(Vector3(10.9, 0, -8.6), Vector3(10.9, 0, -2.6))
+	_fence(Vector3(-8.6, 0, 10.9), Vector3(-2.6, 0, 10.9))
+	for i in 4:
+		_vertebra(at(-1.5 + (i % 2) * 0.5, -12.6 - i * 1.5), 45, 1.2)
+
+func _shut() -> void:
+	maw_to = 0.30
+	solids.append(GATE)
+
+func open_maw() -> void:
+	maw_to = 3.0
+	solids.erase(GATE)
+	maw.get_node("eyes").visible = true
+	_light(at(0, MOUTH - 0.6, 1.0), 5.6, true)
+	G.sfx.play("roar", -2.0)
+	G.main.shake(0.6)
+	for i in 5:
+		G.fx.dust(at(-2.4 + i * 1.2, 8.4), 5, 1.0)
+
+func shut_maw() -> void:
+	maw_to = 0.30
 
 ## MOLAR SQUARE. Market day was the last thing anyone agreed on.
 func _square() -> void:
@@ -541,3 +633,4 @@ func _figure(kind: String, p: Vector3, turned: float, pose: String, s: float) ->
 	r.rotation.y = PI * 1.25 + turned
 	r.scale = Vector3.ONE * s
 	r.update(1.0, 0)
+	figures.append(r)

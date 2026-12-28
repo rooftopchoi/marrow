@@ -8,10 +8,11 @@ const WAIT := 0.15           # the pointer has to mean it
 const CREAMY := Color("ffe28a")
 const COLD := Color("8fe0ff")
 const WORDS := {
-	"Q": "DASH IN A STRAIGHT LINE, THROUGH ANYTHING, CUTTING WHATEVER IS IN THE WAY. NOTHING HURTS YOU ON THE WAY.",
+	"Q": "SWING, AND THE CUT FLIES ON WITHOUT YOU, TOWARD THE POINTER AND THROUGH EVERYONE IN THE WAY. ONLY A WALL STOPS IT.",
 	"W": "A ROW OF RIBS COMES UP OUT OF THE GROUND TOWARD THE POINTER. THE FURTHER OUT, THE WIDER.",
 	"E": "STEP IN AND PUNCH WITH THE LANTERN. ALSO THE ONLY THING THAT COUNTERS.",
-	"R": "TURN ROUND AND ROUND, DRIFTING TOWARD THE POINTER. SPACE BREAKS IT OFF. THE LAST CUT IS THE BIG ONE.",
+	"R": "TURN ROUND AND ROUND, DRIFTING TOWARD THE POINTER. A DASH BREAKS IT OFF. THE LAST CUT IS THE BIG ONE.",
+	"F": "LEAP TO THE POINTER, BRING THE HAMMER DOWN AND DRIVE IT INTO THE GROUND. NOTHING HURTS YOU IN THE AIR.",
 	"V": "A FUNERAL FOR EVERYONE NEAR THE POINTER. NOTHING CAN TOUCH YOU WHILE IT LASTS.",
 }
 var pin := ""                # shown whatever the pointer does (the bot has none)
@@ -28,23 +29,29 @@ func _ready() -> void:
 
 ## What is under this point: a skill's key, "DASH", "1", "2", "3" or "".
 func at(p: Vector2) -> String:
-	if G.main.state != G.main.St.PLAY or G.panel.open or G.hero == null:
+	if G.main.state != G.main.St.PLAY or G.busy() or G.hero == null:
 		return ""
 	var o := Vector2(size.x * 0.5, size.y - Altar.SIZE.y - 1)
-	for k: String in Altar.AT:
-		if Rect2(o + Altar.AT[k] - Vector2(14, 14), Vector2(28, 28)).has_point(p):
+	for k: String in Keys.row:
+		if Rect2(o + place(k) - Vector2(14, 14), Vector2(28, 28)).has_point(p):
 			return k
-	if Rect2(o + Vector2(-92 - 20, 28), Vector2(40, 34)).has_point(p):
+	if Rect2(o + place("DASH") - Vector2(20, 14), Vector2(40, 34)).has_point(p):
 		return "DASH"
 	for i in 3:
-		if Rect2(o + Vector2(95 + (i - 1.5) * 11.6, 28), Vector2(11.6, 34)).has_point(p):
+		if Rect2(o + place(str(i + 1)) - Vector2(5.8, 14), Vector2(11.6, 34)).has_point(p):
 			return str(i + 1)
 	return ""
+
+## Where something lies on the bar, counted from the middle of its upper edge.
+static func place(k: String) -> Vector2:
+	if k in Keys.row:
+		return Altar.spot(k) - Vector2(Altar.SIZE.x * 0.5, 0)
+	return Vector2(-Altar.SIDE if k == "DASH" else Altar.SIDE + (k.to_int() - 2) * 11.6, 42)
 
 func _process(dt: float) -> void:
 	var u := minf(dt / maxf(Engine.time_scale, 0.02), 0.05)
 	var k := pin if pin != "" else ("" if G.main.bot else at(get_local_mouse_position()))
-	if G.main.hold in ["walk", "hunt"]: # walking past it
+	if G.main.hold in ["walk", "hunt"] or G.hud.lift.off: # walking past it, or carrying another one over it
 		k = ""
 	t = t + u if k == on and k != "" else 0.0
 	on = k
@@ -57,10 +64,10 @@ func _draw() -> void:
 		return
 	ink = false
 	y = 0.0
-	_all()
+	_card()
 	var h := y + PAD * 2 - 3
 	var o := Vector2(size.x * 0.5, size.y - Altar.SIZE.y - 1)
-	var cx: float = o.x + (Altar.AT[on].x if Altar.AT.has(on) else (-92.0 if on == "DASH" else 95.0 + (on.to_int() - 2) * 11.6))
+	var cx := o.x + place(on).x
 	var foot := o.y + 8.0 # his health stays in sight
 	x = clampf(cx - W * 0.5, 6, size.x - W - 6)
 	var r := Rect2(x, maxf(4.0, foot - h - 2), W, h)
@@ -68,7 +75,12 @@ func _draw() -> void:
 	ink = true
 	x += PAD
 	y = r.position.y + PAD
+	_card()
+
+func _card() -> void:
 	_all()
+	_gap()
+	_say("DRAG IT ONTO ANOTHER ONE AND THE TWO TRADE KEYS.", Look.DIM)
 
 # ------------------------------------------------------------------ the pieces a card is made of
 func _head(name_: String, key: String) -> void:
@@ -128,14 +140,14 @@ func _all() -> void:
 	var h: Hero = G.hero
 	if on == "DASH":
 		var d: Dictionary = Hero.DASH
-		_head("DASH", "SPACE")
-		_say("TOWARD THE POINTER, THROUGH ANYTHING. NOTHING HURTS YOU FOR %s. CUTS SHORT WHATEVER ELSE YOU ARE DOING." % s(d.safe).replace(" S", " SECONDS"))
+		_head("DASH", Keys.called("dash"))
+		_say("TOWARD THE POINTER, THROUGH ANYTHING. NOTHING AT ALL HURTS YOU FOR %s: YOU ARE PALE FOR AS LONG AS IT LASTS. CUTS SHORT WHATEVER ELSE YOU ARE DOING." % s(d.safe).replace(" S", " SECONDS"))
 		_gap()
 		_rows([["DISTANCE", m(d.speed * d.time)], ["CHARGES", "%d OF %d" % [h.dashes, h.dash_max]], ["ONE BACK EVERY", s(h.dash_wait)]])
 		return
 	if on in ["1", "2", "3"]:
 		var full: bool = h.bottles[on.to_int() - 1]
-		_head("BOTTLE %s" % on, on)
+		_head(Keys.label(on), Keys.called(on))
 		_say("DO NOT ASK WHAT IS IN IT. EACH BOTTLE IS ONE DRINK, AND ONE IS FILLED AGAIN IN EVERY NEW PLACE.")
 		_gap()
 		_rows([["HEALS", G.commas(int(h.sip()))], ["OF YOUR HEALTH", "%d%%" % roundi(h.sip() / h.max_hp * 100)]])
@@ -144,41 +156,36 @@ func _all() -> void:
 			_say("THIS ONE IS EMPTY.", Look.BAD)
 		return
 	var k := on
-	var d: Dictionary = Hero.SK[k]
-	_head(d.name, k)
+	var d: Dictionary = G.hero.sk[k]
+	_head(d.name, Keys.called(k))
 	_say(WORDS[k])
 	_gap()
-	call("_card_" + k, d, d.get("again", {}))
+	call("_card_" + k, d)
+	for id: String in Bones.lit: # what the skill tree did to it
+		if Bones.skill(id) == k:
+			_gap(3)
+			_say("%s: %s" % [Bones.LIST[id].name, Bones.words(id)], Look.HOT)
 	_gap(5)
 	_say("CRITICAL %d%%: X%.1f.  FROM BEHIND: X%.2f." % [roundi(h.crit * 100), h.crit_dmg, h.back], Look.DIM)
 
 func _cool(d: Dictionary) -> Array:
 	return ["COOLDOWN", s(d.cd * G.hero.cdr)]
 
-func _card_Q(d: Dictionary, a: Dictionary) -> void:
-	var far: float = d.speed * d.time
-	_rows([["DAMAGE", _dmg(d.dmg)], ["RANGE", m(far + d.past + d.wide)], ["DISTANCE", m(far)], ["WIDTH", m(d.wide * 2)], ["STAGGER", _stag(d.stag)], _cool(d)])
-	_sub("Q AGAIN, WITHIN %s" % s(a.wait))
-	_say("DASH BACK TO WHERE YOU BEGAN, AND WHAT IS BURIED IN THE FURROW COMES UP.")
-	_gap(3)
-	_rows([["DAMAGE", _dmg(a.dmg)], ["WIDTH", m(a.wide * 2)]])
+func _card_Q(d: Dictionary) -> void:
+	_rows([["DAMAGE", _dmg(d.dmg)], ["RANGE", m(d.reach)], ["WIDTH", m(d.wide * 2)], ["STAGGER", _stag(d.stag)], _cool(d)])
 
-func _card_W(d: Dictionary, a: Dictionary) -> void:
+func _card_W(d: Dictionary) -> void:
 	var last: float = d.wide + d.grow * (d.rows - 1)
 	_rows([["DAMAGE A ROW", _dmg(d.dmg)], ["RANGE", m(d.first + d.gap * (d.rows - 1) + last)], ["ROWS", str(d.rows)], ["DISTANCE", "YOU STAY PUT"], ["STAGGER A ROW", _stag(d.stag)], _cool(d)])
-	_sub("W AGAIN, WHILE THE RIBS STAND (%s)" % s(a.wait))
-	_say("THEY BURST. WAIT UNTIL THEY TURN YELLOW, AS THE TWO RINGS MEET, AND IT IS %d TIMES AS HARD." % int(a.good))
-	_gap(3)
-	_rows([["DAMAGE", _dmg(a.dmg)], ["DAMAGE, YELLOW", _dmg(a.dmg * a.good)], ["REACH", m(a.wide)], ["REACH, YELLOW", m(a.good_wide)]])
 
-func _card_E(d: Dictionary, a: Dictionary) -> void:
+func _card_E(d: Dictionary) -> void:
 	_rows([["DAMAGE", _dmg(d.dmg)], ["RANGE", m(d.reach)], ["DISTANCE", m(d.speed * d.time)], ["ARC", "%d DEGREES" % d.deg], ["STAGGER", _stag(d.stag)], _cool(d)])
 	_sub("HOW TO COUNTER", COLD)
 	var top := y
 	var w := W - PAD * 2 - 58
 	_say("1. BEFORE A BIG BLOW A FOE TURNS BLUE, FOR ONE SECOND.", Look.STRONG, 0, w)
 	_say("2. STAND BEFORE THE BLUE TEETH AT ITS FEET, AND FACE IT.", Look.STRONG, 0, w)
-	_say("3. PRESS E. THE BLOW NEVER LANDS.", Look.STRONG, 0, w)
+	_say("3. PRESS %s. THE BLOW NEVER LANDS." % Keys.called("E"), Look.STRONG, 0, w)
 	if ink:
 		_drawing(Vector2(x + W - PAD * 2 - 25, top + 18))
 	y = maxf(y, top + 52)
@@ -186,19 +193,18 @@ func _card_E(d: Dictionary, a: Dictionary) -> void:
 	_say("IT GOES DOWN ON ITS KNEES FOR %s, A BOSS FOR %s, AND TAKES %d%% MORE DAMAGE. A COUNTER ALWAYS CRITS AND HITS %.1f TIMES AS HARD. FROM THE SIDE OR BEHIND IT IS ONLY A PUNCH." % [s(Foe.KNEEL[0] * (1.0 + G.hero.rules.counter_time)), s(Foe.KNEEL[1] * (1.0 + G.hero.rules.counter_time)), roundi((Foe.SOFT * (1.0 + G.hero.rules.kneel_dmg) - 1.0) * 100), Foe.RIPOSTE])
 	_gap(3)
 	_rows([["DAMAGE, COUNTER", _dmg(d.dmg * Foe.RIPOSTE * G.hero.crit_dmg)]])
-	_sub("E AGAIN, ONCE IT HAS HIT (%s)" % s(a.wait))
-	_say("HOLD THE LAMP UP. AFTER A COUNTER IT BURNS %d TIMES AS HARD, AND THEY STAY DOWN %s LONGER." % [int(a.good), s(a.down)])
-	_gap(3)
-	_rows([["DAMAGE", _dmg(a.dmg)], ["DAMAGE, COUNTER", _dmg(a.dmg * a.good)], ["RANGE", m(a.wide)]])
 
-func _card_R(d: Dictionary, a: Dictionary) -> void:
+func _card_R(d: Dictionary) -> void:
 	_rows([["DAMAGE A TURN", _dmg(d.dmg)], ["RANGE", m(d.wide)], ["TURNS", "ABOUT %d" % int((d.time - 0.12) / d.tick)], ["DISTANCE", "UP TO " + m(d.drift * d.time)], ["DAMAGE, LAST", _dmg(d.end)], ["RANGE, LAST", m(d.end_wide)], ["STAGGER", "%s, THEN %s" % [_stag(d.stag), _stag(d.end_stag)]], _cool(d)])
-	_sub("R AGAIN, THE MOMENT THE TWO RINGS MEET")
-	_say("DIG DEEPER: %s MORE, WIDER, PULLING THEM IN, AND AT THE END THE HEADSTONES COME DOWN. YOU GET ONE TRY. MISS, AND IT ENDS AS USUAL." % s(a.time))
-	_gap(3)
-	_rows([["RANGE", m(a.wide)], ["RANGE, LAST", m(a.end_wide)], ["DAMAGE, LAST", _dmg(a.end)], ["STAGGER, LAST", _stag(a.end_stag)]])
 
-func _card_V(d: Dictionary, _a: Dictionary) -> void:
+func _card_F(d: Dictionary) -> void:
+	_rows([["DAMAGE, LANDING", _dmg(d.dmg)], ["DISTANCE", "UP TO " + m(d.reach)], ["RANGE, LANDING", m(d.wide)], ["STAGGER", _stag(d.stag)], ["YOU TAKE, DUG IN", "%d%%" % roundi(d.brace * 100)], _cool(d)])
+	_sub("HOLD IT DOWN, AND LET GO ON THE MARK")
+	_say("A BAR FILLS OVER YOUR SKILLS. THE YELLOW MARK IS AT %s. LET GO ON IT AND THE GROUND BREAKS ALL ROUND YOU. TOO SOON OR TOO LATE, AND THE HAMMER JUST COMES OUT. A DASH GETS YOU AWAY AT ANY TIME." % s(d.at).replace(" S", " SECONDS"))
+	_gap(3)
+	_rows([["DAMAGE, QUAKE", _dmg(d.end)], ["RANGE, QUAKE", m(d.end_wide)], ["STAGGER, QUAKE", _stag(d.end_stag)], ["THE MARK IS", s(d.tol * 2.0) + " WIDE"]])
+
+func _card_V(d: Dictionary) -> void:
 	_rows([["DAMAGE A CUT", _dmg(d.dmg)], ["RANGE", m(d.wide)], ["CUTS", str(d.cuts)], ["DISTANCE", "UP TO " + m(d.far)], ["DAMAGE, LAST", _dmg(d.end)], ["STAGGER, LAST", _stag(d.end_stag)]])
 	_gap()
 	_say("NEEDS FULL WRATH. EVERY BLOW YOU LAND FILLS IT: %d%% SO FAR." % int(G.hero.wrath), CREAMY)

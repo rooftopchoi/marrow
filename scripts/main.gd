@@ -1,10 +1,10 @@
 extends Node3D
-enum St {TITLE, PLAY, PICK, DEAD, WIN, GALLERY}   # PICK is unused; the numbers are read elsewhere
+enum St {TITLE, PLAY, PICK, DEAD, WIN, GALLERY, TALE}   # PICK is unused; the numbers are read elsewhere. TALE: the opening
 const PITCH := 48.0          # camera elevation in play; portraits (title, gallery) sit lower
 const PITCH_LOW := 42.0
 const PITCH_TITLE := 9.0     # the title looks along the ground at the horizon
 const RES := [720.0, 648.0, 576.0] # heights the 3D world may render at; the UI always draws at window resolution
-const VIEW := 10.0           # metres of height on screen at zoom 1
+const VIEW := 14.0           # metres of height on screen at zoom 1
 ## Each room: name, subtitle, theme, seed, waves of [kind, count]. door: where the hero comes in, if not the usual place
 const ROOMS := [
 	{name = "RIB STREET", sub = "I. MIND THE THIRD RIB", theme = "street", seed = 0, waves = [[["thug", 7]], [["thug", 8], ["gunner", 3]], [["thug", 8], ["gunner", 2], ["brute", 1]]]},
@@ -21,6 +21,8 @@ const BOSS := {
 }
 const RAR := Items.RAR       # hud reads this
 const SAVE := "user://save.json"
+const KEYS := "user://keys.json"
+const BONES := "user://tree.json"
 const GROW := 1.8            # enemy health per depth
 const ROOM_K := [1.0, 1.35, 0.45, 1.45, 0.45]   # and per room; the hero no longer grows inside a dungeon
 const CAST := [
@@ -45,7 +47,10 @@ var aim := Vector3.ZERO
 var paused := false
 var over: Foe = null         # the foe under the pointer
 var prey: Foe = null         # the foe that was clicked: he walks up to it and swings
-var hold := ""               # what the left button has been doing since it went down: "", "walk", "hunt" or "done"
+var hold := ""               # what the walking button has been doing since it went down: "", "walk", "hunt" or "done"
+var swings := false          # the other button went down to swing, not to pick something up
+var tale: Tale = null        # the opening, while it plays
+var lesson: Lesson = null    # outside, on the dummy; nothing comes until it is over
 var first := 0               # the room a new game begins in; --room=N without --bot, for trying things out
 var timers: Array = []
 var bullets: Array = []
@@ -68,8 +73,6 @@ var tt := 0.0
 var fade := 1.0
 var fade_to := 0.0
 var fade_cb := Callable()
-var combo := 0
-var combo_t := 0.0
 var best := 0.0
 var total := 0.0
 var backs := 0.0
@@ -82,7 +85,8 @@ var rite_kills := 0          # foes that died to LAST RITES
 var dodges := 0              # hits a dash carried the hero through
 var mark := {}               # the counters above as they stood when this dungeon began
 var dun_best := 0.0
-var chest: Chest             # stands where the boss did
+var chest: Chest             # stands where the boss did, with items on
+var way: Way                 # and without them: the way out
 var post: ShaderMaterial      # hurt, flash, dark: a plain overlay
 var shock: ColorRect          # colours out of register, and three inks for Last Rites: visible only while they run
 var fl := 0.0
@@ -102,7 +106,11 @@ func _ready() -> void:
 	G.main = self
 	G.foes = []
 	# bots get a bag of their own and never touch the player's save
-	G.bag = Bag.new("" if Array(OS.get_cmdline_user_args()).any(func(a): return a.begins_with("--bot")) else SAVE)
+	var alone := Array(OS.get_cmdline_user_args()).any(func(a): return a.begins_with("--bot"))
+	G.gear = Array(OS.get_cmdline_user_args()).any(func(a): return a.get_slice("=", 0) in ["--items", "--rules", "--ui", "--chest", "--panel", "--gear", "--wear"])
+	G.bag = Bag.new("" if alone or not G.gear else SAVE) # without items this is only what he starts with, and it is never saved
+	Keys.start("" if alone else KEYS)
+	Bones.start("" if alone else BONES)
 	Art.build()
 	Ink.bake(self)
 	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
@@ -166,13 +174,17 @@ func _ready() -> void:
 	over.add_child(G.spoils)
 	G.panel = CharPanel.new()
 	over.add_child(G.panel)
+	G.tree = BoneTree.new()
+	over.add_child(G.tree)
+	G.binds = KeyScreen.new()
+	over.add_child(G.binds)
 	G.hero = Hero.new()
 	add_child(G.hero)
-	load_room(0, true)
+	load_room(0, "title")
 	G.hero.position = Room.at(1.5, -3.6)
 	G.hero.yaw = PI * 0.35
 	focus = Room.at(0, 0, 3.35)
-	zoom = 0.9
+	zoom = 9.0 / VIEW
 	last_us = Time.get_ticks_usec()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--room="):
@@ -212,7 +224,7 @@ func _pace(rdt: float) -> void:
 		pace_late = 0
 
 # ------------------------------------------------------------------ rooms & flow
-func load_room(i: int, poster := false) -> void: # poster: the title scene, with room i behind it only in name
+func load_room(i: int, instead := "") -> void: # instead: "title" or "yard", with room i behind it only in name
 	room_i = i
 	for e in G.foes:
 		e.queue_free()
@@ -231,13 +243,16 @@ func load_room(i: int, poster := false) -> void: # poster: the title scene, with
 		chest.clear()
 		chest.queue_free()
 		chest = null
+	if way:
+		way.queue_free()
+		way = null
 	G.fx.clear()
 	if G.room:
 		G.room.queue_free()
 	var r: Dictionary = ROOMS[i]
 	G.room = Room.new()
 	add_child(G.room)
-	G.room.build("title" if poster else r.theme, r.seed)
+	G.room.build(r.theme if instead == "" else instead, r.seed)
 	G.hero.position = r.get("door", Vector3(1.5, 0, 1.5))
 	G.hero.goal = G.hero.position
 	G.hero.moving = false
@@ -259,10 +274,29 @@ func goto(cb: Callable) -> void:
 func level() -> int:
 	return LEVELS.filter(func(l): return l <= room_i).max()
 
-## at: which room to begin in. Whoever falls on a lower level goes back to the top of that level, at the same depth.
-func start_run(at := 0, same_depth := false) -> void:
-	if not same_depth:
-		depth = G.bag.start
+## Where the pointer is. A bot that plays in a window has one of its own, so that it leaves the real one alone.
+var bots := Vector2.INF
+func pointer() -> Vector2:
+	return get_viewport().get_mouse_position() if bots == Vector2.INF else bots
+
+## Where he is, for the corner of the screen.
+func place() -> String:
+	return Lesson.PLACE[0] if lesson else ROOMS[room_i].name
+
+## ENTER GAME: the opening, then the lesson, then the street. --room=N goes straight to that room.
+func begin() -> void:
+	hold = "done"
+	if first > 0:
+		start_run(first)
+		return
+	goto(func() -> void:
+		G.hero.visible = false
+		state = St.TALE
+		tale = Tale.new()
+		add_child(tale))
+
+## Nothing has been done yet.
+func _fresh() -> void:
 	total = 0
 	backs = 0
 	best = 0
@@ -274,22 +308,47 @@ func start_run(at := 0, same_depth := false) -> void:
 	rite_kills = 0
 	dodges = 0
 	clock = 0
+
+## at: which room to begin in. Whoever falls on a lower level goes back to the top of that level, at the same depth.
+## school: first the lesson, outside. It ends by calling this again.
+func start_run(at := 0, same_depth := false, school := false) -> void:
+	if not same_depth:
+		depth = G.bag.start
 	goto(func() -> void:
+		_fresh()
+		if tale:
+			tale.queue_free()
+			tale = null
+		if lesson:
+			lesson.queue_free()
+			lesson = null
 		var h := Hero.new()
 		G.hero.queue_free()
 		G.hero = h
 		add_child(h)
-		enter(at))
+		if not school:
+			enter(at)
+			return
+		load_room(at, "yard")
+		state = St.PLAY
+		lesson = Lesson.new()
+		G.hud.add_child(lesson)
+		G.hud.announce(Lesson.PLACE[0], Lesson.PLACE[1])
+		G.sfx.play("bell", -8.0))
 
 func enter(i: int) -> void:
 	load_room(i)
 	if i in LEVELS or mark.is_empty():
-		dun_best = 0
-		for k in ["counters", "staggers", "hits", "flasks", "rite_kills", "dodges", "kills", "clock", "total", "backs"]:
-			mark[k] = get(k)
+		_mark()
 	state = St.PLAY
 	G.hud.announce(ROOMS[i].name, ROOMS[i].sub)
 	G.sfx.play("bell", -8.0)
+
+## What a level is measured from.
+func _mark() -> void:
+	dun_best = 0
+	for k in ["counters", "staggers", "hits", "flasks", "rite_kills", "dodges", "kills", "clock", "total", "backs"]:
+		mark[k] = get(k)
 
 func power() -> float:
 	return pow(GROW, depth - 1) * ROOM_K[room_i]
@@ -319,7 +378,7 @@ func _spawn_wave() -> void:
 	wave_t = 0
 
 func spawn(k: String, p: Vector3) -> void:
-	var e: Foe = Heart.new() if k == "heart" else Foe.new()
+	var e: Foe = Heart.new() if k == "heart" else (Dummy.new() if k == "dummy" else Foe.new())
 	add_child(e)
 	e.setup(k, power(), 1.0 + (depth - 1) * 0.35)
 	G.foes.append(e)
@@ -382,11 +441,20 @@ func boss_down(e: Foe) -> void:
 	after(2.6, func() -> void:
 		G.hud.announce("LAID TO REST", farewell)
 		G.sfx.play("level", -2.0))
+	var at := e.position
+	if not G.gear:
+		after(3.6, func() -> void: open_way(at))
+		return
 	G.bag.owe(G.bag.open_chest(depth, deeds())) # before the next depth unlocks
 	if room_i + 1 >= ROOMS.size():
 		G.bag.unlock(depth + 1)
-	var at := e.position
 	after(2.3, func() -> void: drop_chest(at))
+
+func open_way(p: Vector3) -> void:
+	way = Way.new()
+	way.position = Chest.exit_for(G.flat(G.hero.position), G.flat(p))
+	add_child(way)
+	G.sfx.play("level", -8.0)
 
 func drop_chest(p: Vector3) -> void:
 	p = Vector3(clampf(p.x, -5.0, 5.0), 0, clampf(p.z, -5.0, 5.0))
@@ -399,7 +467,7 @@ func drop_chest(p: Vector3) -> void:
 ## Where the way out of this room leads: [what to call it, what is there].
 func below() -> Array:
 	if room_i + 1 >= ROOMS.size():
-		return ["DESCEND", "DEPTH %d" % (depth + 1)]
+		return ["DESCEND", "DEPTH %d" % (depth + 1)] if G.gear else ["START AGAIN", ROOMS[0].name]
 	return ["GO DOWN", ROOMS[room_i + 1].name]
 
 ## On to the next room, or down a depth after the last one. A breather heals a little.
@@ -411,7 +479,7 @@ func advance() -> void:
 		h.hp = minf(h.max_hp, h.hp + h.max_hp * 0.35)
 		h.refill()
 		if room_i + 1 >= ROOMS.size():
-			depth += 1
+			depth += int(G.gear) # they only grow as long as he can
 			enter(0)
 		else:
 			enter(room_i + 1))
@@ -436,7 +504,7 @@ func gallery(on: bool) -> void:
 			gal_rig.queue_free()
 			state = St.TITLE
 			G.hero.visible = true
-			load_room(0, true)
+			load_room(0, "title")
 			G.hero.position = Room.at(1.5, -3.6)
 			G.hero.yaw = PI * 0.35)
 
@@ -478,8 +546,6 @@ func split(a: float) -> void:
 	splt = maxf(splt, a)
 
 func tally(a: float, back: bool) -> void:
-	combo += 1
-	combo_t = 2.2
 	total += a
 	best = maxf(best, a)
 	dun_best = maxf(dun_best, a)
@@ -509,14 +575,19 @@ func shoot(p: Vector3, v: Vector3, d: float) -> void:
 # ------------------------------------------------------------------ input
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed:
+		var a := Keys.act(ev)
+		if a in ["bag", "mute", "full"] and (state == St.PLAY and not paused or ev.button_index > MOUSE_BUTTON_RIGHT): # these work anywhere, but not in place of a click on a button
+			_key(0, a)
+			return
 		match state:
 			St.TITLE:
-				if ev.button_index == MOUSE_BUTTON_LEFT:
-					if G.hud.gal_btn.has_point(ev.position):
-						gallery(true)
-					else:
-						hold = "done"
-						start_run(first)
+				if ev.button_index == MOUSE_BUTTON_LEFT and fade_to == 0:
+					match G.hud.button_at(ev.position):
+						"enter": begin()
+						"keys": G.binds.show_up()
+						"who": gallery(true)
+			St.TALE:
+				tale.skip()
 			St.GALLERY:
 				_show(gal + (1 if ev.button_index == MOUSE_BUTTON_LEFT else -1))
 			St.DEAD:
@@ -524,39 +595,75 @@ func _unhandled_input(ev: InputEvent) -> void:
 					hold = "done"
 					start_run(level(), level() > 0)
 			St.PLAY:
-				if paused or fade_to != 0:
-					pass
-				elif ev.button_index == MOUSE_BUTTON_LEFT:
-					order(ev.position)
-				elif ev.button_index == MOUSE_BUTTON_RIGHT:
-					prey = null
-					G.hero.attack(ground_at(ev.position))
+				if paused:
+					if ev.button_index == MOUSE_BUTTON_LEFT:
+						match G.hud.button_at(ev.position):
+							"on": paused = false
+							"keys": G.binds.show_up()
+							"tree": G.tree.show_up()
+					return
+				if fade_to != 0:
+					return
+				if lesson and lesson.click(ev.position):
+					return
+				if ev.button_index == MOUSE_BUTTON_LEFT and G.hud.badge.has_point(ev.position):
+					G.tree.show_up()
+					return
+				_act(a, ev.position)
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
-		_key(ev.physical_keycode)
+		_key(ev.physical_keycode, Keys.act(ev))
 
-func _key(k: int) -> void:
-	if k == KEY_M:
+## One of the player's keys or buttons went down in the middle of a game. Letting go of one is noticed in _held().
+func _act(a: String, p: Vector2) -> void:
+	if lesson and lesson.gone:
+		return
+	if (a in Keys.SKILLS or a == "dash") and hold == "": # a single click on a foe is forgotten; a held one is not
+		prey = null
+	match a:
+		"go":
+			order(p)
+		"swing":
+			aim = ground_at(p)
+			swings = not (chest and chest.click(aim, p)) # loot does not mind which button
+			if swings:
+				prey = null
+				G.hero.attack(aim)
+		"dash":
+			G.hero.dash(aim)
+		"1", "2", "3":
+			G.hero.flask(a.to_int() - 1)
+		"loot":
+			if chest:
+				prey = null
+				chest.nearest()
+		_:
+			if a in Keys.SKILLS:
+				G.hero.cast(a, aim)
+
+func _key(k: int, a: String) -> void:
+	if state == St.TALE:
+		if not a in ["mute", "full"]:
+			tale.skip()
+	if a == "mute":
 		G.sfx.toggle()
-	if k == KEY_F11:
+	if a == "full":
 		var w := get_window()
 		w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
-	if G.panel.open:
-		if k in [KEY_I, KEY_C, KEY_ESCAPE]:
-			G.panel.close()
+	if G.busy():
+		if a == "bag" or k == KEY_ESCAPE:
+			(G.panel if G.panel.open else G.tree).close()
 		return
-	if k in [KEY_I, KEY_C] and state in [St.TITLE, St.PLAY, St.DEAD] and not paused and fade_to == 0:
-		G.panel.show_up()
+	if a == "bag" and state in [St.TITLE, St.PLAY, St.DEAD] and not paused and fade_to == 0:
+		(G.panel if G.gear else G.tree).show_up()
 		return
 	match state:
 		St.TITLE:
-			if k in [KEY_ENTER, KEY_SPACE]:
-				start_run(first)
-			elif k == KEY_G:
-				gallery(true)
+			if k in [KEY_ENTER, KEY_SPACE] and fade_to == 0:
+				begin()
 		St.GALLERY:
 			if k == KEY_SPACE:
 				_show(gal + 1)
-			elif k in [KEY_ESCAPE, KEY_ENTER, KEY_G]:
+			elif k in [KEY_ESCAPE, KEY_ENTER]:
 				gallery(false)
 		St.DEAD:
 			if k in [KEY_ENTER, KEY_SPACE] and G.hud.end_t > 1.2:
@@ -564,22 +671,11 @@ func _key(k: int) -> void:
 		St.PLAY:
 			if k == KEY_ESCAPE:
 				paused = not paused
-			if paused:
+			if paused or fade_to != 0:
 				return
-			var map := {KEY_Q: "Q", KEY_W: "W", KEY_E: "E", KEY_R: "R", KEY_V: "V"}
-			if (map.has(k) or k == KEY_SPACE) and hold == "": # a single click on a foe is forgotten; a held one is not
-				prey = null
-			if map.has(k):
-				G.hero.cast(map[k], aim)
-			elif k == KEY_SPACE:
-				G.hero.dash(aim)
-			elif k in [KEY_1, KEY_2, KEY_3]:
-				G.hero.flask(k - KEY_1)
-			elif k == KEY_G and chest:
-				prey = null
-				chest.nearest()
+			_act(a, pointer())
 
-## The left button went down. Loot first, then a foe, then the ground.
+## The walking button went down. Loot first, then a foe, then the ground.
 func order(p: Vector2) -> void:
 	aim = ground_at(p)
 	hold = "done"
@@ -632,12 +728,14 @@ func _held() -> void:
 	if bot:
 		return
 	var h: Hero = G.hero
-	var at := get_viewport().get_mouse_position()
+	var at := pointer()
 	aim = ground_at(at)
 	over = foe_at(at)
 	if not is_instance_valid(prey) or prey.dead:
 		prey = null
-	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	if h.dig >= 0 and not Keys.down("F"):
+		h.let_go()
+	if not Keys.down("go"):
 		hold = ""
 	elif hold == "hunt" and prey == null:
 		prey = over if over else _next(aim)
@@ -645,7 +743,9 @@ func _held() -> void:
 			hold = "walk"
 	if hold == "walk":
 		h.move_to(aim)
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): # swing where he stands
+	if not Keys.down("swing"):
+		swings = false
+	if swings: # swing where he stands
 		if hold != "hunt":
 			prey = null
 		h.attack(aim)
@@ -683,7 +783,7 @@ func _process(dt: float) -> void:
 	stop_t = maxf(0, stop_t - rdt)
 	slow_t = maxf(0, slow_t - rdt)
 	var ts := 1.0
-	if paused or G.panel.open:
+	if paused or G.busy():
 		ts = 0.0
 	elif stop_t > 0:
 		ts = 0.04
@@ -700,9 +800,6 @@ func _process(dt: float) -> void:
 	for d: Array in due: # ask for the owner by id: is_valid() reads the memory of a deleted owner, which may hold something else by now
 		if is_instance_id_valid(d[2]):
 			d[1].call()
-	combo_t -= dt
-	if combo_t <= 0:
-		combo = 0
 	_bullets(dt)
 	if fade != fade_to:
 		fade = move_toward(fade, fade_to, rdt * 3.0)
@@ -715,9 +812,9 @@ func _process(dt: float) -> void:
 		St.PLAY:
 			clock += dt
 			wave_t += dt
-			if not paused and not G.panel.open:
+			if not paused and not G.busy() and not (lesson and lesson.gone):
 				_held()
-			if G.foes.is_empty() and timers_quiet():
+			if lesson == null and G.foes.is_empty() and timers_quiet():
 				between -= dt
 				if between <= 0:
 					if wave_i < ROOMS[room_i].waves.size():
@@ -745,7 +842,7 @@ func _process(dt: float) -> void:
 	if shock.visible:
 		shock.material.set_shader_parameter("split", splt)
 		shock.material.set_shader_parameter("ink", 1.0 if ink_t > 0 else 0.0)
-	post.set_shader_parameter("dark", maxf(maxf(dark * 0.3, 0.75 if paused or G.panel.open else 0.0), 0.6 if state == St.DEAD else 0.0))
+	post.set_shader_parameter("dark", maxf(maxf(dark * 0.3, 0.75 if paused or G.busy() else 0.0), 0.6 if state == St.DEAD else 0.0))
 
 func _bullets(dt: float) -> void:
 	for i in range(bullets.size() - 1, -1, -1):
@@ -768,10 +865,15 @@ func _camera(rdt: float) -> void:
 	match state:
 		St.TITLE:
 			want = Room.at(sin(tt * 0.2) * 0.25, 0, 3.35 + sin(tt * 0.15) * 0.08)
-			z = 0.90
+			z = 9.0 / VIEW # pictures are framed in metres, however far away the fights are seen from
 		St.GALLERY:
 			want = Vector3(0, 0, 0)
-			z = 0.69 if BOSS.has(CAST[gal][0]) else 0.39
+			z = (6.9 if BOSS.has(CAST[gal][0]) else 3.9) / VIEW
+		St.TALE:
+			want = tale.eye
+			z = tale.wide / VIEW
+			focus = want
+			zoom = z
 		_:
 			want = G.hero.position + (aim - G.hero.position).limit_length(8) * 0.14
 			if hold_t > 0:
@@ -781,6 +883,8 @@ func _camera(rdt: float) -> void:
 				if e.boss:
 					want = want.lerp(e.position + Vector3(-0.9, 0, -0.9), 0.45)
 					z = 1.20 if hold_t <= 0 else 0.76
+			if lesson and hold_t <= 0: # he and the dummy, in the part of the picture that the card leaves free
+				want = want.lerp(lesson.dummy.position, 0.0 if lesson.last() else 0.45) + Room.at(-2.6, 0.0)
 			want = Vector3(clampf(want.x, -6.4, 5.8), 0, clampf(want.z, -6.4, 5.8))
 			# never let the hero sink behind the skill bar, even in the front corner
 			var low: float = (G.hero.position.x + G.hero.position.z - want.x - want.z) * 0.5 - 0.25 * VIEW * z / (sqrt(2.0) * sin(deg_to_rad(PITCH)))
@@ -794,8 +898,8 @@ func _camera(rdt: float) -> void:
 	var s := trauma * trauma
 	var px: float = G.cam.size / RES[res_i]
 	var sh: float = 9.0 * RES[res_i] / 360.0 * s
-	var at := focus + Vector3(0, 0.35 if state != St.GALLERY else (1.8 if BOSS.has(CAST[gal][0]) else 0.75), 0)
-	var el := deg_to_rad(PITCH_TITLE if state == St.TITLE else (PITCH_LOW if state == St.GALLERY else PITCH))
+	var at := focus + Vector3(0, {St.GALLERY: 1.8 if BOSS.has(CAST[gal][0]) else 0.75, St.TALE: 0.0}.get(state, 0.35), 0)
+	var el := deg_to_rad({St.TITLE: PITCH_TITLE, St.GALLERY: PITCH_LOW, St.TALE: tale.pitch if tale else 0.0}.get(state, PITCH))
 	G.cam.basis = Basis.looking_at(-Vector3(cos(el) * sqrt(0.5), sin(el), cos(el) * sqrt(0.5)), Vector3.UP)
 	# snap to whole texels so static art never shimmers
 	var b := G.cam.basis

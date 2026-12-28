@@ -30,7 +30,7 @@ const EFFECTS := {
 	"crit": ["CRIT CHANCE", 0.20, 0.55], "crit_dmg": ["CRIT DAMAGE", 2.0, 9.0], "back": ["BACK ATTACK", 1.45, 9.0],
 	"stagger": ["STAGGER", 1.0, 9.0], "cooldown": ["COOLDOWNS", 0.0, 0.40], "leech": ["LIFE PER HIT", 0.0, 0.10],
 	"armour": ["DAMAGE TAKEN", 0.0, 0.50], "wrath": ["WRATH GAIN", 1.0, 9.0], "move": ["RUN SPEED", 1.0, 0.25],
-	"dash": ["DASH RECHARGE", 0.0, 0.40], "flask": ["FLASK HEALING", 1.0, 9.0], "twin": ["Q STRIKES TWICE", 0.0, 1.0], "marrow": ["HEAVY CRITS EXPLODE", 0.0, 1.0],
+	"dash": ["DASH RECHARGE", 0.0, 0.40], "flask": ["FLASK HEALING", 1.0, 9.0], "twin": ["SIX FEET AWAY, TWICE", 0.0, 1.0], "marrow": ["HEAVY CRITS EXPLODE", 0.0, 1.0],
 	# rules: the item's own "rule" line explains them
 	"execute": ["", 0.0, 1.0], "last_stand": ["", 0.0, 1.0], "stagger_reset": ["", 0.0, 1.0], "counter_wrath": ["", 0.0, 100.0],
 	"counter_time": ["", 0.0, 2.0], "kneel_dmg": ["", 0.0, 1.0], "dash_burn": ["", 0.0, 5.0], "dash_extra": ["", 0.0, 2.0], "dash_back": ["", 0.0, 1.0],

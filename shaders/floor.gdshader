@@ -3,6 +3,7 @@ render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "lamp.gdshaderinc"
 // The ground: the hide of a dead god, paved where people live.
 uniform sampler2D noise_t : repeat_enable, filter_linear_mipmap;
+const float JOINT = 0.64;    // how dark the lines between stones are. The pen belongs to figures and houses: the ground must stay behind them
 uniform int mode = 0;       // 0 street, 1 square, 2 the Jaw, 3 title, 4 the Gullet, 5 the Fourth Chamber
 varying vec3 wp;
 varying vec3 v_h;
@@ -33,7 +34,8 @@ void fragment() {
 	vec3 c = lin(vec3(0.541, 0.353, 0.314)) * (fract(g) > 0.62 ? 1.22 : (fract(g) > 0.30 ? 1.0 : 0.84));
 	float gw = fwidth(g) + 1e-5;
 	float e = min(min(abs(fract(g) - 0.62), abs(fract(g) - 0.30)), min(fract(g), 1.0 - fract(g)));
-	float line = (1.0 - smoothstep(0.8, 1.7, e / gw)) * 0.65;
+	float line = (1.0 - smoothstep(0.8, 1.7, e / gw)) * 0.36;
+	float ghosts = 0.0;
 	vec2 id = vec2(0.0);
 	float d = -1.0;
 	vec3 s1 = vec3(0.561, 0.439, 0.376), s2 = vec3(0.608, 0.486, 0.412);
@@ -70,16 +72,17 @@ void fragment() {
 		float cr = h.y < 0.22 ? cracks(p * 0.9 + h * 7.0, ci) : 1.0;  // some are broken
 		float chip = step(0.80, texture(noise_t, p * 0.42 + h).r + step(d, 0.16) * 0.10);
 		st *= mix(1.0, 0.66, chip);
-		line = max(ln(d - edge, 0.026, px), (1.0 - smoothstep(0.012, 0.012 + px, cr)) * 0.8);
-		c = d > edge ? st : c * 0.55;
+		ghosts = ln(d - edge, 0.026, px);
+		line = max(ln(d - edge, 0.019, px) * JOINT, (1.0 - smoothstep(0.006, 0.006 + px, cr)) * JOINT * 0.6);
+		c = d > edge ? st : mix(st, c, 0.45) * 0.74;
 		// light from the top left picks out the near lip of every stone
-		c = mix(c, st * 0.55, ln(d - edge - 0.055, 0.022, px) * 0.75);
+		c = mix(c, st * 0.72, ln(d - edge - 0.055, 0.022, px) * 0.35);
 	}
 	c = mix(c, INK, clamp(line, 0.0, 1.0) * 0.86);
 	float wob = (texture(noise_t, p * 0.17).r - 0.5) * 0.22;
 	float lit = lit_of(lamplight(wp, vec3(0.0, 1.0, 0.0)), wob, vec2(dot(wp, INV_VIEW_MATRIX[0].xyz), dot(wp, INV_VIEW_MATRIX[1].xyz)));
 	// in the dark only the joints between stones are left, as thin scratches
-	float ghost = line * step(gone, 0.5) * step(0.52, n2) * 0.05 * (1.0 - lit);
+	float ghost = ghosts * step(gone, 0.5) * step(0.52, n2) * 0.05 * (1.0 - lit);
 	v_h = SHADE * 1.25;
 	ALBEDO = c * lit;
 	ROUGHNESS = 1.0;

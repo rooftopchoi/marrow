@@ -14,7 +14,7 @@ const BAD := Color("ff6a50")
 const LIT := Color("4a2a22")      # what the pointer is on
 
 ## What each slot is called here. The ids in the data stay as they are.
-const SLOT := {"blade": "SPADE", "helm": "HAT", "armour": "COAT", "gauntlets": "LANTERN", "boots": "BOOTS"}
+const SLOT := {"blade": "HAMMER", "helm": "HAT", "armour": "COAT", "gauntlets": "LANTERN", "boots": "BOOTS"}
 
 ## A small plate. `edge` colours the frame, `fill` the plate.
 static func box(ci: CanvasItem, r: Rect2, edge := EDGE, fill := FILL) -> void:
@@ -65,6 +65,14 @@ static func para(ci: CanvasItem, p: Vector2, s: String, w: float, c := DIM) -> i
 	for i in lines.size():
 		text(ci, p + Vector2(0, i * 10), lines[i], c)
 	return lines.size()
+
+## A candle's flame, drawn frame by frame. t: any clock, off: so that no two of them move together.
+static func flame(ci: CanvasItem, p: Vector2, s: float, t: float, off := 0.0) -> void:
+	var w := floorf(t * 10.0 + off)
+	var b := 1.4 * sin(w * 2.1)
+	for q: Array in [[1.55, Pal.INK], [1.0, Pal.YEL], [0.5, Pal.CREAM]]:
+		var k: float = q[0] * s
+		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-3.4, 0) * k, p + Vector2(-2.6, -4.5) * k, p + Vector2(b * 0.7, -11.0 - 1.4 * cos(w * 1.7)) * k, p + Vector2(2.8, -4.5) * k, p + Vector2(3.4, 0) * k, p + Vector2(0, 2.0) * k]), q[1])
 
 static func button(ci: CanvasItem, r: Rect2, label: String, on: bool, hover: bool, note := "") -> void:
 	Plate.card(ci, r, (Color("e8402c") if hover else Pal.BLOOD) if on else Color("23161a"), Pal.CREAM if on else EDGE, 1.4, 4.0)
@@ -118,11 +126,12 @@ static func icon(ci: CanvasItem, r: Rect2, what: String, c: Color) -> void:
 		ci.draw_circle(o + q * u, (r_ + 0.8) * u, INK)
 		ci.draw_circle(o + q * u, r_ * u, col)
 	match what:
-		"blade": # spade
-			g.call([Vector2(-9, -7), Vector2(-7, -9), Vector2(1.5, -0.5), Vector2(-0.5, 1.5)], lit)
-			g.call([Vector2(-10, -5), Vector2(-5, -10), Vector2(-3.8, -8.8), Vector2(-8.8, -3.8)], lit)
-			g.call([Vector2(-2.5, 3.5), Vector2(3.5, -2.5), Vector2(8.5, 2), Vector2(9.5, 9.5), Vector2(2, 8.5)], c)
-			f.call([Vector2(1, 1), Vector2(2, 0.2), Vector2(7.4, 6.6), Vector2(6.6, 7.4)], lit)
+		"blade": # sledgehammer
+			g.call([Vector2(-10.6, -9.2), Vector2(-9.2, -10.6), Vector2(4.4, 3.0), Vector2(3.0, 4.4)], lit)
+			for m: int in [0, 1]: # an axe head on each side of the block
+				var ax := [Vector2(4.2, 5.6), Vector2(1.6, 4.4), Vector2(-3.4, 5.4), Vector2(-3.6, 8.6), Vector2(-1.4, 11.4), Vector2(2.2, 12.0), Vector2(4.4, 8.4)]
+				g.call(ax.map(func(q: Vector2) -> Vector2: return Vector2(q.y, q.x) if m else q), c)
+			g.call([Vector2(1.6, 5.2), Vector2(5.2, 1.6), Vector2(8.0, 4.4), Vector2(4.4, 8.0)], lit)
 		"helm": # hat
 			g.call([Vector2(-5, 2), Vector2(-4.4, -6), Vector2(-1, -8), Vector2(3, -7.6), Vector2(5, -5), Vector2(5.4, 2)], c)
 			g.call([Vector2(-10.5, 5), Vector2(-6, 1.6), Vector2(6, 1.6), Vector2(10.5, 5), Vector2(5, 6.6), Vector2(-5, 6.6)], c)

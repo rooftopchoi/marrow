@@ -183,6 +183,19 @@ func _ready() -> void:
 	await _wait(1.0)
 	h.wound(10.0, Vector3.ZERO)
 	ok("being hurt counts as a hit", m.hits == hurt + 1)
+	h.invuln = 0.0
+	h.dashes = 2
+	h.dash_t = 0.0
+	h.dash(Vector3(9, 0, 0))
+	var hp0 := h.hp
+	var safe := 0.0
+	var t0: float = G.fx.now
+	while h.hp == hp0 and safe < 2.0:
+		await get_tree().process_frame
+		safe = G.fx.now - t0
+		h.wound(10.0, Vector3.ZERO)
+	ok("a dash protects for half a second", absf(safe - 0.5) < 0.04, "%.2f s" % safe)
+	ok("a dash comes back 30%% slower than the 1.7 seconds it was" % [], is_equal_approx(Hero.DASH.wait, 1.7 * 1.3) and is_equal_approx(h.dash_wait, Hero.DASH.wait * (1.0 - G.bag.stats().dash)), "%.2f s" % h.dash_wait)
 	n = m.rite_kills
 	h.rites_t = 0.0
 	e = _foe("thug")

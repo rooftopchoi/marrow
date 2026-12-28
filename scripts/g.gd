@@ -10,6 +10,13 @@ static var room
 static var bag: Bag
 static var spoils
 static var panel
+static var binds
+static var tree
+static var gear := false     # items, the chest and the character panel. Out of the game for now: only --items and the tests of the bag turn them on
+
+## Is a screen open that stops the game?
+static func busy() -> bool:
+	return panel.open or tree.open
 static var foes: Array = []
 
 static func flat(v: Vector3) -> Vector3:

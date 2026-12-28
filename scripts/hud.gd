@@ -3,7 +3,7 @@ extends Control
 const BONE := Look.STRONG
 const DIM := Look.RUST
 const INK := Pal.INK
-var gal_btn := Rect2()
+var btns := {}               # what can be clicked on the title and the pause screen
 var ann := ["", ""]
 var ann_t := 9.0
 var ann_high := false
@@ -17,14 +17,18 @@ var end_t := 0.0
 var t := 0.0
 var boss_bar := Plate.Bar.new()
 var tip := Tip.new()
+var altar := Altar.new()
+var lift := Lift.new()
+var badge := Rect2()        # the button that opens the skill tree
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	add_child(Altar.new())
+	add_child(altar)
 	add_child(boss_bar)
 	add_child(tip)
+	add_child(lift)
 
 ## high: said in the middle of a fight, so small and up under the boss's health, clear of the floor.
 func announce(a: String, b: String, high := false) -> void:
@@ -63,20 +67,15 @@ func _draw() -> void:
 	match m.state:
 		0: _title()
 		5: _gallery()
+		6: _tale()
 		_:
 			_prey()
-			_again()
+			_cast()
 			_bottom()
 			_boss()
-			_combo()
 			if m.state == 3: _dead()
 			if m.paused:
-				Px.head(self, size * 0.5 - Vector2(0, 76), "PAUSED", 0, 1.5)
-				Px.text(self, size * 0.5 + Vector2(0, -34), "LEFT CLICK: WALK THERE, OR ATTACK WHAT YOU CLICK", BONE, 1, 1)
-				Px.text(self, size * 0.5 + Vector2(0, -22), "RIGHT CLICK: SWING WHERE YOU STAND   SPACE: DASH", BONE, 1, 1)
-				Px.text(self, size * 0.5 + Vector2(0, -10), "Q W E R V: SKILLS   1 2 3: DRINK   G: LOOT   I: CHARACTER", BONE, 1, 1)
-				Px.text(self, size * 0.5 + Vector2(0, 8), "REST THE POINTER ON A SKILL TO READ ABOUT IT", Look.HOT, 1, 1)
-				Px.text(self, size * 0.5 + Vector2(0, 26), "ESC RESUME   M MUTE   F11 FULLSCREEN", BONE, 1, 1)
+				_pause()
 	_banners()
 	if m.fade > 0:
 		_jaws(m.fade)
@@ -123,39 +122,79 @@ func _prey() -> void:
 	if is_instance_valid(p) and p == G.main.over and not p.dead:
 		_hoop(p.position, p.radius + 0.28, Pal.YEL, 2.2, 0.38)
 
-## What can be pressed again: its key over his head, how long is left, and for the timed ones two rings that have to meet.
-func _again() -> void:
+## BREAKING GROUND, held: a bar over the skills, filling up toward the mark. It stays a moment to show where he let go.
+func _cast() -> void:
 	var h: Hero = G.hero
-	if h == null or h.dead or G.main.state != 1:
+	if h == null or G.main.state != 1 or h.dead or h.dig < 0 and h.dug[2] > 0.7:
 		return
-	var n := h.again.size()
-	var i := 0
-	for k: String in h.again:
-		var g: Dictionary = h.again[k]
-		var ripe := h.ripe(k)
-		var at: Vector3 = h.position if g.where == Vector3.INF else g.where
-		if g.at >= 0 and g.t <= g.at + g.tol:
-			var small := 1.25
-			_hoop(at, small, Color.WHITE if ripe else Pal.YEL, 3.2 if ripe else 2.0)
-			_hoop(at, small + 3.4 * maxf(0.0, 1.0 - g.t / g.at), Color.WHITE if ripe else Pal.CREAM, 3.2 if ripe else 1.6)
-		var p: Vector2 = G.cam.unproject_position(h.position + Vector3(0, 2.75, 0)) + Vector2((i - (n - 1) * 0.5) * 24.0, 0)
-		var s := 8.5 + (3.0 if ripe else 0.0)
-		var r := Rect2(p - Vector2(s, s), Vector2(s, s) * 2)
-		if ripe:
-			for q in 12:
-				var o := Vector2.from_angle(TAU * q / 12.0 + 0.2)
-				draw_line(p + o * (s + 5), p + o * (s + 10 + 3 * (q % 2)), INK, 4.0, true)
-				draw_line(p + o * (s + 5), p + o * (s + 10 + 3 * (q % 2)), Pal.YEL, 2.0, true)
-		Plate.card(self, r, Pal.YEL if ripe else Color("1c1016"), Pal.CREAM if ripe else Pal.YEL, 1.6, 4.0)
-		Px.head(self, p - Vector2(0, 10 if not ripe else 12), k, 0, 0.8 if not ripe else 1.0)
-		var left := clampf(1.0 - g.t / g.end, 0, 1)
-		_r(p.x - 9, p.y + s + 3, 18, 4, INK)
-		_r(p.x - 8, p.y + s + 4, 16 * left, 2, Pal.YEL)
-		i += 1
+	var s: Dictionary = h.sk.F
+	var held := h.dig >= 0
+	var v: float = h.dig if held else h.dug[0]
+	if not held and h.dug[1] == "":
+		return
+	var ripe: bool = h.ripe() if held else h.dug[1] == "good"
+	var w := 190.0
+	var r := Rect2(size.x * 0.5 - w * 0.5, size.y - Altar.SIZE.y - 24, w, 12)
+	if not held and h.dug[1] == "good": # it bursts
+		var k: float = h.dug[2] / 0.7
+		for q in 16:
+			var o := Vector2(cos(TAU * q / 16.0) * 1.9, sin(TAU * q / 16.0))
+			var c := Vector2(r.position.x + w * s.at / s.full, r.get_center().y)
+			draw_line(c + o * (12 + 30 * k), c + o * (22 + 44 * k), INK, 5.0 * (1.0 - k) + 1.5, true)
+			draw_line(c + o * (12 + 30 * k), c + o * (22 + 44 * k), Pal.YEL, 3.0 * (1.0 - k) + 0.5, true)
+	Plate.card(self, r.grow(2.5), Color("1c1016"), Pal.CREAM if ripe else Pal.PLASTER, 1.8, 4.0, 2.0)
+	var a: float = r.position.x + w * (s.at - s.tol) / s.full
+	var b: float = r.position.x + w * (s.at + s.tol) / s.full
+	_r(a, r.position.y, b - a, r.size.y, Pal.YEL if not ripe else Color.WHITE)
+	Plate.hatch(self, Rect2(b, r.position.y, r.end.x - b, r.size.y), Pal.BLOOD, 3.4)
+	var x := r.position.x + w * clampf(v / s.full, 0, 1)
+	_r(r.position.x, r.position.y, minf(x, a) - r.position.x, r.size.y, Pal.CREAM if v < s.at + s.tol else Pal.STONEC)
+	if x > b:
+		_r(b, r.position.y, x - b, r.size.y, Pal.BLOOD)
+	for q: float in [a, b]:
+		_r(q - 0.8, r.position.y, 1.6, r.size.y, INK)
+	_r(x - 2.2, r.position.y - 3.5, 4.4, r.size.y + 7, INK) # where it is now
+	_r(x - 1.1, r.position.y - 2.5, 2.2, r.size.y + 5, Color.WHITE)
+	var m := Vector2((a + b) * 0.5, r.position.y - 5.0)
+	for q: Array in [[INK, 1.8], [Pal.YEL if not ripe else Color.WHITE, 0.0]]:
+		draw_colored_polygon(PackedVector2Array([m + Vector2(-5 - q[1], -6 - q[1]), m + Vector2(5 + q[1], -6 - q[1]), m + Vector2(0, 1.5 + q[1])]), q[0])
+	var say := "HOLD" if held and v < s.at - s.tol else ("NOW" if ripe and held else "")
+	if not held:
+		say = {"good": "", "soon": "TOO SOON", "late": "TOO LATE"}[h.dug[1]]
+	if say == "NOW":
+		Px.head(self, m + Vector2(0, -26), say, 0, 1.25)
+	elif say != "":
+		Px.text(self, m + Vector2(0, -17), say, BONE if held else Look.BAD, 1, 1)
+	Px.text(self, Vector2(r.position.x, r.position.y - 13), s.name, BONE)
+	if held and h.dig_down: # how far the ground will go
+		_hoop(h.position, s.end_wide, Color.WHITE if ripe else Pal.CREAM, 2.6 if ripe else 1.3, 1.0 if ripe else 0.6)
 
 func _bottom() -> void:
 	var h: Hero = G.hero
-	# item level block
+	if G.gear:
+		_worn(h)
+	elif G.main.lesson == null or G.main.lesson.last():
+		_badge()
+	else:
+		badge = Rect2()
+	Px.text(self, Vector2(size.x - 8, 6), G.main.place(), BONE, 1, 2)
+	if G.gear:
+		Px.text(self, Vector2(size.x - 8, 16), "DEPTH %d" % G.main.depth, BONE, 1, 2)
+	Px.text(self, Vector2(6, 6), "%d FPS" % Engine.get_frames_per_second(), Color(Look.DIM, 0.8))
+
+## The way to the skill tree: click it, or press its key. It asks for attention as long as there are points to spend.
+func _badge() -> void:
+	badge = Rect2(6, size.y - 27, 92, 20)
+	var over := badge.has_point(G.main.pointer())
+	var n := Bones.left()
+	Plate.card(self, badge, Look.LIT if over else Color("1c1016"), Pal.YEL if over or n and int(t * 1.6) % 2 else Pal.PLASTER, 1.4, 4.0, 1.5)
+	Look.text(self, badge.position + Vector2(8, 6), "SKILL TREE", Look.STRONG)
+	KeyScreen.cap(self, Vector2(badge.end.x - 3, badge.get_center().y), Keys.short("bag"), 2)
+	if n:
+		Look.text(self, badge.position + Vector2(1, -12), "%d %s TO SPEND" % [n, "POINT" if n == 1 else "POINTS"], Look.HOT)
+
+## With items on: how good the gear is.
+func _worn(h: Hero) -> void:
 	Px.text(self, Vector2(8, size.y - 32), "ITEM LEVEL", BONE)
 	Px.head(self, Vector2(6, size.y - 24), str(h.ilv), 1, 1.0, 0)
 	Px.text(self, Vector2(8, size.y - 44), "ATK %s" % G.commas(int(h.atk)), BONE)
@@ -164,9 +203,6 @@ func _bottom() -> void:
 		var o := Vector2(12 + i * 9, size.y - 51)
 		draw_circle(o, 3.6, INK, true, -1, true)
 		draw_circle(o, 2.6, G.main.RAR[g.r][1], true, -1, true)
-	Px.text(self, Vector2(size.x - 8, 6), "DEPTH %d" % G.main.depth, BONE, 1, 2)
-	Px.text(self, Vector2(size.x - 8, 16), G.main.ROOMS[G.main.room_i].name, BONE, 1, 2)
-	Px.text(self, Vector2(6, 6), "%d FPS" % Engine.get_frames_per_second(), Color(Look.DIM, 0.8))
 
 func _boss() -> void:
 	for e in G.foes:
@@ -202,16 +238,6 @@ func _boss() -> void:
 			elif e is Heart and e.veins.size():
 				Px.text(self, Vector2(size.x * 0.5, 48), "ARTERIES HOLDING: %d   DAMAGE -%d%%" % [e.veins.size(), roundi((1.0 - e.soak()) * 100)], Look.HOT, 1, 1)
 
-func _combo() -> void:
-	var m = G.main
-	if m.combo < 5 or m.state != 1:
-		return
-	var p := Vector2(size.x - 14, 96)
-	Px.head(self, p, str(m.combo), 1, 1.8, 2)
-	Px.text(self, p + Vector2(0, 38), "HITS", BONE, 1, 2)
-	_r(p.x - 51, p.y + 48, 52, 4, INK)
-	_r(p.x - 50, p.y + 49, 50 * clampf(m.combo_t / 2.2, 0, 1), 2, Pal.BLOOD)
-
 func _banners() -> void:
 	var cx := size.x * 0.5
 	if ann_t < 2.8:
@@ -232,7 +258,7 @@ func _banners() -> void:
 		Px.head(self, Vector2(cx, y - 6), intro[0], 0, 2.2 * DamageNumbers.slam(intro_t - 0.3, 1.8))
 		Px.text(self, Vector2(cx, y + 48), intro[1], Color("ffe28a"), 1, 1)
 	if tst_t < 2.2:
-		Px.text(self, Vector2(cx, size.y - 84), tst, Look.GOOD, 1, 1)
+		Px.text(self, Vector2(cx, size.y - 112), tst, Look.GOOD, 1, 1)
 	if ban_t < 1.3:
 		# one stroke of a wide brush, and the words left out of it
 		var k := 1.0 - pow(1.0 - clampf(ban_t / 0.18, 0, 1), 3.0)
@@ -259,29 +285,64 @@ func _dead() -> void:
 	_r(cx - 70, y + 42.5, 140, 1.4, Pal.BLOOD)
 	Px.head(self, Vector2(cx, y - 8), "BURIED", 0, 2.6)
 	Px.text(self, Vector2(cx, y + 44), "THE HOLE WAS ALREADY DUG. YOU DUG IT.", BONE, 1, 1)
-	Px.text(self, Vector2(cx, y + 62), "DEPTH %d   ITEM LEVEL %d   KILLS %d" % [m.depth, G.hero.ilv, m.kills], BONE, 1, 1)
+	Px.text(self, Vector2(cx, y + 62), ("DEPTH %d   ITEM LEVEL %d   " % [m.depth, G.hero.ilv] if G.gear else "") + "KILLS %d" % m.kills, BONE, 1, 1)
 	Px.text(self, Vector2(cx, y + 76), "BIGGEST HIT %s" % G.commas(int(m.best)), Look.HOT, 1, 1)
 	Px.text(self, Vector2(cx, y + 90), "TOTAL DAMAGE %s   FROM BEHIND %d%%" % [G.commas(int(m.total)), int(m.backs / maxf(m.total, 1) * 100)], BONE, 1, 1)
 	if end_t > 1.2 and int(t * 2) % 2:
 		Px.text(self, Vector2(cx, y + 116), "CLICK TO CLIMB OUT", Look.STRONG, 1.2, 1)
 
+## ENTER GAME. Nothing on it but the picture, the name and what can be clicked.
 func _title() -> void:
 	var cx := 160.0
-	_logo(Vector2(cx, 14))
-	Px.text(self, Vector2(cx, 134), "YOU DIG GRAVES. THIS ONE IS FOR A GOD.", BONE, 1.15, 1)
-	var rows := [["LEFT CLICK", "WALK THERE. ON A FOE: ATTACK"], ["RIGHT CLICK", "SWING WHERE YOU STAND"], ["Q W E R", "SKILLS. PRESS AGAIN FOR MORE"], ["E", "ALL BLUE? COUNTER FROM THE FRONT"], ["V", "LAST RITES, WHEN WRATH IS FULL"], ["SPACE", "DASH, TWO CHARGES"], ["1  2  3", "DRINK"], ["G  I", "PICK UP LOOT  /  CHARACTER"]]
-	var y := 154.0
-	Plate.card(self, Rect2(cx - 142, y, 284, rows.size() * 13 + 14), Color("140b10"), Pal.PLASTER, 1.6, 8.0)
-	for i in rows.size():
-		if i % 2 == 0:
-			_r(cx - 137, y + 5 + i * 13, 274, 12, Color("23161a"))
-		Px.text(self, Vector2(cx - 58, y + 7 + i * 13), rows[i][0], Color("8fe0ff") if i == 3 else Look.HOT, 1, 2)
-		Px.text(self, Vector2(cx - 46, y + 7 + i * 13), rows[i][1], BONE)
-	var go := Rect2(cx - 92, 281, 184, 30)
-	Plate.card(self, go, Color("e8402c") if int(t * 1.6) % 2 else Pal.BLOOD, Pal.CREAM, 2.0, 7.0, 3.0)
-	Px.head(self, Vector2(cx, 286), "CLICK TO DIG", 0, 1.05)
-	gal_btn = Rect2(cx - 62, 326, 124, 14)
-	Px.text(self, Vector2(cx, 329), "[G] WHO IS WHO", Look.HOT if gal_btn.has_point(get_local_mouse_position()) else BONE, 1, 1)
+	_logo(Vector2(cx, 60))
+	Px.text(self, Vector2(cx, 184), "YOU DIG GRAVES. THIS ONE IS FOR A GOD.", Look.STRONG, 1.15, 1)
+	var over := button_at(get_local_mouse_position())
+	var pop := 3.0 if over == "enter" else 0.0
+	btns = {"enter": Rect2(cx - 100, 214, 200, 38), "keys": Rect2(cx - 100, 264, 96, 18), "who": Rect2(cx + 4, 264, 96, 18)}
+	Plate.card(self, btns.enter.grow(pop), Color("e8402c") if over == "enter" or int(t * 1.6) % 2 else Pal.BLOOD, Pal.CREAM, 2.2, 8.0, 3.0)
+	Px.head(self, Vector2(cx, 220), "ENTER GAME", 0, 1.45)
+	Look.button(self, btns.keys, "KEYS", true, over == "keys")
+	Look.button(self, btns.who, "WHO IS WHO", true, over == "who")
+
+## The opening: black above and below, and one line at a time.
+func _tale() -> void:
+	var tale: Tale = G.main.tale
+	if tale == null:
+		return
+	var b := 40.0
+	for q: Array in [[0.0, b, b + 1.0, 1.0], [size.y - b, size.y, size.y - b - 1.0, -1.0]]:
+		_r(0, q[0], size.x, b, INK)
+		for i in 22: # torn, not cut
+			var x := size.x * i / 21.0
+			draw_colored_polygon(PackedVector2Array([Vector2(x - 17, q[2] - q[3]), Vector2(x + 17, q[2] - q[3]), Vector2(x + 5.0 * sin(i * 2.7), q[2] + q[3] * (3.0 + 3.0 * absf(sin(i * 1.9))))]), INK)
+	var s := tale.words()
+	Px.head(self, Vector2(size.x * 0.5, size.y - 31), s.left(int(maxf(0.0, tale.t - 0.25) * 34.0)), 0, 1.2)
+	Px.text(self, Vector2(size.x - 10, 14), "CLICK TO SKIP", Look.DIM, 1, 2)
+	if tale.logo >= 0:
+		_logo(Vector2(size.x * 0.5, 50 - 26.0 * maxf(0.0, 1.0 - tale.logo * 9.0)))
+
+## Which of the buttons on this screen lies here.
+func button_at(p: Vector2) -> String:
+	for k: String in btns:
+		if btns[k].has_point(p):
+			return k
+	return ""
+
+func _pause() -> void:
+	var c := size * 0.5
+	Px.head(self, c - Vector2(0, 100), "PAUSED", 0, 1.5)
+	var l := [["go", "WALK, OR ATTACK WHAT YOU POINT AT"], ["swing", "SWING WHERE YOU STAND"], ["dash", "DASH"], ["loot", "PICK UP LOOT"], ["bag", Keys.label("bag")]].filter(func(q): return q[0] in Keys.shown())
+	for i in l.size():
+		var y := c.y - 62 + i * 15.0
+		KeyScreen.cap(self, Vector2(c.x - 24, y + 4), Keys.called(l[i][0]), 2)
+		Px.text(self, Vector2(c.x - 14, y), l[i][1], BONE)
+	Px.text(self, c + Vector2(0, 18), "REST THE POINTER ON A SKILL TO READ ABOUT IT", Look.HOT, 1, 1)
+	btns = {"on": Rect2(c.x - 156, c.y + 36, 100, 20), "tree": Rect2(c.x - 50, c.y + 36, 100, 20), "keys": Rect2(c.x + 56, c.y + 36, 100, 20)}
+	var over := button_at(get_local_mouse_position())
+	Look.button(self, btns.on, "GO ON", true, over == "on")
+	Look.button(self, btns.tree, "SKILL TREE", true, over == "tree")
+	Look.button(self, btns.keys, "KEYS", true, over == "keys")
+	Px.text(self, c + Vector2(0, 66), "ESC GO ON   %s SOUND   %s FULL SCREEN" % [Keys.called("mute"), Keys.called("full")], BONE, 1, 1)
 
 ## The name: cut out of the dark, with a red rule under it.
 func _logo(p: Vector2) -> void:

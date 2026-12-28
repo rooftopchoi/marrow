@@ -8,7 +8,7 @@ instance uniform vec4 glow = vec4(0.0);      // rgb + amount: solid colour, for 
 instance uniform float flash = 0.0;
 instance uniform float dissolve = 0.0;       // eaten by the dark
 instance uniform vec4 dye = vec4(1.0);
-instance uniform float heat = 1.0;           // above 1 the steel of the spade turns white and gold
+instance uniform float heat = 1.0;           // above 1 the steel of the hammer turns white and gold
 varying vec3 v_h;
 varying float v_on;
 varying vec3 wp;

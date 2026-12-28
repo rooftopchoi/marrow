@@ -66,11 +66,12 @@ func _process(dt: float) -> void:
 static func _model(shape: String, c: Color) -> Mesh:
 	var k := Kit.new()
 	match shape:
-		"blade": # spade
-			k.mat(Pal.WOOD, 0, 1).tube([Vector3(0, 0.07, 0.55), Vector3(0, 0.07, -0.10)], [0.04, 0.04], 8)
-			k.tube([Vector3(-0.13, 0.07, 0.56), Vector3(0.13, 0.07, 0.56)], [0.045, 0.045], 7)
-			k.at(Vector3(0, 0.08, 0), Vector3(90, 0, 0)).mat(c, 0, 1).slab([Vector2(-0.19, -0.06), Vector2(0.19, -0.06), Vector2(0.20, -0.42), Vector2(0.10, -0.64), Vector2(0, -0.72), Vector2(-0.10, -0.64), Vector2(-0.20, -0.42)], 0.06)
-			k.mat(Pal.CREAM, 0, 1).slab([Vector2(-0.03, -0.02), Vector2(0.03, -0.02), Vector2(0.02, -0.48), Vector2(-0.02, -0.48)], 0.10)
+		"blade": # sledgehammer
+			k.mat(Pal.WOOD, 0, 1).tube([Vector3(0, 0.14, 0.66), Vector3(0, 0.18, -0.50)], [0.045, 0.045], 8)
+			k.at(Vector3(0, 0.18, -0.50), Vector3(0, 0, 90)).mat(c, 0, 1).lathe([Vector2(0, -0.17), Vector2(0.14, -0.17), Vector2(0.14, 0.17), Vector2(0, 0.17)], 8, false)
+			k.mat(Pal.CREAM, 0, 1).cyl(0.165, -0.05, 0.05, 8, 0.0, false)
+			k.at(Vector3(0, 0.18, -0.50), Vector3.ZERO, Vector3.ONE * 0.60)
+			for s: float in [-1.0, 1.0]: Art._axe(k, s, c, Pal.STEEL, 0.0)
 			k.home()
 		"helm": # hat
 			k.mat(c, 0, 1).rev([Vector2(0, 0.0), Vector2(0.42, 0.0), Vector2(0.41, 0.05), Vector2(0.23, 0.08), Vector2(0.21, 0.28), Vector2(0.13, 0.35), Vector2(0, 0.35)], 22, func(_u: float, i: float) -> Color: return Pal.INK if int(i) == 3 else c)

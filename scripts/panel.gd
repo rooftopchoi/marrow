@@ -295,17 +295,17 @@ func _enchant() -> void:
 	if Items.defs[stone].get("action", "") == "move":
 		var n := b.weapon_plus()
 		if not b.move_enchant(pick, stone):
-			return _no("PICK A BLADE IN THE BAG, BELOW +%d" % n if n > 0 else "THE WORN BLADE HAS NO ENCHANT")
-		say("THE ENCHANT MOVED. THIS BLADE IS NOW +%d" % n, Look.GOOD)
+			return _no("PICK A HAMMER IN THE BAG, BELOW +%d" % n if n > 0 else "THE WORN HAMMER HAS NO ENCHANT")
+		say("THE ENCHANT MOVED. THIS HAMMER IS NOW +%d" % n, Look.GOOD)
 		G.sfx.play("counter", -4.0)
 		return
 	match b.enchant(pick, stone):
-		-1: _no("THIS BLADE CANNOT GO HIGHER" if pick.plus >= Items.MAX_PLUS else "THAT STONE DOES NOT WORK HERE")
+		-1: _no("THIS HAMMER CANNOT GO HIGHER" if pick.plus >= Items.MAX_PLUS else "THAT STONE DOES NOT WORK HERE")
 		0:
-			say("IT FAILED. THE BLADE HOLDS, THE NEXT TRY IS LIKELIER", Look.BAD)
+			say("IT FAILED. THE HAMMER HOLDS, THE NEXT TRY IS LIKELIER", Look.BAD)
 			G.sfx.play("break", -4.0)
 		1:
-			say("THE BLADE IS NOW +%d" % pick.plus, Look.HOT)
+			say("THE HAMMER IS NOW +%d" % pick.plus, Look.HOT)
 			G.sfx.play("counter", -2.0)
 			G.sfx.play("level", -4.0)
 
