@@ -774,7 +774,7 @@ func _chest() -> void:
 	var boss := _foe(Vector3(-1.0, 0, -1.0), "boss")
 	m.boss_down(boss)
 	G.foes.erase(boss)
-	ok("what the boss leaves is his at once", b.owed.size() == 7 and b.owed.all(func(q): return not q.has("gear")), str(b.owed))
+	ok("what the boss leaves is his at once", b.owed.size() >= 7 and b.owed.all(func(q): return not q.has("gear")), str(b.owed))
 	var due := {}
 	for q: Dictionary in b.owed: due[q.id] = due.get(q.id, 0) + q.count
 	for i in 60:
@@ -785,6 +785,8 @@ func _chest() -> void:
 	await _click(_at(c.position + Vector3(0, 0.4, 0)))
 	await _wait(3.6)
 	ok("the walking button walks up and opens it", c.opened and h.lock <= 0)
+	for i in 40: # a lucky chest holds more, and takes longer
+		if c.way == Vector3.INF: await _wait(0.1)
 	ok("then the way on is open", c.way != Vector3.INF)
 	var gold: Array = c.drops.filter(func(d): return d.id == "gold")
 	ok("gold lies about in heaps, and everything there is picked up by walking", c.drops.all(func(d): return d.auto() and d.landed) and gold.size() + int(b.count("gold") > 0) >= 3, "%d heaps left" % gold.size())
@@ -850,7 +852,7 @@ func _chest() -> void:
 	await _wait(0.6)
 	await _click(_at(c.way))
 	await _wait(2.6)
-	ok("the way on leads to the Gullet", m.room_i == 3 and m.chest == null, "room %d" % m.room_i)
+	ok("the way on leads to town", m.room_i == m.TOWN and m.town != null and m.chest == null, "room %d" % m.room_i)
 	b._fresh()
 	b.changed.emit()
 

@@ -13,6 +13,13 @@ var deepest := 1             # deepest dungeon unlocked
 var start := 1               # depth the next run begins at
 var day := 0                 # the last day a wage was paid, and how many that day
 var paid := 0
+# the town, and how deep he may go
+var home := false            # he has been to town: from then on that is where a game starts
+var stone := 0               # his best Mythic Stone. It opens its own level and all below it, and is never used up
+var level := 0               # the mythic level he went down to last
+var told := false            # somebody has explained to him what a mythic level is
+var pack: Array = []         # tonics bought for the next way down
+var using: Array = []        # and those that work now. Gone with the end of that way, however it ends
 var date := func() -> int: return int(Time.get_unix_time_from_datetime_dict(Time.get_datetime_dict_from_system()) / 86400)   # today; tests bring their own
 var next_uid := 1
 var rng := RandomNumberGenerator.new()
@@ -33,6 +40,12 @@ func _fresh() -> void:
 	start = 1
 	day = 0
 	paid = 0
+	home = false
+	stone = 0
+	level = 0
+	told = false
+	pack = []
+	using = []
 	for id: String in Items.tables.get("start", ["cleaver", "apron"]):
 		if Items.defs.has(id):
 			var it := Items.make(id, Items.LV_START)
@@ -118,11 +131,47 @@ func owe(loot: Dictionary) -> void:
 		owed.append({"gear": it})
 	_touch()
 
-## The chest while there is no gear: gold, and what the next try at THE FORM costs.
-func pay(depth: int) -> void:
-	owed.append_array(Items.payout(depth, rng))
+## The chest while there is no gear: gold, and what the next try at THE FORM costs. The heart, beaten at the highest level he may go to, opens the next.
+func pay(lv := 0, heart := false) -> void:
+	owed.append_array(Items.payout(lv, rng, luck()))
 	if _day_wage():
 		owed.append({"id": Items.WAGE, "count": 1})
+	if heart and lv >= stone:
+		owed.append({"id": Items.KEY.id, "count": lv + 1})
+	_touch()
+
+# ------------------------------------------------------------------ the town
+## What the tonics that work now add to this: "luck" or "dash".
+func tonic(k: String) -> float:
+	return using.reduce(func(a, id): return a + float(Items.defs[id].effects.get(k, 0.0)), 0.0)
+
+## The chance of each thing in a chest to come twice.
+func luck() -> float:
+	return float(Items.tables.mythic.luck) + tonic("luck")
+
+func can_buy(id: String) -> bool:
+	return not id in pack and count("gold") >= int(Items.defs[id].price)
+
+## One of each for one way down.
+func buy(id: String) -> bool:
+	if not can_buy(id):
+		return false
+	_add({"gold": -int(Items.defs[id].price)})
+	pack.append(id)
+	_touch()
+	return true
+
+## Down to the heart. What he bought starts to work, and is used up from here on: it does not come back with him.
+func dive(lv: int) -> void:
+	level = clampi(lv, 0, stone)
+	using = pack
+	pack = []
+	_touch()
+
+## He is in town again, with a chest or without.
+func surface() -> void:
+	using = []
+	home = true
 	_touch()
 
 ## Moves one owed thing into the bag.
@@ -148,6 +197,8 @@ func _receive(what: Dictionary) -> void:
 	if what.has("gear"):
 		_own(what.gear)
 		items.append(what.gear)
+	elif what.id == Items.KEY.id:
+		stone = maxi(stone, what.count)
 	else:
 		_add({what.id: what.count})
 
@@ -278,7 +329,8 @@ func save() -> void:
 	if f == null:
 		push_warning("could not write the save: %s" % error_string(FileAccess.get_open_error()))
 		return
-	f.store_string(JSON.stringify({version = VERSION, deepest = deepest, start = start, day = day, paid = paid, mats = mats, items = items, worn = worn, owed = owed}, "\t"))
+	f.store_string(JSON.stringify({version = VERSION, deepest = deepest, start = start, day = day, paid = paid, mats = mats, items = items, worn = worn, owed = owed,
+		home = home, stone = stone, level = level, told = told, pack = pack}, "\t"))
 	var ok := f.get_error() == OK
 	f.close()
 	if ok: # the old save is replaced only by a complete new one
@@ -309,6 +361,13 @@ func _read(d: Dictionary) -> void:
 	start = clampi(int(_num(d, "start", deepest)), 1, deepest)
 	day = int(_num(d, "day", 0))
 	paid = clampi(int(_num(d, "paid", 0)), 0, 99)
+	home = d.get("home") is bool and d.home
+	told = d.get("told") is bool and d.told
+	stone = clampi(int(_num(d, "stone", 0)), 0, 999)
+	level = clampi(int(_num(d, "level", 0)), 0, stone)
+	if d.get("pack") is Array:
+		for id: Variant in d.pack:
+			if id is String and Items.defs.get(id, {}).get("kind", "") == "tonic" and not id in pack: pack.append(id)
 	var m := _dict(d.get("mats"))
 	for id in m:
 		var n := int(_num(m, id, 0))
@@ -335,7 +394,7 @@ func _read(d: Dictionary) -> void:
 				var it := _piece(x.gear)
 				if it.size(): items.append(it)
 			elif x.get("id") is String and _num(x, "count", 0) > 0:
-				_add({x.id: int(_num(x, "count", 0))})
+				_receive({"id": x.id, "count": int(_num(x, "count", 0))})
 
 ## One saved piece, checked. Gear that no longer exists in the game comes back as materials.
 func _piece(v: Variant) -> Dictionary:

@@ -12,8 +12,11 @@ const ROOMS := [
 	{name = "THE JAW", sub = "III. IT IS NOT CLOSED FOR THE NIGHT", theme = "jaw", seed = 2, waves = [[["boss", 1]]]},
 	{name = "THE GULLET", sub = "IV. EVERYTHING IT EVER SWALLOWED", theme = "gullet", seed = 3, waves = [[["clot", 6], ["thug", 5]], [["clot", 5], ["thug", 5], ["gunner", 4]], [["clot", 7], ["gunner", 2], ["brute", 2]]]},
 	{name = "THE FOURTH CHAMBER", sub = "V. SOMETHING IS STILL GOING IN HERE", theme = "heart", seed = 4, door = Vector3(5.2, 0, 5.2), waves = [[["heart", 1]]]},
+	{name = "HOLLOW TOOTH", sub = "THE LAST TOWN WITH ITS LIGHTS ON", theme = "town", seed = 5, door = Vector3(-0.6, 0, -0.6), waves = []},
 ]
 const LEVELS := [0, 3]       # the rooms a level begins in. Each level ends in a boss and a chest, and counts its own deeds
+const LAST := 4              # the last room of the last level
+const TOWN := 5              # where both levels lead. The way down from there is for the player to choose: Town, Delve. With gear there is no town
 ## Boss: name, what is said when it appears, what is said when it is gone
 const BOSS := {
 	"boss": ["THE LEFT HAND", "IT HAS BEEN FEELING AROUND FOR YOU", "THE HAND HAS LET GO"],
@@ -25,7 +28,7 @@ const PURSE := "user://purse.json"   # the same file without gear: gold, materia
 const KEYS := "user://keys.json"
 const BONES := "user://tree.json"
 const GROW := 1.8            # enemy health per depth
-const ROOM_K := [1.0, 1.35, 0.45, 1.45, 0.45]   # and per room; the hero no longer grows inside a dungeon
+const ROOM_K := [1.0, 1.35, 0.45, 1.45, 0.45, 1.0]   # and per room; the hero no longer grows inside a dungeon
 const CAST := [
 	["hero", "THE GRAVEDIGGER", "PAID BY THE HOLE. THIS ONE IS FOR A GOD.", "hero_idle"],
 	["thug", "CANDLE-HEAD", "STAYED FOR THE VIGIL. STILL HERE.", "thug_idle"],
@@ -38,7 +41,10 @@ const CAST := [
 const SHOW := {"hero": ["slash1", "slash2", "slash3", "reap", "punch"], "thug": ["club"], "gunner": ["shoot"], "brute": ["slam", "charge"], "boss": ["sweep", "slam", "toll"], "clot": ["burst"], "heart": ["swell", "cough"]}
 
 var state := St.TITLE
-var depth := 1
+var depth := 1                # with gear: how deep. Without it stays at 1, and this counts:
+var mythic := 0              # how much harder he wanted it, from the way down in town to the Heart
+var won := false             # the boss is down: nothing hurts him any more
+var town: Town = null        # the people and the doors of the town, while he is there
 var room_i := 0
 var wave_i := 0
 var wave_t := 0.0
@@ -180,6 +186,10 @@ func _ready() -> void:
 	over.add_child(G.tree)
 	G.form = Form.new()
 	over.add_child(G.form)
+	G.shop = Shop.new()
+	over.add_child(G.shop)
+	G.delve = Delve.new()
+	over.add_child(G.delve)
 	G.binds = KeyScreen.new()
 	over.add_child(G.binds)
 	G.hero = Hero.new()
@@ -193,6 +203,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--room="):
 			first = clampi(a.get_slice("=", 1).to_int(), 0, ROOMS.size() - 1)
+		if a.begins_with("--mythic="):
+			mythic = maxi(0, a.get_slice("=", 1).to_int())
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--bot"):
 			first = 0 # the bot goes there by itself
@@ -241,8 +253,13 @@ func load_room(i: int, instead := "") -> void: # instead: "title" or "yard", wit
 	over = null
 	if hold != "":
 		hold = "done"
+	won = false
+	if town:
+		town.queue_free()
+		town = null
+	var had: int = G.bag.stone
 	if G.bag.deliver() > 0:
-		G.hud.toast("WHAT YOU LEFT IS IN YOUR BAG" if G.gear else "WHAT YOU LEFT CAME ALONG")
+		G.hud.toast("WHAT YOU LEFT IS IN YOUR BAG" if G.gear else ("WHAT YOU LEFT CAME ALONG" if G.bag.stone == had else "WHAT YOU LEFT CAME ALONG, AND A MYTHIC STONE WITH IT"))
 	if chest:
 		chest.clear()
 		chest.queue_free()
@@ -284,11 +301,12 @@ func pointer() -> Vector2:
 func place() -> String:
 	return Lesson.PLACE[0] if lesson else ROOMS[room_i].name
 
-## ENTER GAME: the opening, then the lesson, then the street. --room=N goes straight to that room.
-func begin() -> void:
+## ENTER GAME: the opening, then the lesson, then the street. Whoever has been to town begins there, unless he asks for the opening `again`.
+## --room=N goes straight to that room.
+func begin(again := false) -> void:
 	hold = "done"
-	if first > 0:
-		start_run(first)
+	if first > 0 or G.bag.home and not again and not G.gear:
+		start_run(first if first > 0 else TOWN)
 		return
 	goto(func() -> void:
 		G.hero.visible = false
@@ -338,12 +356,36 @@ func start_run(at := 0, same_depth := false, school := false) -> void:
 		G.sfx.play("bell", -8.0))
 
 func enter(i: int) -> void:
+	if i < LEVELS[-1] or i == TOWN:
+		mythic = 0
 	load_room(i)
+	if i == TOWN:
+		_arrive()
 	if i in LEVELS or mark.is_empty():
 		_mark()
 	state = St.PLAY
 	G.hud.announce(ROOMS[i].name, ROOMS[i].sub)
 	G.sfx.play("bell", -8.0)
+
+## Home: whole again, bottles full, and nothing that comes for him.
+func _arrive() -> void:
+	G.bag.surface()
+	var h: Hero = G.hero
+	h.hp = h.max_hp
+	h.flasks = 3
+	h.dashes = h.dash_max
+	town = Town.new()
+	add_child(town)
+
+## From town to the heart, at this mythic level.
+func dive(lv: int) -> void:
+	if fade_to > 0 or state != St.PLAY:
+		return
+	G.bag.dive(lv)
+	goto(func() -> void:
+		_fresh()
+		mythic = G.bag.level
+		enter(LEVELS[-1]))
 
 ## What a level is measured from.
 func _mark() -> void:
@@ -352,7 +394,7 @@ func _mark() -> void:
 		mark[k] = get(k)
 
 func power() -> float:
-	return pow(GROW, depth - 1) * ROOM_K[room_i]
+	return pow(GROW, depth - 1) * ROOM_K[room_i] * Items.harder(mythic)[0]
 
 ## How this level was fought. Chase items ask about these; see Items.DEEDS.
 func deeds() -> Dictionary:
@@ -364,7 +406,8 @@ func deeds() -> Dictionary:
 
 ## A room with a boss is left through the chest, not by itself.
 func has_boss() -> bool:
-	return BOSS.has(ROOMS[room_i].waves[-1][0][0])
+	var w: Array = ROOMS[room_i].waves
+	return w.size() > 0 and BOSS.has(w[-1][0][0])
 
 func _spawn_wave() -> void:
 	var w: Array = ROOMS[room_i].waves[wave_i]
@@ -381,7 +424,7 @@ func _spawn_wave() -> void:
 func spawn(k: String, p: Vector3) -> void:
 	var e: Foe = Heart.new() if k == "heart" else (Dummy.new() if k == "dummy" else Foe.new())
 	add_child(e)
-	e.setup(k, power(), 1.0 + (depth - 1) * 0.35)
+	e.setup(k, power(), (1.0 + (depth - 1) * 0.35) * Items.harder(mythic)[1])
 	G.foes.append(e)
 	if e.boss:
 		p = Heart.SEAT if k == "heart" else Vector3(-2.5, 0, -2.5)
@@ -416,6 +459,7 @@ func timers_quiet() -> bool:
 
 func boss_down(e: Foe) -> void:
 	var farewell: String = BOSS[e.kind][2]
+	won = true
 	slow(1.4)
 	ink(0.35)
 	shake(1.0)
@@ -445,10 +489,10 @@ func boss_down(e: Foe) -> void:
 	var at := e.position
 	if G.gear:
 		G.bag.owe(G.bag.open_chest(depth, deeds())) # before the next depth unlocks
-		if room_i + 1 >= ROOMS.size():
+		if room_i == LAST:
 			G.bag.unlock(depth + 1)
 	else:
-		G.bag.pay(depth)
+		G.bag.pay(mythic, e.kind == "heart")
 	after(2.3, func() -> void: drop_chest(at))
 
 func drop_chest(p: Vector3) -> void:
@@ -461,11 +505,20 @@ func drop_chest(p: Vector3) -> void:
 
 ## Where the way out of this room leads: [what to call it, what is there].
 func below() -> Array:
-	if room_i + 1 >= ROOMS.size():
-		return ["DESCEND", "DEPTH %d" % (depth + 1)] if G.gear else ["START AGAIN", ROOMS[0].name]
-	return ["GO DOWN", ROOMS[room_i + 1].name]
+	var to := onward()
+	if to == TOWN:
+		return ["BACK TO TOWN" if G.bag.home else "INTO TOWN", ROOMS[TOWN].name]
+	return ["GO DOWN", ROOMS[to].name] if to > 0 else ["DESCEND", "DEPTH %d" % (depth + 1)]
 
-## On to the next room, or down a depth after the last one. A breather heals a little.
+## The room behind that way out. A boss has the town behind it; with gear there is no town, and after the last room it starts over, a depth deeper.
+func onward() -> int:
+	return TOWN if not G.gear and has_boss() else (room_i + 1) % (LAST + 1)
+
+## Where whoever fell gets up again. The chest he was after stays where it is.
+func back() -> int:
+	return level() if G.gear or room_i < LEVELS[-1] else TOWN
+
+## On to the next room. A breather heals a little.
 func advance() -> void:
 	if fade_to > 0 or state != St.PLAY:
 		return
@@ -473,11 +526,8 @@ func advance() -> void:
 		var h: Hero = G.hero
 		h.hp = minf(h.max_hp, h.hp + h.max_hp * 0.35)
 		h.refill()
-		if room_i + 1 >= ROOMS.size():
-			depth += int(G.gear) # they only grow as long as he can
-			enter(0)
-		else:
-			enter(room_i + 1))
+		depth += int(G.gear and room_i == LAST) # they only grow as long as he can
+		enter(onward()))
 
 func fallen() -> void:
 	state = St.DEAD
@@ -553,7 +603,7 @@ func token() -> bool:
 	for e in G.foes:
 		if e.act != "" and not e.big:
 			n += 1
-	return n < 3 + depth
+	return n < 3 + depth + mythic / 3
 
 func shoot(p: Vector3, v: Vector3, d: float) -> void:
 	var m := MeshInstance3D.new()
@@ -579,6 +629,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				if ev.button_index == MOUSE_BUTTON_LEFT and fade_to == 0:
 					match G.hud.button_at(ev.position):
 						"enter": begin()
+						"again": begin(true)
 						"keys": G.binds.show_up()
 						"who": gallery(true)
 			St.TALE:
@@ -588,7 +639,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			St.DEAD:
 				if ev.button_index == MOUSE_BUTTON_LEFT and G.hud.end_t > 1.2 and fade_to == 0:
 					hold = "done"
-					start_run(level(), level() > 0)
+					start_run(back(), back() > 0)
 			St.PLAY:
 				if paused:
 					if ev.button_index == MOUSE_BUTTON_LEFT:
@@ -622,7 +673,7 @@ func _act(a: String, p: Vector2) -> void:
 			order(p)
 		"swing":
 			aim = ground_at(p)
-			swings = not (chest and chest.click(aim, p)) # loot does not mind which button
+			swings = not (chest and chest.click(aim, p) or town and town.click(p)) # loot does not mind which button, and neither do people
 			waits = false
 			if swings:
 				prey = null
@@ -635,6 +686,8 @@ func _act(a: String, p: Vector2) -> void:
 			if chest:
 				prey = null
 				chest.nearest()
+			elif town:
+				town.nearest()
 		_:
 			if a in Keys.SKILLS:
 				G.hero.cast(a, aim)
@@ -648,6 +701,10 @@ func _key(k: int, a: String) -> void:
 	if a == "full":
 		var w := get_window()
 		w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+	for s: Control in [G.shop, G.delve]:
+		if s.open:
+			s.key(k, a)
+			return
 	if G.form.open: # in front of the character panel, if that is open as well
 		G.form.key(k, a)
 		return
@@ -673,7 +730,7 @@ func _key(k: int, a: String) -> void:
 				gallery(false)
 		St.DEAD:
 			if k in [KEY_ENTER, KEY_SPACE] and G.hud.end_t > 1.2:
-				start_run(level(), level() > 0)
+				start_run(back(), back() > 0)
 		St.PLAY:
 			if k == KEY_ESCAPE:
 				paused = not paused
@@ -694,10 +751,12 @@ func order(p: Vector2) -> void:
 	prey = null
 	press = p
 	G.hero.enough()
-	if chest and chest.click(aim, p):
+	if chest and chest.click(aim, p) or town and town.click(p):
 		return
 	if chest:
 		chest.want = null
+	if town:
+		town.want = ""
 	prey = null if out else foe_at(p)
 	hold = "hunt" if prey else "walk"
 	if prey == null:
@@ -836,7 +895,7 @@ func _process(dt: float) -> void:
 			wave_t += dt
 			if not paused and not G.busy() and not (lesson and lesson.gone):
 				_held()
-			if lesson == null and G.foes.is_empty() and timers_quiet():
+			if lesson == null and town == null and G.foes.is_empty() and timers_quiet():
 				between -= dt
 				if between <= 0:
 					if wave_i < ROOMS[room_i].waves.size():

@@ -2,7 +2,8 @@
 
 Godot 4.7.2, GDScript only. `main.tscn` is a stub; everything is built from `scripts/main.gd`.
 The rules, numbers and ids came from Guttersaint. Marrow's own: mouse-only movement, keys the player can change, three separate bottles, the leap that is held and let go (`SK.F`), the opening and the lesson, the hammer, the skill tree, the second level with its boss, and enchanting to +10 on THE FORM with the hammer that grows a mouth (The Bite).
-There are no items in the game except for enchanting: a dungeon drops gold, Grave Salt and Tooth Dust, and nothing else (`docs/gameDirection.md`, Decided 4). Gear is put away, not deleted: `G.gear` is false unless the game starts with `--items` (or a test that needs it). Keep it working, but show nothing of it: no pieces, bag, forge or depth.
+There are no items in the game except for enchanting: a dungeon drops gold, Grave Salt and Tooth Dust, and nothing else (`docs/gameDirection.md`, Decided 4). The Heart adds a Mythic Stone, which is a number in the save (`Bag.stone`), not a thing to own.
+The way through it: story, lesson, level 1 (Left Hand), then the town. From there down to level 2 (Heart) at a mythic level, and back to town with the chest or without. With `--items` there is no town and no mythic level: rooms 0 to 4 in a circle, a depth deeper each time. Gear is put away, not deleted: `G.gear` is false unless the game starts with `--items` (or a test that needs it). Keep it working, but show nothing of it: no pieces, bag, forge or depth.
 What the chest pays is `Items.payout`, plus THE DAY'S WAGE in the first three chests of a day (`Bag._day_wage`), and it is spent on THE FORM. That state is in `user://purse.json`; with `--items` it is `save.json`.
 
 ## Setup in a new worktree or clone
@@ -19,14 +20,15 @@ What the chest pays is `Items.payout`, plus THE DAY'S WAGE in the first three ch
     bash tools/run.sh 55 --headless --fixed-fps 60 -- --bot --room=1 --form --secs=150   # THE FORM: real clicks, every outcome
     bash tools/run.sh 55 --headless --fixed-fps 60 -- --bot --room=1 --mouse --secs=150   # real clicks and keys, tooltips against measured damage, the leap, the key screen, title to first wave. Too long for one go: see --only
     bash tools/run.sh 55 --headless --fixed-fps 60 -- --bot --room=4 --heart --secs=200   # rules of the Heart, exits, falling
-    bash tools/run.sh 40 --headless --script res://tools/test_gear.gd         # bag, chest, forge
+    bash tools/run.sh 55 --headless --fixed-fps 60 -- --bot --room=5 --town --secs=300   # town, shop, mythic levels, stone, falling. Parts for --only: shopping, asking, winning, falling, beginning
+    bash tools/run.sh 40 --headless --script res://tools/test_gear.gd         # bag, chest, forge, what a mythic level pays
     node data/check.mjs                                                       # items.json
     bash tools/run.sh 45 --headless --fixed-fps 30 -- --bot --room=2 --secs=170   # balance run of one room
     bash tools/run.sh 25 --fixed-fps 60 -- --bot --room=1 --stage=crowd,boss --tag=a  # the same frames every run, into shots/
     bash tools/run.sh 15 -- --bot --title --tag=a                             # or --dead, --pause, --keys; with --fixed-fps 60 also --tale, --lesson
 
 The headless ones can run side by side. First argument of `run.sh` is a hard timeout in seconds. `--mouse --only=skills,leaping` runs parts of that test; the parts are walking, bottles, tips, skills, leaping, keys, dragging, tree, chest, entering, learning, and they can run at the same time. `walking` takes nearly a minute by itself.
-Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourth Chamber (boss). `-- --room=N` without `--bot` starts a real game there, without the opening. `--stage=F,tips` shows the leap and the tooltips, `run` the run, `cut` Q, `dash` the dash, `drag` an icon moved along the bar, `tree` the skill tree, `loot` the chest, `form` and `form2` THE FORM with every outcome, `arms` the six looks of the hammer, `digger` the hero from all sides. `--lesson` plays the first half of the lesson, `--lesson --second` the rest and the way in. `--plus=7` carries a +7 in any stage. `--tree=S1,Q1` starts with these upgrades. The Heart: `--room=4 --shots=1 --secs=20 --force=beat,race`. Other bot flags are listed at the top of `tools/bot.gd`.
+Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourth Chamber (boss), 5 Hollow Tooth (the town). `--mythic=3` sets the level for rooms 3 and 4. `-- --room=N` without `--bot` starts a real game there, without the opening. `--stage=F,tips` shows the leap and the tooltips, `run` the run, `cut` Q, `dash` the dash, `drag` an icon moved along the bar, `tree` the skill tree, `loot` the chest, `form` and `form2` THE FORM with every outcome, `arms` the six looks of the hammer, `digger` the hero from all sides. With `--room=5`: `town`, `shop`, `delve` (the way down) and `stone` (the chest of the Heart, the title for whoever has been to town). `--lesson` plays the first half of the lesson, `--lesson --second` the rest and the way in. `--plus=7` carries a +7 in any stage. `--tree=S1,Q1` starts with these upgrades. The Heart: `--room=4 --shots=1 --secs=20 --force=beat,race`. Other bot flags are listed at the top of `tools/bot.gd`.
 `--panel=BAG|FORGE|DUNGEON` needs `--room=1` or more. Always look at screenshots for visual changes. Headless runs do not draw.
 
 ## Map
@@ -54,6 +56,8 @@ Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourt
 | `scripts/look.gd`, `plate.gd` | Character panel and loot labels: colours, plates, icons, bars |
 | `scripts/ink.gd`, `px.gd` | Lettering, drawn in code / text styles |
 | `scripts/items.gd`, `bag.gd`, `chest.gd`, `drop.gd`, `panel.gd`, `spoils.gd` | Loot, crafting and their screens. Gold is defined in `items.gd`, not in the item file |
+| `scripts/town.gd` | The people and doors of the town: what is clicked, where he stands for it, who says what. The scenery is `Room._town()` |
+| `scripts/board.gd`, `shop.gd`, `delve.gd` | A sheet that stands in front of a game that stands still / MOTHER GUMS, who sells every `tonic` of the item file / the choice of the mythic level. Rules in `Bag.buy`, `dive`, `surface`, `pay`, numbers in `tables.mythic` |
 | `scripts/form.gd` | THE FORM, the enchanting screen: phases, clicks, the show. Odds in `tables.enchant` of the item file, rules in `Bag.enchant()`. Before the stamp comes down nothing may tell the result: ask `Form.told()` |
 | `scripts/form_art.gd` | Its pictures: paper, hammer, the Hand. The hammer is the same weapon as `Art.hammer()`: change both |
 | `scripts/quill.gd` | Flat inked 2D drawing, recorded once and replayed as a mesh |

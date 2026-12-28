@@ -66,7 +66,7 @@ func open() -> void:
 static func _rank(what: Dictionary) -> int:
 	if what.has("gear"):
 		return 20 + what.gear.r
-	return Items.defs[what.id].r + (0 if Items.defs[what.id].kind == "material" else 10)
+	return Items.defs[what.id].r + (0 if Items.defs[what.id].kind == "material" else 10) + int(what.get("lucky", false))
 
 func _throw(what: Dictionary, to: Vector3) -> void:
 	var d := Drop.new()
@@ -74,6 +74,9 @@ func _throw(what: Dictionary, to: Vector3) -> void:
 	d.setup(what, position + Vector3(0, 0.8, 0), to)
 	drops.append(d)
 	G.sfx.play("dash", -16.0)
+	if what.get("lucky", false):
+		G.nums.word(position + Vector3(0, 2.4, 0), "TWICE!", 1, 0.9, 0.9)
+		G.sfx.play("level", -10.0)
 
 ## Places around the chest: on open floor, apart from each other, clear of the exit.
 static func spots_for(n: int, box: Vector3, exit: Vector3) -> Array:
@@ -148,6 +151,10 @@ func take(d: Drop) -> void:
 	G.sfx.play("ui" if d.auto() else "clang", -10.0)
 	if d.e.r > 2:
 		G.sfx.play("level", -8.0)
+	if d.id == Items.KEY.id:
+		G.main.shake(0.4)
+		G.sfx.play("bell", -2.0)
+		G.hud.announce(d.title(), "MYTHIC %d IS OPEN, AND THE STONE IS YOURS FOR GOOD" % d.count)
 	d.queue_free()
 
 func clear() -> void:

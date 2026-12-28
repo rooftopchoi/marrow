@@ -1,6 +1,6 @@
 # Game direction
 
-Draft 4, 28 December 2026. **Built so far:** enchanting (part 3) up to +10 with its screen, the daily 3 wages, and The Bite. The rest is a plan.
+Draft 5, 28 December 2026. **Built so far:** enchanting (part 3) up to +10 with its screen, the daily 3 wages, The Bite, the town with a shop of two things, and mythic levels for the Heart (part 1). The rest is a plan.
 **Decided** is what the owner asked for. **Suggestion** is Claude's view on how to do it, and can be thrown out. Every new number is a first guess.
 
 ## The loop
@@ -22,19 +22,26 @@ A **dungeon** is one boss, the rooms before it and one chest. There are two toda
 4. For now, dungeons drop only **gold** and **enchanting materials**. No gear.
 5. Weapons are enchanted as in Silkroad Online: materials are combined, a try can fail, and the weapon looks better the higher its plus.
 6. Consumables cost gold and work like an extra skill that any class can use.
-7. Falling costs only the time spent trying.
+7. Falling costs the time spent trying and the chest at the end of it. Never anything you already own.
 8. Several characters and classes, later.
 9. The enchanting screen is **The Form** (part 3).
 10. The digger's weapon style is **The Bite** (part 3).
+11. The way through the game: story, lesson, the Left Hand, then the **town**. From there you choose to go down to the Heart.
+12. The difficulty is called the **mythic level** and starts at 0. The chest of your highest level holds the Mythic Stone of the next. A stone is never used up.
+13. Higher levels pay more gold and materials, the first ones only a little.
+14. The shop starts with two things: +5% luck, and a dash that comes back 5% sooner.
 
-## 1. Depth
+## 1. Depth, now called the mythic level
+
+**Built** for the Heart: a step is 1.15x health and 1.08x damage, and pays +35% gold and +0.4 of each material on top of level 0. All of it is `mythic` in `data/items.json`. Affinities are not built, and the Left Hand has no levels yet.
+A bot with a bare hammer beat levels 0, 2 and 4 and fell at 7, one run each.
 
 **Suggestions**
-- Depth is the difficulty number. Do not add a second one next to it.
+- One number for the difficulty. Do not add a second one next to it. (Done: with `--items` it is still the old depth, without it only the mythic level.)
 - Make each depth a smaller step. Today enemy health grows 1.8x per depth, so depth 10 has about 200 times the health of depth 1. A step of 1.16x turns one depth into four (1.16⁴ ≈ 1.8).
 - A quick, clean finish opens up to three depths at once, so a strong character does not crawl through easy ones.
 
-| Depth (new, small steps) | Affinities | Chest |
+| Level | Affinities | Chest |
 |---|---|---|
 | 1 to 4 | none | gold, 1 Grave Salt, 1 Tooth Dust |
 | 5 to 9 | the first | more gold, 2 of each |
@@ -45,9 +52,9 @@ Enemies drop a little gold too, so every room pays something. Today only bosses 
 
 ## 2. Falling
 
-**Decided:** it costs the time, nothing else. You do not get the chest, because you did not reach it.
+**Decided and built:** it costs the time and the chest. You wake up in town. A consumable you took along is used up.
 
-**Suggestions:** keep the gold you picked up on the way. A consumable you used stays used. A fall does not count as one of the 3 daily dungeons.
+**Suggestions:** keep the gold you picked up on the way. A fall does not count as one of the 3 daily dungeons.
 
 ## 3. Enchanting
 
@@ -166,6 +173,8 @@ Season one could ship alone. Its three mostly reuse what the game has. GRINDING,
 
 **Decided:** players return to town and pay gold for consumables that act like an extra skill, whatever the class.
 
+**Built:** Hollow Tooth, with MOTHER GUMS and her Wishbone (luck) and Knee Grease (dash), 40 gold each, one of each per way down. Luck is the chance of each thing in a chest to come twice. It starts at 10%, so that 5% more means something.
+
 **Suggestions**
 - One small, safe, well-lit place: a board (dungeon, depth, this season's affinities), an apothecary, a workbench and a place to change character.
 - Two consumables per run at most, on the keys 4 and 5. Without a limit, the right answer is to buy everything every time.
@@ -208,7 +217,6 @@ Season one could ship alone. Its three mostly reuse what the game has. GRINDING,
 
 - `docs/loot.md`: chests hold gear.
 - Full chests come from your deepest depth and the one before it. With small steps that should be about the last five.
-- After a boss you go on down. You would go back to town instead.
 - The save holds one character, and depths in big steps. Old saves need converting.
 
 ## Order to build it
@@ -217,7 +225,7 @@ Season one could ship alone. Its three mostly reuse what the game has. GRINDING,
 |---|---|---|
 | 1 | Pick a dungeon and depth from a plain menu, small depth steps, gold and materials in the chest, season one | Do I want one more run? |
 | 2 (built) | Enchanting to +10, the new looks, the daily 3 | Do I care about my weapon? |
-| 3 | The town, gear levels for gold, five consumables | Is there a reason to come home? |
+| 3 (begun: town, shop, mythic levels) | The town, gear levels for gold, five consumables | Is there a reason to come home? |
 | 4 | Grave gifts, if we want them, and a third dungeon | Do two runs feel different? |
 | 5 | Several characters, a second class, the other seasons | Is it worth starting over? |
 

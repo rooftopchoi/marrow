@@ -156,6 +156,27 @@ static func icon(ci: CanvasItem, r: Rect2, what: String, c: Color) -> void:
 			f.call([Vector2(-1.1, -6), Vector2(1.1, -6), Vector2(1.1, 5), Vector2(-1.1, 5)], INK)
 			f.call([Vector2(-3.6, -3.4), Vector2(3.6, -3.4), Vector2(3.6, -1.2), Vector2(-3.6, -1.2)], INK)
 			f.call([Vector2(-5.6, 8), Vector2(-5.6, -2.6), Vector2(-3.8, -6), Vector2(-3.8, 8)], lit)
+		"key": # a mythic stone: a hard little heart in a frame
+			g.call([Vector2(0, 10), Vector2(-8.6, 1), Vector2(-9.2, -4.6), Vector2(-5.4, -8.8), Vector2(0, -5.6), Vector2(5.4, -8.8), Vector2(9.2, -4.6), Vector2(8.6, 1)], Pal.YEL if c == Pal.PULP else c.lightened(0.3))
+			g.call([Vector2(0, 7), Vector2(-6.2, 0.2), Vector2(-6.6, -3.8), Vector2(-4.6, -6), Vector2(0, -2.8), Vector2(4.6, -6), Vector2(6.6, -3.8), Vector2(6.2, 0.2)], c)
+			f.call([Vector2(-5.4, -1), Vector2(-5.4, -3.6), Vector2(-3.6, -4.6), Vector2(-3.2, -2.2)], lit)
+		"skull":
+			g.call([Vector2(-7.6, -2), Vector2(-5.6, -7.4), Vector2(0, -9.4), Vector2(5.6, -7.4), Vector2(7.6, -2), Vector2(6.4, 3.4), Vector2(4.4, 4.6), Vector2(4, 8.6), Vector2(-4, 8.6), Vector2(-4.4, 4.6), Vector2(-6.4, 3.4)], c)
+			for s: float in [-1.0, 1.0]:
+				ci.draw_circle(o + Vector2(s * 3.2, -0.6) * u, 2.2 * u, INK, true, -1, true)
+				ci.draw_line(o + Vector2(s * 1.3, 5.6) * u, o + Vector2(s * 1.3, 8.4) * u, INK, 0.9 * u, true)
+			f.call([Vector2(0, 1.6), Vector2(1.2, 4), Vector2(-1.2, 4)], INK)
+		"wishbone":
+			for w: Array in [[INK, 5.4], [c, 3.2]]:
+				for s: float in [-1.0, 1.0]:
+					ci.draw_polyline(PackedVector2Array([Vector2(0, -7), Vector2(s * 3.4, -4), Vector2(s * 5.6, 1), Vector2(s * 6.2, 8.6)].map(func(q): return o + q * u)), w[0], w[1] * u, true)
+					ci.draw_circle(o + Vector2(s * 6.2, 8.6) * u, w[1] * 0.62 * u, w[0], true, -1, true)
+				ci.draw_circle(o + Vector2(0, -8) * u, w[1] * 0.86 * u, w[0], true, -1, true)
+		"grease": # a pot, and too much in it
+			g.call([Vector2(-7.4, -2), Vector2(7.4, -2), Vector2(6.4, 8.6), Vector2(-6.4, 8.6)], Pal.STONEC)
+			g.call([Vector2(-8.4, -2.4), Vector2(-7, -6), Vector2(-3, -7.6), Vector2(-1, -10.4), Vector2(1.6, -7.6), Vector2(6.4, -6.4), Vector2(8.4, -2.4), Vector2(6, -0.4), Vector2(4.6, 3.4), Vector2(3, 0), Vector2(-6, -0.2)], c)
+			f.call([Vector2(-5.4, -3.4), Vector2(-3.6, -5.8), Vector2(-1.4, -6), Vector2(-3, -3.6)], lit)
+			f.call([Vector2(-6.6, 5), Vector2(6.6, 5), Vector2(6.4, 7), Vector2(-6.4, 7)], INK)
 		"coin":
 			for q: Array in [[Vector2(-3, 5), c], [Vector2(3.4, 2.4), lit], [Vector2(-1.6, -3.4), c]]:
 				dot.call(q[0], 4.6, q[1])

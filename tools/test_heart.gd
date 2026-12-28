@@ -226,19 +226,19 @@ func _ready() -> void:
 	ok("and nothing solid is left behind", G.room.solids.is_empty())
 	var deep: int = m.depth
 	await _wait(4.4)
-	ok("it leaves a chest", m.chest != null and G.bag.owed.size() == 7, str(G.bag.owed))
+	ok("it leaves a chest", m.chest != null and G.bag.owed.size() >= 8, str(G.bag.owed))
 	while not m.chest.ready_to_open(): await _wait(0.1)
 	m.chest.open()
 	for i in 40: # one thing more on some days, so it takes as long as it takes
 		if m.chest.way == Vector3.INF: await _wait(0.1)
 	ok("and the way out opens after it", m.chest.way != Vector3.INF)
-	ok("the sign over it says that this was all of it, for now", m.below() == ["START AGAIN", "RIB STREET"], str(m.below()))
+	ok("the sign over it says town", m.below() == ["INTO TOWN", "HOLLOW TOOTH"], str(m.below()))
 	var out: Vector3 = m.chest.way
 	h.position = G.room.push_out(out + Vector3(0, 0, -2.4 if out.z > 0 else 2.4), h.radius)
 	await _wait(0.2)
 	h.move_to(out)
 	await _wait(2.5)
-	ok("and that is where it leads, no deeper than before", m.depth == deep and m.room_i == 0 and m.chest == null)
+	ok("and that is where it leads, no deeper than before", m.depth == deep and m.room_i == m.TOWN and m.chest == null)
 
 	# falling
 	m.enter(4)
@@ -252,7 +252,7 @@ func _ready() -> void:
 	e.pressed = true
 	m._unhandled_input(e)
 	await get_tree().create_timer(1.5, true, false, true).timeout
-	ok("whoever falls down here starts again at the top of this level", m.room_i == 3 and m.depth == deep and m.state == m.St.PLAY and not G.hero.dead, "room %d depth %d" % [m.room_i, m.depth])
+	ok("whoever falls down here gets up in town", m.room_i == m.TOWN and m.depth == deep and m.state == m.St.PLAY and not G.hero.dead, "room %d depth %d" % [m.room_i, m.depth])
 	ok("with its deeds counted from zero", m.deeds().counters == 0, str(m.deeds()))
 	print("RESULT %s" % ("ALL PASS" if fails == 0 else "%d FAILED" % fails))
 	get_tree().quit()

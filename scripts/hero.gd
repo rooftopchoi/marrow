@@ -200,7 +200,7 @@ func recalc() -> void:
 	taken = 1.0 - s.armour
 	wrath_mul = s.wrath
 	run = s.move
-	dash_wait = DASH.wait * (1.0 - s.dash)
+	dash_wait = DASH.wait * (1.0 - s.dash - G.bag.tonic("dash"))
 	flask_mul = s.flask
 	twin = s.twin > 0
 	marrow = s.marrow > 0
@@ -819,6 +819,8 @@ func _rites(at: Vector3) -> void:
 		G.main.hitstop(0.16))
 
 func wound(a: float, from: Vector3) -> bool:
+	if G.main.won: # what was still in the air when the boss went down does not take the chest away from him
+		return false
 	if invuln > 0 or dead:
 		if dash_safe > 0 and dodge_wait <= 0 and not dead:
 			dodge_wait = DASH.safe
