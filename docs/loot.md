@@ -1,6 +1,7 @@
 # Loot
 
-**Switched off for now.** `G.gear` is false, so none of this shows in the game until it is started with `-- --items`. The rules below are what comes back then.
+**Gear is switched off for now.** `G.gear` is false, so none of this shows in the game until it is started with `-- --items`. The rules below are what comes back then.
+The chest is there without gear as well, but it pays gold, Grave Salt and Tooth Dust, and the hammer gets better through The Form. The README has those rules and odds; the numbers are in `scripts/items.gd` (`FORM`, `DUST`, `FALL`, `wages`).
 
 Names in this text are Guttersaint's. Here every item has a name of its own, but the ids, numbers, recipes and odds are the same.
 

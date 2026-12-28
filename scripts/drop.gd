@@ -23,7 +23,7 @@ func setup(w: Dictionary, from: Vector3, to: Vector3) -> void:
 	id = what.get("id", "")
 	count = what.get("count", 0)
 	e = Items.def(gear) if gear.size() else Items.defs[id]
-	col = Items.RAR[e.r][1]
+	col = Items.tint(e)
 	a = from
 	b = to
 	position = a
@@ -36,9 +36,9 @@ func setup(w: Dictionary, from: Vector3, to: Vector3) -> void:
 func title() -> String:
 	return Items.title(gear) if gear.size() else (e.name if count == 1 else "%d %s" % [count, e.name])
 
-## Small change is picked up by walking over it.
+## Small change is picked up by walking over it. Without gear everything is small change.
 func auto() -> bool:
-	return e.kind == "material"
+	return e.kind in ["material", "coin"] or not G.gear and gear.is_empty()
 
 func glow(on: bool) -> void:
 	mi.set_instance_shader_parameter("glow", Vector4(col.r, col.g, col.b, 0.55) if on else Vector4.ZERO)
@@ -103,6 +103,12 @@ static func _model(shape: String, c: Color) -> Mesh:
 			k.mat(c, 0, 1).cyl(0.11, 0.05, 0.36, 12, 0.02)
 			k.at(Vector3(0, 0.36, 0))
 			Art.flame(k, 1.3)
+			k.home()
+		"coin": # a few of them, one on its edge
+			for q: Array in [[Vector3(-0.10, 0, 0.04), 3], [Vector3(0.13, 0, 0.10), 2], [Vector3(0.03, 0, -0.14), 1]]:
+				for i: int in q[1]:
+					k.at(q[0] + Vector3(0.012 * (i % 2), i * 0.052, 0)).mat(c if i % 2 == 0 else Pal.YEL2, 0, 1).cyl(0.115, 0.0, 0.050, 12, 0.012)
+			k.at(Vector3(0.24, 0.11, -0.12), Vector3(78, 30, 0)).mat(c, 0, 1).cyl(0.115, -0.02, 0.025, 12, 0.01)
 			k.home()
 		_: # a knuckle bone
 			k.mat(c.lerp(Pal.BONE, 0.45), 0, 1).tube([Vector3(-0.14, 0.07, -0.05), Vector3(0.14, 0.07, 0.05)], [0.05, 0.05], 8)

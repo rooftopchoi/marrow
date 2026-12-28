@@ -86,10 +86,25 @@ func _ready() -> void:
 	_stand(0.0, 6.0)
 	b.last = ""
 	b._choose("beat")
-	await _wait(0.5)
-	ok("the gap is shown before the beat leaves", b.waves.is_empty() and b.tele.size() == 1)
-	await _wait(0.7)
-	ok("then it leaves", b.waves.size() == 1)
+	await _wait(0.1)
+	var ring: MeshInstance3D = b.tele[0]
+	var flood: MeshInstance3D = b.tele[1]
+	ok("before the beat leaves the floor it will cross lights up", b.waves.is_empty() and b.tele.size() == 2 and flood.get_instance_shader_parameter("kind") == 13 and is_equal_approx(flood.scale.x, Heart.REACH))
+	ok("all of it but the gap in the ring", is_equal_approx(flood.rotation.y, ring.rotation.y) and flood.position.distance_to(ring.position) < 0.1)
+	await _wait(0.4)
+	ok("still nothing has left", b.waves.is_empty() and is_instance_valid(flood))
+	await _wait(0.35)
+	ok("the last flash is over before the ring comes", not is_instance_valid(flood) and is_instance_valid(ring) and b.waves.is_empty())
+	await _wait(0.35)
+	ok("then it leaves, through the same gap", b.waves.size() == 1 and absf(angle_difference(b.waves[0][3], b.waves[0][0].rotation.y)) < 0.01)
+	_still()
+	_stand(0.0, 6.0)
+	b._choose("beat")
+	await _wait(0.2)
+	b._break()
+	await _wait(0.1)
+	ok("a heart that is stopped takes its warning back", b.tele.is_empty() and b.waves.is_empty())
+	_still()
 
 	# jets
 	_still()
@@ -185,13 +200,18 @@ func _ready() -> void:
 	ok("and nothing solid is left behind", G.room.solids.is_empty())
 	var deep: int = m.depth
 	await _wait(4.4)
-	ok("it leaves no chest, only a way out", m.chest == null and m.way != null)
+	ok("it leaves a chest", m.chest != null and G.bag.owed.size() == 6, str(G.bag.owed))
+	while not m.chest.ready_to_open(): await _wait(0.1)
+	m.chest.open()
+	await _wait(2.6)
+	ok("and the way out opens after it", m.chest.way != Vector3.INF)
 	ok("the sign over it says that this was all of it, for now", m.below() == ["START AGAIN", "RIB STREET"], str(m.below()))
-	h.position = G.room.push_out(m.way.position + Vector3(0, 0, -2.4), h.radius)
+	var out: Vector3 = m.chest.way
+	h.position = G.room.push_out(out + Vector3(0, 0, -2.4 if out.z > 0 else 2.4), h.radius)
 	await _wait(0.2)
-	h.move_to(m.way.position)
+	h.move_to(out)
 	await _wait(2.5)
-	ok("and that is where it leads, no deeper than before", m.depth == deep and m.room_i == 0 and m.way == null)
+	ok("and that is where it leads, no deeper than before", m.depth == deep and m.room_i == 0 and m.chest == null)
 
 	# falling
 	m.enter(4)

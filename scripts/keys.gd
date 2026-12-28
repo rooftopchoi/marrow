@@ -7,8 +7,9 @@ const LIST := {              # what it is called on the key screen, and where it
 	"Q": ["", KEY_Q], "W": ["", KEY_W], "E": ["", KEY_E], "R": ["", KEY_R], "F": ["", KEY_F], "V": ["", KEY_V],
 	"go": ["WALK / ATTACK", -MOUSE_BUTTON_RIGHT], "swing": ["SWING ON THE SPOT", -MOUSE_BUTTON_LEFT], "dash": ["DASH", KEY_SPACE],
 	"1": ["BOTTLE ONE", KEY_1], "2": ["BOTTLE TWO", KEY_2], "3": ["BOTTLE THREE", KEY_3],
-	"loot": ["PICK UP LOOT", KEY_G], "bag": ["SKILL TREE", KEY_I], "mute": ["SOUND ON / OFF", KEY_M], "full": ["FULL SCREEN", KEY_F11],
+	"loot": ["CHEST AND LOOT", KEY_G], "bag": ["SKILL TREE", KEY_I], "form": ["BETTER HAMMER", KEY_H], "mute": ["SOUND ON / OFF", KEY_M], "full": ["FULL SCREEN", KEY_F11],
 }
+const SPARE := [KEY_H, KEY_B, KEY_N, KEY_J, KEY_K, KEY_L, KEY_Y, KEY_U, KEY_O, KEY_P, KEY_T, KEY_C, KEY_X, KEY_Z, KEY_A, KEY_S, KEY_D]
 const MICE := {1: ["LEFT CLICK", "LMB"], 2: ["RIGHT CLICK", "RMB"], 3: ["MIDDLE CLICK", "MMB"], 8: ["MOUSE 4", "M4"], 9: ["MOUSE 5", "M5"]}
 const SHORT := {"SPACE": "SPACE", "ESCAPE": "ESC", "CTRL": "CTRL", "BACKSPACE": "BACK", "ENTER": "ENTER", "CAPSLOCK": "CAPS", "PAGEUP": "PGUP", "PAGEDOWN": "PGDN", "DELETE": "DEL", "INSERT": "INS",
 	"BRACKETLEFT": "[", "BRACKETRIGHT": "]", "SEMICOLON": "SEMI", "APOSTROPHE": "'", "COMMA": ",", "PERIOD": ".", "SLASH": "/", "BACKSLASH": "BSL", "MINUS": "-", "EQUAL": "EQ", "QUOTELEFT": "TICK"}
@@ -30,6 +31,12 @@ static func start(file: String) -> void:
 			if usable(c) and not seen.has(c):
 				seen[c] = a
 				of[a] = c
+		for a: String in LIST: # an action that is newer than the file, and somebody has its key already
+			if not d.has(a) and seen.has(of[a]):
+				for c: int in SPARE:
+					if not of.values().has(c):
+						of[a] = c
+						break
 		for a: String in LIST:
 			if LIST.keys().any(func(b): return b != a and of[b] == of[a]):
 				reset(false)
@@ -105,9 +112,9 @@ static func label(a: String) -> String:
 		return "CHARACTER"
 	return Hero.SK[a].name if a in SKILLS else LIST[a][0]
 
-## What the player is told about. Without items there is no loot to pick up, and its key is free.
+## What the player is told about. With gear on, the character panel does what THE FORM does without.
 static func shown() -> Array:
-	return LIST.keys().filter(func(a): return a != "loot" or G.gear)
+	return LIST.keys().filter(func(a): return a != "form" or not G.gear)
 
 ## The key's name, as printed on the player's own keyboard.
 static func called(a: String) -> String:

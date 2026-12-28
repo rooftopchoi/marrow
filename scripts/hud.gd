@@ -20,6 +20,7 @@ var tip := Tip.new()
 var altar := Altar.new()
 var lift := Lift.new()
 var badge := Rect2()        # the button that opens the skill tree
+var badge2 := Rect2()       # and the one that opens THE FORM
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -175,8 +176,10 @@ func _bottom() -> void:
 		_worn(h)
 	elif G.main.lesson == null or G.main.lesson.last():
 		_badge()
+		_badge2()
 	else:
 		badge = Rect2()
+		badge2 = Rect2()
 	Px.text(self, Vector2(size.x - 8, 6), G.main.place(), BONE, 1, 2)
 	if G.gear:
 		Px.text(self, Vector2(size.x - 8, 16), "DEPTH %d" % G.main.depth, BONE, 1, 2)
@@ -192,6 +195,24 @@ func _badge() -> void:
 	KeyScreen.cap(self, Vector2(badge.end.x - 3, badge.get_center().y), Keys.short("bag"), 2)
 	if n:
 		Look.text(self, badge.position + Vector2(1, -12), "%d %s TO SPEND" % [n, "POINT" if n == 1 else "POINTS"], Look.HOT)
+
+## Before the first chest he has never heard of it.
+func knows_form() -> bool:
+	return not G.gear and G.main.state == G.main.St.PLAY and G.main.lesson == null and (G.bag.count("gold") > 0 or G.bag.count("grave_salt") > 0 or G.bag.weapon_plus() > 0)
+
+## The way to THE FORM, above the other one. It asks for attention while there is a try to spend.
+func _badge2() -> void:
+	badge2 = Rect2()
+	if not knows_form():
+		return
+	badge2 = Rect2(6, size.y - 65, 92, 20)
+	var over := badge2.has_point(G.main.pointer())
+	var n: int = G.bag.count("grave_salt") if G.bag.weapon_plus() < Items.MAX_PLUS else 0
+	Plate.card(self, badge2, Look.LIT if over else Color("1c1016"), Pal.YEL if over or n and int(t * 1.6) % 2 else Pal.PLASTER, 1.4, 4.0, 1.5)
+	Look.text(self, badge2.position + Vector2(8, 6), "HAMMER +%d" % G.form.told(), Look.STRONG)
+	KeyScreen.cap(self, Vector2(badge2.end.x - 3, badge2.get_center().y), Keys.short("form"), 2)
+	if n:
+		Look.text(self, badge2.position + Vector2(1, -12), "%d %s TO SIGN" % [n, "FORM" if n == 1 else "FORMS"], Look.HOT)
 
 ## With items on: how good the gear is.
 func _worn(h: Hero) -> void:

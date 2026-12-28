@@ -109,7 +109,7 @@ func _ready() -> void:
 		await _teach(not half, half)
 		get_tree().quit()
 		return
-	for part: String in ["walking", "bottles", "tips", "skills", "leaping", "keys", "dragging", "tree", "entering", "learning"]: # --only=skills,keys runs just those
+	for part: String in ["walking", "bottles", "tips", "skills", "leaping", "keys", "dragging", "tree", "chest", "entering", "learning"]: # --only=skills,keys runs just those
 		var args := OS.get_cmdline_user_args()
 		if not Array(args).any(func(a): return a.begins_with("--only=") and not part in a.get_slice("=", 1).split(",")):
 			await call("_" + part)
@@ -161,6 +161,76 @@ func _walking() -> void:
 	_button(_at(Vector3(0, 0, -1.2)), true, MOUSE_BUTTON_LEFT)
 	await _wait(1.0)
 	ok("held down it goes on", e.max_hp - e.hp > h.atk * 2.5, "%d damage" % (e.max_hp - e.hp))
+	# swinging with one button and sent away with the other
+	var from := h.position
+	await _click(_at(Vector3(0, 0, 3.0)))
+	await _wait(0.5)
+	ok("a right click sends him off, though the left button is still down", h.position.z > from.z + 1.2 and h.moving, "%s to %s" % [from, h.position])
+	var was := e.hp
+	await _wait(0.25)
+	ok("and he does not swing on the way", e.hp == was and h.lock <= 0)
+	await _wait(0.8)
+	ok("once he is there he goes on swinging", h.position.z > 2.6 and m.swings and h.combo_t > 0, str(h.position))
+	_button(_at(Vector3(0, 0, -1.2)), false, MOUSE_BUTTON_LEFT)
+	for away in [Vector3(0, 0, 3.0), Vector3(-3.0, 0, 1.0), Vector3(2.4, 0, 2.0)]: # tapping, and the click comes at any moment of a swing
+		var bad := []
+		for late in 12:
+			await _calm()
+			e = _foe(Vector3(0, 0, -1.9))
+			for i in 3:
+				await _click(_at(Vector3(0, 0, -1.2)), MOUSE_BUTTON_LEFT)
+				await _frames(4)
+			await _frames(late)
+			await _click(_at(away))
+			await _wait(1.3)
+			if h.position.distance_to(away) > 0.5: bad.append([late, h.position])
+		ok("tapped out of a swing to %s at any moment" % away, bad.is_empty(), str(bad))
+	await _calm()
+	e = _foe(Vector3(0, 0, -1.9))
+	var beside := _foe(Vector3(1.6, 0, 1.2))
+	_button(_at(Vector3(0, 0, -1.2)), true, MOUSE_BUTTON_LEFT)
+	await _wait(0.4)
+	_button(_at(beside.position + Vector3(0, 0.6, 0)), true)
+	await _wait(0.2)
+	ok("in the middle of swinging a right click on a foe is a way out as well", m.prey == null and m.hold == "walk")
+	_button(_at(Vector3(-3.0, 0, 2.5)), true)
+	await _wait(1.0)
+	ok("with both buttons down the walking one counts", h.position.distance_to(Vector3.ZERO) > 3.4 and h.combo_t <= 0.0, str(h.position))
+	_button(_at(Vector3(-3.0, 0, 2.5)), false)
+	_button(_at(Vector3(-3.0, 0, 2.5)), false, MOUSE_BUTTON_LEFT)
+	await _wait(1.0)
+	ok("nothing goes on by itself afterwards", not m.swings and not m.waits and h.lock <= 0 and not h.moving)
+	await _calm()
+	e = _foe(Vector3(0, 0, -2.4))
+	_button(_at(e.position + Vector3(0, 1.0, 0)), true)
+	await _wait(0.8)
+	_point(_at(Vector3(0.5, 0, 3.0)))
+	await _wait(1.2)
+	ok("held on a foe and pulled away from it, he comes along", m.prey == null and m.hold == "walk" and h.position.z > 2.5 and h.combo_t <= 0.0, str(h.position))
+	var counts := []
+	for weave in [false, true]: # walking out of a swing must not be a way to swing faster
+		await _calm()
+		e = _foe(Vector3(0, 0, -1.9))
+		seed(5)
+		var n := 0
+		if not weave: _button(_at(Vector3(0, 0, -1.2)), true, MOUSE_BUTTON_LEFT)
+		var t0: float = G.fx.now
+		var blows := [0, 0.0]
+		var tally := func() -> void:
+			if h.lock > blows[1]: blows[0] += 1
+			blows[1] = h.lock
+		get_tree().process_frame.connect(tally)
+		while G.fx.now - t0 < 2.8:
+			if weave:
+				await _click(_at(Vector3(0.0, 0, -0.6 + 0.4 * (n % 2))))
+				await _click(_at(Vector3(0, 0, -1.2)), MOUSE_BUTTON_LEFT)
+				n += 1
+			else:
+				await get_tree().process_frame
+		get_tree().process_frame.disconnect(tally)
+		counts.append(blows[0])
+	ok("clicking to and fro is no faster than holding", counts[1] <= counts[0] and counts[0] >= 7, "%d swings against %d" % [counts[1], counts[0]])
+	_button(_at(Vector3(0, 0, -1.2)), false, MOUSE_BUTTON_LEFT)
 
 	await _calm(Vector3(0, 0, 0))
 	G.room.solids.append([Vector3(0, 0, -2.5), 1.0])
@@ -446,6 +516,15 @@ func _keys() -> void:
 		codes = Keys.of.values()
 		if codes.size() != Keys.LIST.size() or not codes.all(func(c): return codes.count(c) == 1 and Keys.usable(c)):
 			ok("a broken file does no harm", false, bad)
+	var older := Keys.LIST.keys().filter(func(a): return a != "form")
+	var f2 := FileAccess.open(FILE, FileAccess.WRITE) # from before there was a hammer to better, by somebody who had H for something else
+	f2.store_string(JSON.stringify(older.reduce(func(d, a):
+		d[a] = Keys.LIST[a][1] if a != "Q" else KEY_H
+		return d, {})))
+	f2.close()
+	Keys.start(FILE)
+	codes = Keys.of.values()
+	ok("a new action steps aside for keys that were chosen before it came", Keys.of.Q == KEY_H and Keys.of.W == KEY_W and Keys.of.form != KEY_H and codes.all(func(c): return codes.count(c) == 1), Keys.called("form"))
 	Keys.path = ""
 	Keys.reset()
 	ok("AS IT WAS puts everything back", Keys.LIST.keys().all(func(a): return Keys.of[a] == Keys.LIST[a][1]) and Keys.row == Keys.SKILLS)
@@ -554,20 +633,22 @@ func _tree() -> void:
 	var clock: float = m.clock
 	await get_tree().create_timer(0.3, true, false, true).timeout
 	ok("the game stands still while it is open", m.clock - clock < 0.02, "%.3f s" % (m.clock - clock))
-	await _pick("Q1")
-	ok("nothing grows in the air: Q1 needs the spine", Bones.lit.is_empty() and G.tree.note != "", G.tree.note)
+	await _pick("E1")
+	ok("a tooth further back has to wait for the one before it", Bones.lit.is_empty() and G.tree.note != "", G.tree.note)
 	h.hp = h.max_hp * 0.5
 	var hp := h.max_hp
 	await _pick("S1")
 	ok("a click lights GOOD MARROW: 20% more health, still half full", Bones.lit == ["S1"] and absf(h.max_hp - hp * 1.2) < 1.0 and absf(h.hp / h.max_hp - 0.5) < 0.01, "%d of %d" % [h.hp, h.max_hp])
-	await _pick("Q1")
+	await _pick("E1")
 	await _pick("S1", MOUSE_BUTTON_RIGHT)
-	ok("the right button cannot take away what something hangs on", Bones.lit == ["S1", "Q1"], G.tree.note)
-	await _pick("Q1", MOUSE_BUTTON_RIGHT)
+	ok("the right button cannot take away what something hangs on", Bones.lit == ["S1", "E1"], G.tree.note)
+	await _pick("E1", MOUSE_BUTTON_RIGHT)
 	await _pick("S1", MOUSE_BUTTON_RIGHT)
-	ok("from the outside in it can", Bones.lit.is_empty() and is_equal_approx(h.max_hp, hp))
-	for id in ["S1", "S2", "S3", "S4", "Q1", "Q2", "W1", "W2", "E1", "E2", "R1"]: await _pick(id)
-	ok("ten points are ten points", Bones.lit.size() == 10 and Bones.left() == 0 and not Bones.has("R1"), G.tree.note)
+	ok("from the back to the front it can", Bones.lit.is_empty() and is_equal_approx(h.max_hp, hp))
+	var starts := Bones.LIST.keys().filter(func(id): return Bones.LIST[id].on == "")
+	ok("each corner of the mouth begins with one tooth and goes back in a row", starts.size() == 4 and Bones.LIST.keys().all(func(id): return Bones.LIST[id].on == "" or Bones.LIST[Bones.LIST[id].on].kind == Bones.LIST[id].kind) and Bones.LIST.keys().all(func(id): return Bones.LIST.keys().filter(func(k): return Bones.LIST[k].on == id).size() < 2))
+	for id in ["S2", "W1", "R1", "Q2", "F2", "Q1", "F1", "V1", "E2", "S4", "S3"]: await _pick(id)
+	ok("ten points are ten points", Bones.lit.size() == 10 and Bones.left() == 0 and not Bones.has("S3"), G.tree.note)
 	await _click(G.tree.btns.reset.get_center(), MOUSE_BUTTON_LEFT)
 	ok("START OVER gives them all back", Bones.left() == 10 and is_equal_approx(h.max_hp, hp))
 	await _click(G.tree.btns.close.get_center(), MOUSE_BUTTON_LEFT)
@@ -577,34 +658,34 @@ func _tree() -> void:
 	await _tap(KEY_I)
 	ok("and close it", not G.tree.open and h.lock <= 0)
 	await _tap(KEY_G)
-	ok("there is no inventory and no loot key", not G.panel.open and not "loot" in Keys.shown() and m.chest == null)
+	ok("there is no inventory, and nothing to pick up yet", not G.panel.open and m.chest == null and h.lock <= 0)
 
 	# what each of them really does
 	var a0 := h.atk
-	_lit(["S1", "S2", "S3", "S4"])
+	_lit(["S2", "S3", "Q1", "F1", "V1", "E2", "S4"])
 	ok("STRONG BACK: 10% more attack. SPARE TOOTH: a third dash", is_equal_approx(h.atk, a0 * 1.1) and h.dash_max == 3)
 	h.invuln = 0.0
 	h.wound(100.0, Vector3(3, 0, 0))
 	ok("OILED COAT: 15% less damage", absf(h.max_hp - h.hp - 85.0) < 0.1, "%.1f of 100" % (h.max_hp - h.hp))
 	_lit([])
 	var far: float = await _dealt(KEY_Q, 1.7)
-	_lit(["S1", "Q1", "Q2"])
+	_lit(["S2", "W1", "R1", "Q2", "Q1"])
 	var back: float = await _dealt(KEY_Q, 1.7)
 	ok("NOTHING STAYS BURIED: the cut hits again on its way back, for 60%", _is(back * h.atk, 3.4 * 1.6) and _is(far * h.atk, 3.4), "%.2f, without %.2f" % [back, far])
 	ok("DEEPER THAN SIX: 15 m", is_equal_approx(h.sk.Q.reach, 15.0) and Hero.SK.Q.reach == 11.0)
 	_lit([])
 	var w0: float = await _dealt(KEY_W, 1.3)
 	var bare: bool = h.guard_t > 0
-	_lit(["S1", "W1", "W2"])
+	_lit(["S2", "W1", "S3", "R2", "W2"])
 	var w1: float = await _dealt(KEY_W, 1.3)
 	ok("GOOD SOIL: 30% more", w1 / w0 > 1.1 and w1 / w0 < 1.55, "%.2f to %.2f" % [w0, w1])
 	h.hp = h.max_hp
 	h.invuln = 0.0
 	h.wound(100.0, Vector3(3, 0, 0))
-	ok("PICKET FENCE: 30% less damage after it hit", not bare and h.guard_t > 0 and absf(h.max_hp - h.hp - 70.0) < 0.1, "%.1f of 100" % (h.max_hp - h.hp))
+	ok("PICKET FENCE: 30% less damage after it hit, on top of the coat", not bare and h.guard_t > 0 and absf(h.max_hp - h.hp - 70.0 * 0.85) < 0.1, "%.1f of 100" % (h.max_hp - h.hp))
 	await _wait(4.2)
 	ok("for four seconds", h.guard_t <= 0)
-	_lit(["S1", "S2", "E1", "E2"])
+	_lit(["S1", "E1", "Q1", "F1", "V1", "E2"])
 	await _calm()
 	var e := _foe(Vector3(0, 0, -1.9))
 	h.hp = h.max_hp * 0.5
@@ -628,7 +709,7 @@ func _tree() -> void:
 	ok("a counter 15%, and it stays down half as long again", absf(h.hp / h.max_hp - 0.65) < 0.002 and absf(down - Foe.KNEEL[0] * 1.5) < 0.1, "%.3f, %.2f s" % [h.hp / h.max_hp, down])
 	_lit([])
 	var r0: float = await _dealt(KEY_R, 2.4)
-	_lit(["S1", "S2", "R1", "R2"])
+	_lit(["S2", "W1", "R1", "S3", "R2"])
 	var r1: float = await _dealt(KEY_R, 2.4)
 	ok("WET CLAY: 25% more", r1 / r0 > 1.05 and r1 / r0 < 1.45, "%.2f to %.2f" % [r0, r1])
 	await _calm()
@@ -636,8 +717,8 @@ func _tree() -> void:
 	await _wait(0.5)
 	h.invuln = 0.0
 	h.wound(100.0, Vector3(3, 0, 0))
-	ok("DUST IN THE AIR: half the damage while he turns", h.spin_t > 0 and absf(h.max_hp - h.hp - 50.0) < 0.1, "%.1f of 100" % (h.max_hp - h.hp))
-	_lit(["S1", "S2", "S3", "F1", "F2", "V1", "V2"])
+	ok("DUST IN THE AIR: half the damage while he turns, on top of the coat", h.spin_t > 0 and absf(h.max_hp - h.hp - 50.0 * 0.85) < 0.1, "%.1f of 100" % (h.max_hp - h.hp))
+	_lit(["S2", "W1", "R1", "Q2", "F2", "Q1", "F1", "V1"])
 	ok("STEADY HANDS: the mark is half as wide again", is_equal_approx(h.sk.F.tol, Hero.SK.F.tol * 1.5))
 	await _calm()
 	e = _foe(Vector3(0, 0, -3.4))
@@ -648,6 +729,7 @@ func _tree() -> void:
 	var q1 := (e.max_hp - e.hp) / h.atk - q0
 	ok("AFTERSHOCK: the ground breaks again, for 40%", _is(q0 * h.atk, 10.0) and _is(q1 * h.atk, 4.0), "%.2f and %.2f" % [q0, q1])
 	ok("SHORT MOURNING: wrath fills 30% faster", is_equal_approx(h.wrath_mul, 1.3))
+	_lit(["S1", "E1", "V2"])
 	await _calm()
 	e = _foe(Vector3(0, 0, -2.4))
 	h.wrath = 100.0
@@ -661,7 +743,7 @@ func _tree() -> void:
 	Bones.path = "user://test_tree.json"
 	Bones.save()
 	Bones.start("user://test_tree.json")
-	ok("the tree is kept from one evening to the next", Bones.lit == ["S1", "S2", "S3", "F1", "F2", "V1", "V2"], str(Bones.lit))
+	ok("the tree is kept from one evening to the next", Bones.lit == ["S1", "E1", "V2"], str(Bones.lit))
 	var f := FileAccess.open("user://test_tree.json", FileAccess.WRITE)
 	f.store_string('{"lit": ["V2", "S1", "S1", 7, "NOPE", "Q2", "Q1"]}')
 	f.close()
@@ -670,6 +752,99 @@ func _tree() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_tree.json"))
 	Bones.start("")
 	h.recalc()
+
+## The end of a boss: the chest falls, he opens it, walks over what is in it and spends it on THE FORM.
+func _chest() -> void:
+	m.enter(2)
+	m.wave_i = 99
+	m.wave_t = -999.0
+	await _calm(Vector3(3.5, 0, 3.5))
+	var b: Bag = G.bag
+	b._fresh()
+	b.changed.emit()
+	await _frames(3)
+	ok("before the first chest nobody has heard of THE FORM", not G.hud.knows_form() and G.hud.badge2.size == Vector2.ZERO)
+	await _tap(KEY_H)
+	ok("and its key does nothing", not G.form.open and h.lock <= 0)
+	var boss := _foe(Vector3(-1.0, 0, -1.0), "boss")
+	m.boss_down(boss)
+	G.foes.erase(boss)
+	ok("what the boss leaves is his at once", b.owed.size() == 6 and b.owed.all(func(q): return not q.has("gear")), str(b.owed))
+	var due := {}
+	for q: Dictionary in b.owed: due[q.id] = due.get(q.id, 0) + q.count
+	for i in 60:
+		await _wait(0.1)
+		if m.chest and m.chest.ready_to_open(): break
+	var c: Chest = m.chest
+	ok("a chest stands there", c != null and c.ready_to_open())
+	await _click(_at(c.position + Vector3(0, 0.4, 0)))
+	await _wait(3.6)
+	ok("the walking button walks up and opens it", c.opened and h.lock <= 0)
+	ok("then the way on is open", c.way != Vector3.INF)
+	var gold: Array = c.drops.filter(func(d): return d.id == "gold")
+	ok("gold lies about in heaps, and everything there is picked up by walking", c.drops.all(func(d): return d.auto() and d.landed) and gold.size() + int(b.count("gold") > 0) >= 3, "%d heaps left" % gold.size())
+	for i in 8:
+		if c.drops.is_empty(): break
+		await _tap(KEY_G)
+		await _wait(1.2)
+	ok("the loot key fetches the rest", c.drops.is_empty() and due.keys().all(func(k): return b.count(k) == due[k]) and b.owed.is_empty(), str(b.mats))
+	ok("he owns gold and what enchanting takes, and no gear to put on", not G.gear and b.items.is_empty() and b.mats.keys().all(func(k): return k in ["gold", "grave_salt", "ash"]), str(b.mats.keys()))
+	await _tap(KEY_I)
+	ok("no key opens a bag: this one is the skill tree", G.tree.open and not G.panel.open)
+	await _tap(KEY_I)
+	await _wait(0.3)
+	ok("now the button for THE FORM is there", G.hud.knows_form() and G.hud.badge2.size.x > 0)
+	await _click(G.hud.badge2.get_center(), MOUSE_BUTTON_LEFT)
+	await _frames(3)
+	var form: FormScreen = G.form
+	ok("a click on it opens the sheet, and is not a swing", form.open and h.lock <= 0)
+	var clock: float = m.clock
+	await get_tree().create_timer(0.3, true, false, true).timeout
+	ok("the game stands still behind it", m.clock - clock < 0.02)
+	b._add({"grave_salt": 40, "ash": 40})
+	var a0 := h.atk
+	form.dust = true
+	await _frames(3)
+	await _click(form.zones.sign.get_center(), MOUSE_BUTTON_LEFT)
+	ok("the first one is never refused, and Tooth Dust is not wasted on it", form.done == 1 and b.weapon_plus() == 1 and b.count("ash") == 40 + due.ash and b.count("grave_salt") == 39 + due.grave_salt)
+	ok("nobody is told before the stamp comes down", form.told() == 0)
+	ok("he hits as hard as the sheet said", h.atk > a0 and absf(h.atk - form._attack(1)) < 1.0, "%d, was %d" % [h.atk, a0])
+	await _frames(3)
+	await _click(Vector2(320, 60), MOUSE_BUTTON_LEFT)
+	await _frames(3)
+	ok("a click hurries the Hand", form.told() == 1 and form.at_ >= FormScreen.FALL)
+	await _click(Vector2(320, 60), MOUSE_BUTTON_LEFT)
+	await _frames(3)
+	ok("and one more takes a new sheet", form.at_ < 0 and form.open)
+	await _click(form.zones.dust.get_center(), MOUSE_BUTTON_LEFT)
+	ok("the box can be ticked off", not form.dust)
+	var ash := b.count("ash")
+	await _click(form.zones.sign.get_center(), MOUSE_BUTTON_LEFT)
+	ok("then no dust goes in", b.count("ash") == ash and form.done >= 0)
+	form.at_ = -1.0
+	b.weapon().plus = Items.MAX_PLUS
+	await _frames(3)
+	var salt := b.count("grave_salt")
+	await _click(form.zones.sign.get_center(), MOUSE_BUTTON_LEFT)
+	ok("a perfect hammer has no form", b.count("grave_salt") == salt and form.at_ < 0)
+	b.weapon().plus = 0
+	b.mats.erase("grave_salt")
+	await _frames(3)
+	await _click(form.zones.sign.get_center(), MOUSE_BUTTON_LEFT)
+	ok("without Grave Salt nothing is signed", b.weapon_plus() == 0 and form.at_ < 0)
+	await _click(form.zones.close.get_center(), MOUSE_BUTTON_LEFT)
+	ok("DONE puts it away", not form.open)
+	await _tap(KEY_H)
+	ok("its key opens it", form.open)
+	await _tap(KEY_ESCAPE)
+	ok("ESC closes it, and is not a pause", not form.open and not m.paused)
+	h.position = c.way + (G.flat(Vector3.ZERO) - c.way).normalized() * 2.4
+	await _wait(0.6)
+	await _click(_at(c.way))
+	await _wait(2.6)
+	ok("the way on leads to the Gullet", m.room_i == 3 and m.chest == null, "room %d" % m.room_i)
+	b._fresh()
+	b.changed.emit()
 
 func _entering() -> void:
 	m.first = 0

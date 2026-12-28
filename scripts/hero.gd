@@ -63,6 +63,7 @@ var vel_t := 0.0
 var lock := 0.0
 var invuln := 0.0
 var combo := 0
+var tail := 0.0              # the last part of a swing: he cannot strike yet, but his feet are free
 var combo_t := 0.0
 var dashes := 2
 var dash_cd := 0.0
@@ -205,6 +206,11 @@ func _hit(list: Array, mult: float, o := {}) -> int:
 	return list.size()
 
 # ------------------------------------------------------------------ basic combo
+## He was sent somewhere: a swing that was only waiting for its turn is off.
+func enough() -> void:
+	if buf == "LMB":
+		buf = ""
+
 ## step: how far he may lunge, so that he does not end up behind what he is hitting.
 func attack(at: Vector3, step := INF) -> void:
 	if not can_act():
@@ -220,6 +226,7 @@ func attack(at: Vector3, step := INF) -> void:
 	lunge(fwd(), clampf(step / 0.10, 0.0, 5.0 if combo < 2 else 7.5), 0.10)
 	if combo < 2:
 		lock = 0.25
+		tail = 0.13
 		rig.play("slash1" if combo == 0 else "slash2")
 		G.main.after(0.07, func() -> void:
 			if dead: return
@@ -230,6 +237,7 @@ func attack(at: Vector3, step := INF) -> void:
 				G.main.shake(0.12))
 	else:
 		lock = 0.44
+		tail = 0.20
 		rig.play("slash3")
 		G.main.after(0.16, func() -> void:
 			if dead: return
@@ -814,6 +822,8 @@ func _process(dt: float) -> void:
 			pop[k] = 1.0
 		pop[k] = maxf(0, pop[k] - dt * 3.0)
 	lock = maxf(0, lock - dt)
+	if lock <= 0:
+		tail = 0.0
 	invuln = maxf(0, invuln - dt)
 	dash_safe = maxf(0, dash_safe - dt)
 	dodge_wait = maxf(0, dodge_wait - dt)
@@ -853,7 +863,7 @@ func _process(dt: float) -> void:
 		_spin(dt)
 	elif dig >= 0:
 		_dig(dt)
-	elif can_act():
+	elif can_act() or moving and lock <= tail and not dead: # once the blow is out he can walk out of a swing
 		var d := Vector3.ZERO
 		if moving:
 			d = G.flat(goal - position)

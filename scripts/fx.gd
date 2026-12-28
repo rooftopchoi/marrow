@@ -7,7 +7,7 @@ class Pool:
 	var i := 0
 	var cap := 0
 
-const ZONES := [3, 4, 5, 9, 11, 12]  # what is about to hurt; see ground.gdshader
+const ZONES := [3, 4, 5, 9, 11, 12, 13]  # what is about to hurt; see ground.gdshader
 var now := 1.0
 var spk: Pool
 var puf: Pool
@@ -152,7 +152,7 @@ func _shape(mesh: Mesh, mat: String, xf: Transform3D, col: Color, life: float, g
 	return m
 
 func ground(kind: int, pos: Vector3, r: float, col: Color, life: float, yaw := 0.0, arg := 0.0, len2 := 0.0) -> MeshInstance3D:
-	var y := 0.03 + randf() * 0.02 + (0.03 if kind in ZONES else 0.0)
+	var y := 0.05 if kind == 13 else 0.03 + randf() * 0.02 + (0.03 if kind in ZONES else 0.0)
 	var b := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(r, 1, len2 if len2 > 0 else r))
 	# danger zones live on "ground", which draws after everything else; our own marks go under them
 	var m := _shape(plane, "ground" if kind in ZONES or kind == 7 else "mark", Transform3D(b, Vector3(pos.x, y, pos.z)), Color(col, randf()), life)
@@ -318,6 +318,10 @@ func wave(pos: Vector3, gap: float, life: float, gone := true) -> MeshInstance3D
 	var m := ground(12, pos, 1.0, Pal.DANGER, life, gap, 0.5)
 	m.set_instance_shader_parameter("tint", Vector4(1, 1, 1, 1.0 if gone else 0.0))
 	return m
+
+## Everywhere a heartbeat is about to go, and not the gap. It flashes twice in this time.
+func flood(pos: Vector3, gap: float, life: float, r: float) -> MeshInstance3D:
+	return ground(13, pos, r, Pal.DANGER, life, gap)
 
 func wave_at(m: MeshInstance3D, r: float, wide: float) -> void:
 	m.scale = Vector3(r, 1, r)

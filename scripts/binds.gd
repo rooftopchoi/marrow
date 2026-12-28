@@ -3,7 +3,7 @@ extends Control
 ## Where the player says which key does what. Opened from the title and from the pause screen; the rules are in keys.gd.
 const ROW := 19.0
 const W := 470.0
-const H := 274.0
+const H := 296.0
 var open := false
 var pick := ""               # waiting for a key for this one
 var word := ""               # what just happened

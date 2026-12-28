@@ -117,6 +117,11 @@ func owe(loot: Dictionary) -> void:
 	_dried(loot)
 	_touch()
 
+## The chest while there is no gear: gold, and what the next try at THE FORM costs.
+func pay(depth: int) -> void:
+	owed.append_array(Items.wages(depth, rng))
+	_touch()
+
 ## Moves one owed thing into the bag.
 func collect(what: Dictionary) -> void:
 	for i in owed.size():
@@ -243,6 +248,22 @@ func move_enchant(to: Dictionary, stone: String) -> bool:
 	weapon().fails = 0
 	_touch(true)
 	return true
+
+## THE FORM. Uses one Grave Salt, and one Tooth Dust if he wants it in. -1: not possible, 0: refused, 1: granted.
+func ask(dust: bool) -> int:
+	var it := weapon()
+	if it.is_empty() or it.plus >= Items.MAX_PLUS or count("grave_salt") < 1 or dust and count("ash") < 1:
+		return -1
+	var won := rng.randf() < Items.form_odds(it.plus, dust)
+	_add({"grave_salt": 1}, -1)
+	if dust:
+		_add({"ash": 1}, -1)
+	if won:
+		it.plus += 1
+	elif it.plus > Items.FALL:
+		it.plus = Items.FALL
+	_touch(true)
+	return int(won)
 
 # ------------------------------------------------------------------ save file
 func save() -> void:

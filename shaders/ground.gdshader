@@ -6,7 +6,7 @@ uniform sampler2D noise_t : repeat_enable, filter_linear;
 uniform vec4 safe[2];                  // the candle rings while the lights are out: x, z, radius
 instance uniform vec4 tint = vec4(1.0);
 instance uniform float prog = 0.0;
-instance uniform int kind = 0; // 0 shock 1 crack 2 rings 3 tele-circle 4 tele-cone 5 tele-line 6 blot 7 facing 8 candle ring 9 tele-donut 10 gash 11 lights out 12 heartbeat
+instance uniform int kind = 0; // 0 shock 1 crack 2 rings 3 tele-circle 4 tele-cone 5 tele-line 6 blot 7 facing 8 candle ring 9 tele-donut 10 gash 11 lights out 12 heartbeat 13 where a heartbeat is about to go
 instance uniform float arg = 0.0;
 const float GAP = 0.40;                // half the gap in a heartbeat, in radians. The same as Heart.GAP
 varying vec3 wp;
@@ -102,6 +102,15 @@ void fragment() {
 		float rim = step(-0.05, (r - arg) * m) * step(-0.05, (1.0 - r) * m) * step(-0.05, side);    // ink round all of it
 		c = mix(INK, c, in_);
 		a = max(a, rim * (1.0 - in_));
+	} else if (kind == 13) {
+		// the floor but the gap: solid red for a blink, then stripes, then nothing, and all of that a second time
+		float side = (abs(ang) - GAP) * r * m, out_ = (1.0 - r) * m, u = fract(prog * 2.0);
+		float d = min(side, out_);
+		float bite = max(teeth(r * m * 1.3, side, 0.95), teeth(ang / 6.2831853 * 90.0, out_, 0.8)), pen = ln(d - 0.12, 0.03, px) * (1.0 - bite);
+		float white = max(1.0 - smoothstep(0.12 - px, 0.12, d), bite);
+		float full = step(u, 0.13), hatch = step(0.5, fract((wp.x - wp.z) * 0.85));
+		a = smoothstep(-px, px, d) * step(u, 0.62) * max(max(white, pen), max(full, hatch));
+		c = mix(mix(RED, INK, pen), CREAM, white * (1.0 - pen));
 	} else if (kind == 11) {
 		// the god's nerves, once nobody is looking: red veins over everything the candles do not reach
 		float far = 1e3;

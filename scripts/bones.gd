@@ -1,27 +1,28 @@
 class_name Bones
-## The skill tree: ten points and what they buy. Rules and numbers only; bone_tree.gd draws it and takes the clicks.
-## It is a skeleton. The spine is the trunk, and every rib is one of the six skills. A node can be lit once the one it hangs on is lit.
+## The skill tree: ten points and what they buy. Rules and numbers only; teeth.gd draws it and takes the clicks.
+## It is a mouth with four corners, one for each kind. In each of them one tooth hangs on the next, from the front to the back.
+## S1 to S4 are good for everything, the rest belongs to the skill it is named after.
 const POINTS := 10
 const KINDS := {"dmg": "DAMAGE", "def": "DEFENCE", "life": "SURVIVAL", "use": "UTILITY"}
 ## on: what it hangs on. v: the one number it is about, written into `say` as `unit`.
 ## to: [whose number, which, how]. "hero" is what Hero.recalc() reads, a letter is that skill in Hero.SK. "+" adds v, "x" raises it by that share.
 const LIST := {
 	"S1": {on = "", kind = "life", name = "GOOD MARROW", say = "{v} MORE HEALTH.", v = 0.20, unit = "%", to = ["hero", ["hp"], "x"]},
-	"S2": {on = "S1", kind = "dmg", name = "STRONG BACK", say = "EVERYTHING YOU DO HITS {v} HARDER.", v = 0.10, unit = "%", to = ["hero", ["atk"], "x"]},
-	"S3": {on = "S2", kind = "def", name = "OILED COAT", say = "YOU TAKE {v} LESS DAMAGE.", v = 0.15, unit = "%", to = ["hero", ["armour"], "+"]},
-	"S4": {on = "S3", kind = "use", name = "SPARE TOOTH", say = "{v} MORE DASH BEFORE YOU RUN OUT.", v = 1.0, unit = "", to = ["hero", ["dash_extra"], "+"]},
-	"Q1": {on = "S1", kind = "use", name = "DEEPER THAN SIX", say = "THE CUT FLIES {v} FURTHER.", v = 4.0, unit = "m", to = ["Q", ["reach"], "+"]},
-	"Q2": {on = "Q1", kind = "dmg", name = "NOTHING STAYS BURIED", say = "AT THE END OF ITS WAY THE CUT TURNS ROUND AND COMES BACK, FOR {v} OF THE DAMAGE.", v = 0.60, unit = "%", to = ["Q", ["back"], "+"]},
-	"W1": {on = "S1", kind = "dmg", name = "GOOD SOIL", say = "THE RIBS HIT {v} HARDER.", v = 0.30, unit = "%", to = ["W", ["dmg"], "x"]},
-	"W2": {on = "W1", kind = "def", name = "PICKET FENCE", say = "WHEN THE RIBS HIT ANYONE, YOU TAKE {v} LESS DAMAGE FOR 4 SECONDS.", v = 0.30, unit = "%", to = ["W", ["guard"], "+"]},
-	"E1": {on = "S2", kind = "life", name = "WARM HANDS", say = "A PUNCH THAT LANDS GIVES BACK {v} OF YOUR HEALTH. A COUNTER GIVES THREE TIMES THAT.", v = 0.05, unit = "%", to = ["E", ["heal"], "+"]},
-	"E2": {on = "E1", kind = "use", name = "LIGHT IN THE EYES", say = "WHOEVER YOU COUNTER STAYS ON THE GROUND {v} LONGER.", v = 0.50, unit = "%", to = ["hero", ["counter_time"], "+"]},
-	"R1": {on = "S2", kind = "dmg", name = "WET CLAY", say = "EVERY TURN AND THE LAST CUT HIT {v} HARDER.", v = 0.25, unit = "%", to = ["R", ["dmg", "end"], "x"]},
-	"R2": {on = "R1", kind = "def", name = "DUST IN THE AIR", say = "WHILE YOU TURN YOU TAKE {v} LESS DAMAGE.", v = 0.50, unit = "%", to = ["R", ["guard"], "+"]},
-	"F1": {on = "S3", kind = "use", name = "STEADY HANDS", say = "THE YELLOW MARK IS {v} WIDER.", v = 0.50, unit = "%", to = ["F", ["tol"], "x"]},
-	"F2": {on = "F1", kind = "dmg", name = "AFTERSHOCK", say = "A SECOND AFTER THE QUAKE THE GROUND BREAKS AGAIN, FOR {v} OF THE DAMAGE.", v = 0.40, unit = "%", to = ["F", ["again"], "+"]},
-	"V1": {on = "S3", kind = "use", name = "SHORT MOURNING", say = "WRATH FILLS {v} FASTER.", v = 0.30, unit = "%", to = ["hero", ["wrath"], "+"]},
-	"V2": {on = "V1", kind = "life", name = "THE WAKE", say = "BURYING THEM GIVES BACK {v} OF YOUR HEALTH.", v = 0.35, unit = "%", to = ["V", ["heal"], "+"]},
+	"S2": {on = "", kind = "dmg", name = "STRONG BACK", say = "EVERYTHING YOU DO HITS {v} HARDER.", v = 0.10, unit = "%", to = ["hero", ["atk"], "x"]},
+	"S3": {on = "", kind = "def", name = "OILED COAT", say = "YOU TAKE {v} LESS DAMAGE.", v = 0.15, unit = "%", to = ["hero", ["armour"], "+"]},
+	"S4": {on = "E2", kind = "use", name = "SPARE TOOTH", say = "{v} MORE DASH BEFORE YOU RUN OUT.", v = 1.0, unit = "", to = ["hero", ["dash_extra"], "+"]},
+	"Q1": {on = "", kind = "use", name = "DEEPER THAN SIX", say = "THE CUT FLIES {v} FURTHER.", v = 4.0, unit = "m", to = ["Q", ["reach"], "+"]},
+	"Q2": {on = "R1", kind = "dmg", name = "NOTHING STAYS BURIED", say = "AT THE END OF ITS WAY THE CUT TURNS ROUND AND COMES BACK, FOR {v} OF THE DAMAGE.", v = 0.60, unit = "%", to = ["Q", ["back"], "+"]},
+	"W1": {on = "S2", kind = "dmg", name = "GOOD SOIL", say = "THE RIBS HIT {v} HARDER.", v = 0.30, unit = "%", to = ["W", ["dmg"], "x"]},
+	"W2": {on = "R2", kind = "def", name = "PICKET FENCE", say = "WHEN THE RIBS HIT ANYONE, YOU TAKE {v} LESS DAMAGE FOR 4 SECONDS.", v = 0.30, unit = "%", to = ["W", ["guard"], "+"]},
+	"E1": {on = "S1", kind = "life", name = "WARM HANDS", say = "A PUNCH THAT LANDS GIVES BACK {v} OF YOUR HEALTH. A COUNTER GIVES THREE TIMES THAT.", v = 0.05, unit = "%", to = ["E", ["heal"], "+"]},
+	"E2": {on = "V1", kind = "use", name = "LIGHT IN THE EYES", say = "WHOEVER YOU COUNTER STAYS ON THE GROUND {v} LONGER.", v = 0.50, unit = "%", to = ["hero", ["counter_time"], "+"]},
+	"R1": {on = "W1", kind = "dmg", name = "WET CLAY", say = "EVERY TURN AND THE LAST CUT HIT {v} HARDER.", v = 0.25, unit = "%", to = ["R", ["dmg", "end"], "x"]},
+	"R2": {on = "S3", kind = "def", name = "DUST IN THE AIR", say = "WHILE YOU TURN YOU TAKE {v} LESS DAMAGE.", v = 0.50, unit = "%", to = ["R", ["guard"], "+"]},
+	"F1": {on = "Q1", kind = "use", name = "STEADY HANDS", say = "THE YELLOW MARK IS {v} WIDER.", v = 0.50, unit = "%", to = ["F", ["tol"], "x"]},
+	"F2": {on = "Q2", kind = "dmg", name = "AFTERSHOCK", say = "A SECOND AFTER THE QUAKE THE GROUND BREAKS AGAIN, FOR {v} OF THE DAMAGE.", v = 0.40, unit = "%", to = ["F", ["again"], "+"]},
+	"V1": {on = "F1", kind = "use", name = "SHORT MOURNING", say = "WRATH FILLS {v} FASTER.", v = 0.30, unit = "%", to = ["hero", ["wrath"], "+"]},
+	"V2": {on = "E1", kind = "life", name = "THE WAKE", say = "BURYING THEM GIVES BACK {v} OF YOUR HEALTH.", v = 0.35, unit = "%", to = ["V", ["heal"], "+"]},
 }
 static var lit: Array = []   # what has been bought, in the order it was bought
 static var path := ""        # empty: never touches the disk (bots, tests)
@@ -85,7 +86,7 @@ static func reset() -> void:
 	lit = []
 	save()
 
-## Which skill it belongs to; "" for the spine.
+## Which skill it belongs to; "" for the four that are good for everything.
 static func skill(id: String) -> String:
 	return id[0] if id[0] != "S" else ""
 

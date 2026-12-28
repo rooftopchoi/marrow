@@ -5,6 +5,7 @@ A god died on top of the town. The town moved in. You dig graves, and this one i
 Godot 4.7.2. Built on Guttersaint: the same bones, a different world, and one level further down.
 
 ![The title](docs/title.jpg)
+![The gravedigger](docs/digger.jpg)
 ![A fight in Molar Square](docs/fight.jpg)
 ![The Left Hand](docs/boss.jpg)
 ![The Heart](docs/heart.jpg)
@@ -23,7 +24,9 @@ Open the folder in Godot and press F5, run `godot --path .`, or double-click `Pl
 | V | Last Rites, when wrath is full |
 | Space | Dash toward the pointer, two charges. For half a second nothing hurts you, not even LIGHTS OUT or THE GRIP |
 | 1 / 2 / 3 | Drink that bottle |
+| G | Open the chest, or go for the nearest thing on the floor |
 | I | Skill tree |
+| H | The Form: a better hammer. Once he has been paid |
 | Esc / M / F11 | Pause / mute / fullscreen |
 
 That is how it starts out. All of it except Esc can be changed under KEYS, on the title or the pause screen: click a line, then press a key or a mouse button.
@@ -31,7 +34,7 @@ A key that is taken is traded, so putting the Q skill on W puts the W skill on Q
 In the middle of a game, hold the left button on an icon of the bar and drag it onto another one: the two trade keys, and the fight goes on. That works for the skills, the dash and the bottles.
 The choice is kept in `keys.json`, next to the save.
 
-Rest the pointer on a skill, the dash or a bottle to read what it does: damage with what you are wearing, range, distance, cooldown, and on E how a counter works.
+Rest the pointer on a skill, the dash or a bottle to read what it does: damage with the hammer as it is now, range, distance, cooldown, and on E how a counter works.
 
 ## Breaking Ground
 Hold F. The digger leaps to the pointer, brings the hammer down and stays dug in while a bar fills above the skills.
@@ -46,8 +49,26 @@ SKIP THE LESSON goes straight there.
 
 ## The skill tree
 Ten points, sixteen upgrades: more damage, defence, health or use out of the skills he already has. Open it with I, the button at the bottom left, or the pause screen.
-Left click takes an upgrade, right click gives it back. Points can be moved at any time. What you have lit is listed in the tooltip of the skill and kept in `tree.json`, next to the save.
-How it looks is a first try and will change.
+
+![Open Wide](docs/tree.jpg)
+
+It is a mouth. Each corner of it is one row of teeth: damage, use, defence and survival, and the back ones have to wait for the ones in front.
+Left click fills a tooth with gold, right click pulls the filling again. Points can be moved at any time. What you have filled is listed in the tooltip of the skill and kept in `tree.json`, next to the save.
+
+## The chest and The Form
+A boss leaves a chest. Click it or press G. It pays gold, one Grave Salt and one Tooth Dust, more of it at greater depth, and all of that is picked up by walking over it. What you leave behind comes along anyway.
+
+![The Form](docs/form.jpg)
+
+Then press H, or the button above the skill tree: Form 9, request for a better hammer. Enclose a Grave Salt, tick Tooth Dust if you want better odds, and sign. The Left Hand taps a nail three times and stamps it.
+
+| To | +1 | +2 | +3 | +4 | +5 |
+|---|---|---|---|---|---|
+| Grave Salt alone | 100% | 80% | 65% | 50% | 40% |
+| with Tooth Dust | 100% | 100% | 98% | 75% | 60% |
+
+Up to +3 a refusal costs only what you enclosed. From +4 on it also puts the hammer back to +3. At +3 and +5 it looks different.
+Gold has nothing to buy yet: that needs a town.
 
 ## Two levels
 | Level | Rooms | Boss |
@@ -57,12 +78,12 @@ How it looks is a first try and will change.
 
 The Heart cannot move, so its fight is about where you stand:
 - Four arteries soak up most of what you do to it. Cut all four and it stops for six seconds.
-- Its beats run out over the floor as rings with one gap. You see the ring, gap and all, before it leaves. Stand in the gap, or dash through.
+- Its beats run out over the floor as rings with one gap. Before one leaves, the floor flashes red twice wherever it will hit. Stand where it stays dark, or dash through.
 - Its clots crawl home to heal it. Do not let them.
 - It coughs blue. Counter that and an artery tears out.
 - At 60% and 25% it races: six beats in a row, and the gap moves.
 
-When a boss falls a light opens. Walk into it: from the Jaw down to the Gullet, from the Fourth Chamber back to Rib Street.
+When a boss falls and its chest is open, a light shows the way on. Walk into it: from the Jaw down to the Gullet, from the Fourth Chamber back to Rib Street.
 Fall on the second level and you start again at the top of it, not in Rib Street.
 `godot --path . -- --room=3` starts there directly (rooms count from 0).
 
@@ -70,12 +91,12 @@ Fall on the second level and you start again at the top of it, not in Rib Street
 
 You carry the only light. Street lamps catch as you come near and stay lit, so the town uncovers itself where you have been.
 
-**Items are switched off for now**: no chests, no bag, no forge, no depths. The code and an older save stay as they are; `godot --path . -- --items` brings all of it back.
-With items on, a boss leaves a chest, G picks up the nearest loot, I opens the character panel, and gear, materials and the deepest depth are saved after every change.
-The save is `save.json` in the game's user folder (`%APPDATA%/Godot/app_userdata/Marrow` on Windows), separate from Guttersaint's.
-A save that cannot be read is kept as `save.json.broken-<time>`, and a new one is started.
+**There are no items except for enchanting.** Gold, Grave Salt and Tooth Dust are all a dungeon drops, as decided in `docs/gameDirection.md`. No gear, no bag, no forge.
+The old gear is put away, not deleted: `godot --path . -- --items` still starts the game with it, for development, and keeps its own save (`save.json`).
+Gold, materials and the plus of the hammer are kept in `purse.json`, in the game's user folder (`%APPDATA%/Godot/app_userdata/Marrow` on Windows), separate from Guttersaint's.
+A save that cannot be read is kept as `<name>.broken-<time>`, and a new one is started.
 
-Items, drop rates, recipes and enchant odds are all in `data/items.json`. See `docs/loot.md` for the design.
+What a chest pays and the odds of The Form are at the top of `scripts/items.gd`. The gear that is put away is in `data/items.json` and `docs/loot.md`.
 
 Every asset is generated in code at startup: models, textures, lettering, effects, sound and music.
 There are no imported art or audio files.

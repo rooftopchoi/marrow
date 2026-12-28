@@ -204,8 +204,6 @@ func _process(dt: float) -> void:
 			m.chest.nearest()
 		elif m.chest and m.chest.want == null and m.chest.t > linger and m.chest.drops.any(func(d): return d.landed):
 			m.chest.nearest()
-		elif m.way:
-			h.move_to(m.way.position)
 		elif m.chest and m.chest.way != Vector3.INF and m.chest.t > linger and m.chest.drops.is_empty():
 			h.move_to(m.chest.way)
 		return
@@ -480,22 +478,98 @@ func _stage() -> void:
 			await _wait(10)
 			get_viewport().get_texture().get_image().save_png("res://shots/%s_arms7.png" % tag)
 			continue
+		if s == "digger": # him in the gallery, turned round, and how he stands, runs and strikes
+			m.gallery(true)
+			while not is_instance_valid(m.gal_rig): await get_tree().process_frame
+			await _wait(20)
+			var g: Rig = m.gal_rig
+			G.hud.ann_t = 9.0
+			G.hud.visible = false
+			g.runs = "hero_run"
+			g.scale = Vector3.ONE * 1.25
+			var see := [["", PI * 1.25 - 0.35], ["", PI * 1.25 + 0.8], ["", PI * 0.25 + 0.5], ["", PI * 1.25 - 1.5], ["run", PI * 1.25 - 0.7], ["slash1", PI * 1.25 - 0.5], ["slash3", PI * 1.25 - 0.7], ["punch", PI * 1.25 - 0.4]]
+			for i in see.size():
+				m.gal_t = -99.0
+				if see[i][0] == "run":
+					for f in 40:
+						g.update(1.0 / 60.0, 1.0, 12.5)
+						g.rotation.y = see[i][1]
+						await get_tree().process_frame
+				elif see[i][0] != "":
+					g.play(see[i][0])
+				for f in 12 if see[i][0] != "run" else 1:
+					g.rotation.y = see[i][1]
+					await get_tree().process_frame
+				get_viewport().get_texture().get_image().save_png("res://shots/%s_digger%d.png" % [tag, i])
+			G.hud.visible = true
+			continue
 		if s == "tree": # the skill tree: untouched, half way, and spent, with the pointer on something
 			G.hud.ann_t = 9.0
 			await _wait(30)
 			get_viewport().get_texture().get_image().save_png("res://shots/%s_tree0.png" % tag)
 			G.tree.show_up()
-			var sets := [[[], ""], [["S1", "Q1", "W1", "Q2", "S2"], "E1"], [["S1", "S2", "S3", "S4", "Q1", "Q2", "E1", "F1", "F2", "R1"], "F2"], [["S1"], "V2"]]
+			await get_tree().create_timer(0.08, true, false, true).timeout # the mouth on its way
+			get_viewport().get_texture().get_image().save_png("res://shots/%s_treeo.png" % tag)
+			await get_tree().create_timer(0.5, true, false, true).timeout
+			var sets := [[[], ""], [["S1", "Q1", "S2", "W1", "R1"], "E1"], [["S2", "W1", "R1", "Q2", "F2", "Q1", "F1", "S3", "S1", "E1"], "F2"], [["S1"], "V2"], [["S2", "W1"], "Q2"]]
 			for i in sets.size():
 				Bones.take(sets[i][0])
 				h.recalc()
 				m.bots = G.tree.spot(sets[i][1]) if sets[i][1] != "" else Vector2(4, 4)
 				for f in 12: await get_tree().process_frame
 				get_viewport().get_texture().get_image().save_png("res://shots/%s_tree%d.png" % [tag, i + 1])
+			G.tree._learn("Q1") # a filling runs in, and out again
+			for i in 4:
+				await get_tree().create_timer(0.09, true, false, true).timeout
+				get_viewport().get_texture().get_image().save_png("res://shots/%s_treef%d.png" % [tag, i])
+			G.tree._forget("Q1")
+			await get_tree().create_timer(0.2, true, false, true).timeout
+			get_viewport().get_texture().get_image().save_png("res://shots/%s_treeg.png" % tag)
 			G.tree.close()
 			m.bots = Vector2.INF
 			Bones.take([])
 			h.recalc()
+			continue
+		if s in ["loot", "form"]: # the chest and what falls out of it; the sheet of paper that is paid with it
+			for e in G.foes: e.queue_free()
+			G.foes.clear()
+			m.wave_i = 99
+			m.wave_t = -99.0
+			G.hud.ann_t = 9.0
+			var snap := func(n: String) -> void:
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png("res://shots/%s_%s.png" % [tag, n])
+			if s == "loot":
+				h.position = Vector3(2.0, 0, 1.0)
+				h.goal = h.position
+				G.bag.pay(1)
+				m.drop_chest(Vector3(-0.6, 0, -1.0))
+				await _wait(60)
+				await snap.call("loot0")
+				m.chest.open()
+				for i in 4:
+					await _wait([22, 25, 40, 70][i])
+					await snap.call("loot%d" % (i + 1))
+				continue
+			G.bag._add({"gold": 312, "grave_salt": 9, "ash": 3})
+			G.bag.changed.emit()
+			await _wait(5)
+			await snap.call("form0")
+			for run_: Array in [["a", 1, 1], ["b", 4, 0], ["c", 4, 1]]: # from +1 and it works, from +4 and it does not, from +4 and it does
+				G.bag.weapon().plus = run_[1]
+				G.form.show_up()
+				await get_tree().create_timer(0.15, true, false, true).timeout
+				await snap.call("form%s0" % run_[0])
+				G.form.sign_it()
+				G.form.done = run_[2]
+				G.bag.weapon().plus = run_[1] + 1 if run_[2] else 3
+				var last := 0.0
+				for q: float in [0.4, 0.95, 2.0, 2.2, 2.45, 3.2]:
+					await get_tree().create_timer(q - last, true, false, true).timeout
+					last = q
+					await snap.call("form%s%d" % [run_[0], int(q * 10)])
+				G.form.close()
+			G.bag._fresh()
 			continue
 		if s in ["cut", "dash"]: # Q or the dash, with nobody in the way
 			for e in G.foes: e.queue_free()

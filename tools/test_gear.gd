@@ -18,6 +18,7 @@ func _init() -> void:
 	_crafting()
 	_enchant()
 	_chest()
+	_form()
 	_saves()
 	print("RESULT %s" % ("ALL PASS" if fails == 0 else "%d FAILED" % fails))
 	quit(mini(fails, 1))
@@ -233,6 +234,47 @@ func _chest() -> void:
 		_give(b, Items.of_kind("gear").filter(func(q): return q.get("recipe", {}).has(e.id))[0].id)
 		ok("owning the forged legendary counts as having its chase item", had and not b.lacks(e.id))
 	ok("nothing drops above its depth, even after a dry chest", early == 0)
+
+## Without gear: what a chest pays, and THE FORM.
+func _form() -> void:
+	var b := _bag()
+	ok("without Grave Salt nobody can ask", b.ask(false) == -1 and b.weapon_plus() == 0)
+	b.mats = {"grave_salt": 1}
+	ok("nor with Tooth Dust he has not got", b.ask(true) == -1 and b.count("grave_salt") == 1)
+	for dust: bool in [false, true]:
+		for p in Items.MAX_PLUS:
+			var won := 0
+			var wrong := 0
+			for i in 4000:
+				b.weapon().plus = p
+				b.mats = {"grave_salt": 1, "ash": 1}
+				var r := b.ask(dust)
+				won += r
+				if b.weapon_plus() != (p + 1 if r else mini(p, Items.FALL)) or b.count("grave_salt") != 0 or b.count("ash") != int(not dust): wrong += 1
+			var want := Items.form_odds(p, dust)
+			ok("+%d %s: %d%%, and it costs and ends where it should" % [p + 1, "with dust" if dust else "with salt", roundi(want * 100)], absf(won / 4000.0 - want) < 0.03 and wrong == 0, "%.1f%%, %d wrong" % [won / 40.0, wrong])
+	b.weapon().plus = Items.MAX_PLUS
+	b.mats = {"grave_salt": 1, "ash": 1}
+	ok("+%d is the end of it" % Items.MAX_PLUS, b.ask(true) == -1 and b.count("grave_salt") == 1)
+	for d in [1, 5, 12]:
+		var got := {}
+		for q: Dictionary in Items.wages(d, b.rng): got[q.id] = got.get(q.id, 0) + q.count
+		ok("depth %d pays gold, Grave Salt and Tooth Dust" % d, got.size() == 3 and got.gold >= 40 * d and got.gold <= 64 * d and got.grave_salt >= 1 and got.ash == got.grave_salt, str(got))
+	var other := {}
+	for d in range(1, 41):
+		for i in 50:
+			for q: Dictionary in Items.wages(d, b.rng):
+				if q.has("gear") or not q.id in ["gold", "grave_salt", "ash"]: other[str(q)] = true
+	ok("2000 chests hold nothing but gold and what enchanting takes", other.is_empty(), str(other.keys()))
+	for f in [TMP, TMP + ".tmp"]:
+		if FileAccess.file_exists(f): DirAccess.remove_absolute(f)
+	var a := Bag.new(TMP)
+	a.pay(1)
+	var kept := Bag.new(TMP)
+	ok("a game left before the chest is open loses nothing", a.owed.size() == 6 and kept.owed.is_empty() and kept.count("gold") >= 40 and kept.count("grave_salt") == 1)
+	kept.ask(false)
+	var later := Bag.new(TMP)
+	ok("the hammer and the gold are still there next time", later.weapon_plus() == 1 and later.count("gold") == kept.count("gold") and later.count("gold") > 0 and later.count("grave_salt") == 0)
 
 func _saves() -> void:
 	for f in [TMP, TMP + ".tmp"]:

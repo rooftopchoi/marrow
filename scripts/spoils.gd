@@ -91,9 +91,6 @@ func _draw() -> void:
 	if not _live():
 		return
 	var c: Chest = G.main.chest
-	if G.main.way:
-		var on: Array = G.main.below()
-		_tag(G.main.way.position + Vector3(0, 1.6, 0), on[0], on[1])
 	if c:
 		if c.ready_to_open():
 			_tag(c.position + Vector3(0, 1.9, 0), "CLICK TO OPEN")
@@ -106,7 +103,7 @@ func _draw() -> void:
 	if is_instance_valid(hover):
 		for g in tags:
 			if g[1] == hover: Look.tag(self, g[0], hover.title(), hover.col, true)
-	var y := size.y - 74 - log_.size() * 18 # bottom left, out of the loot's way
+	var y := size.y - (74 if G.gear else 104) - log_.size() * 18 # bottom left, out of the loot's way
 	for l in log_:
 		var a := clampf((SHOWN - l[3]) * 3.0, 0, 1)
 		var r := Rect2(12 - (1 - a) * 200, y, 14, 14)
@@ -114,9 +111,10 @@ func _draw() -> void:
 		Look.text(self, r.position + Vector2(20, 3), l[1] + ("  X%d" % l[2] if l[2] > 1 else ""), l_col(l))
 		y += 18
 	if log_.size():
-		Look.text(self, Vector2(12, y + 3), "[%s] EQUIP AND CRAFT" % Keys.called("bag"), Look.STRONG)
+		if G.gear:
+			Look.text(self, Vector2(12, y + 3), "[%s] EQUIP AND CRAFT" % Keys.called("bag"), Look.STRONG)
 	elif tags.size():
 		Look.text(self, Vector2(12, y + 3), "CLICK LOOT OR PRESS [%s]" % Keys.called("loot"), Look.DIM)
 
 func l_col(l: Array) -> Color:
-	return Items.RAR[l[0].r][1]
+	return Items.tint(l[0])

@@ -78,66 +78,193 @@ static func candle(k: Kit, p: Vector3, h: float, s := 1.0) -> void:
 	k.home()
 
 # ================================================================== the cast
-## THE GRAVEDIGGER: yellow oilskins, a hat like a lid, a greatsword, and a lantern for a fist.
+## A closed sheet round the Y axis, for cloth and brims that are not round: f(turn 0..1 from the front, row) gives a point, c(turn, row) its colour.
+## side: which way it looks. Vector3.ZERO: outwards.
+static func _wrap(k: Kit, n: int, rows: int, f: Callable, c: Callable, side := Vector3.ZERO, from := 0.0, to := 1.0) -> void:
+	for i in n:
+		var u := lerpf(from, to, float(i) / n)
+		var v := lerpf(from, to, float(i + 1) / n)
+		for j in rows - 1:
+			var a: Vector3 = f.call(u, j)
+			var b: Vector3 = f.call(v, j)
+			k.poly([a, b, f.call(v, j + 1), f.call(u, j + 1)], side if side != Vector3.ZERO else Vector3(a.x + b.x, 0.1, a.z + b.z), c.call((u + v) * 0.5, j))
+
+## The point this far round from the front, at this distance.
+static func _round(u: float, r: float, y: float, wide := 1.0) -> Vector3:
+	return Vector3(sin(TAU * u) * r * wide, y, -cos(TAU * u) * r)
+
+## THE GRAVEDIGGER: twenty years of holes, and it shows. Torn yellow oilskins over a back like a door, somebody's ribs strapped on for armour,
+## a skull on one shoulder and iron on the other, a jawbone for a face, a spade on his back, a hammer, and a lantern for a fist.
+const HIDE_ := Color("4a2a22")
+const MUD := Color("8f6212")
+const WRAP := [Color("d9c7a4"), Color("b39c72")]
+const GLOVE := Color("2a1d20")
 static func _hero() -> Dictionary:
 	var d := {}
-	var k := Kit.new()
+	var k := Kit.new() # what is left of the coat, open at the front
 	k.mat(YEL, 0, 1)
-	k.skirt(0.14, 0.24, -0.46, 0.44, YEL, YEL2, 6, 0.03, 36, 0.05)
-	d.hips = k.mesh(toon)
-	k = Kit.new() # oilskin coat
-	k.mat(YEL, 0, 1).rev([Vector2(0.25, -0.02), Vector2(0.29, 0.22), Vector2(0.33, 0.42), Vector2(0.25, 0.58), Vector2(0.12, 0.64)], 18, Kit.one(YEL))
-	k.mat(INK, 0, 1).at(Vector3(0, 0.05, 0)).hoop(0.265, 0.04, 20, 6)
-	k.mat(YEL2, 0, 1).home().rev([Vector2(0.17, 0.64), Vector2(0.36, 0.52), Vector2(0.45, 0.34), Vector2(0.41, 0.33)], 18, Kit.one(YEL2)) # shoulder cape
+	var hem := func(u: float) -> float: # long at the back, and no two strips alike
+		return -0.44 - 0.13 * sin(PI * u) - 0.12 * absf(sin(u * 23.0)) + 0.07 * sin(u * 61.0)
+	_wrap(k, 44, 5, func(u: float, j: int) -> Vector3:
+		var f := j / 4.0
+		var r := lerpf(0.29, 0.50, pow(f, 0.8)) + 0.045 * f * sin(u * TAU * 7.0)
+		return _round(u, r, lerpf(0.14, hem.call(u), f), 1.12), func(u: float, j: int) -> Color: return MUD if j == 3 else (YEL2 if j == 2 and sin(u * 47.0) > 0.35 else YEL), Vector3.ZERO, 0.055, 0.945)
+	k.mat(HIDE_, 0, 1).box(Vector3(0, -0.16, -0.27), Vector3(0.24, 0.42, 0.05), 0.02, Vector2(1.2, 1.0)) # apron
+	k.mat(Color("8a7650"), 0, 1) # a coil of rope on the left hip
+	for i in 3:
+		k.at(Vector3(-0.37 - 0.025 * i, -0.06, 0.02 + 0.02 * i), Vector3(6, 8, 84 + i * 5)).hoop(0.125 - 0.012 * i, 0.026, 16, 5)
+	k.home().mat(BONE, 0, 1).blob(Vector3(0.21, -0.10, -0.33), Vector3(0.080, 0.088, 0.080), 12, 8) # and somebody small on the right one
+	k.box(Vector3(0.21, -0.185, -0.345), Vector3(0.085, 0.045, 0.07), 0.01)
 	k.mat(INK, 0, 1)
-	for y: float in [0.16, 0.28]:
-		k.ball(Vector3(0.05, y, -0.30), 0.032, 8)
-	k.tube([Vector3(-0.24, 0.44, -0.24), Vector3(-0.02, 0.28, -0.33), Vector3(0.20, 0.08, -0.25)], [0.028, 0.028, 0.028], 6)
+	for s: float in [-1.0, 1.0]:
+		k.blob(Vector3(0.21 + s * 0.032, -0.095, -0.402), Vector3(0.022, 0.026, 0.016), 7, 5)
+	d.hips = k.mesh(toon)
+
+	k = Kit.new() # a barrel of a man
+	k.at(Vector3.ZERO, Vector3.ZERO, Vector3(1.20, 1, 1)).mat(YEL, 0, 1).rev([Vector2(0.27, -0.02), Vector2(0.30, 0.14), Vector2(0.365, 0.36), Vector2(0.33, 0.52), Vector2(0.16, 0.64)], 20, Kit.one(YEL))
+	k.mat(HIDE_, 0, 1).rev([Vector2(0.300, 0.00), Vector2(0.318, 0.02), Vector2(0.322, 0.11), Vector2(0.305, 0.13)], 20, Kit.one(HIDE_)) # belt
+	k.home().mat(IRON, 0, 1).box(Vector3(0, 0.065, -0.325), Vector3(0.17, 0.15, 0.05), 0.02)
+	k.mat(BONE, 0, 1).box(Vector3(0, 0.062, -0.352), Vector3(0.028, 0.10, 0.02), 0.0).box(Vector3(0, 0.082, -0.352), Vector3(0.080, 0.026, 0.02), 0.0)
+	k.mat(BONE, 0, 1).tube([Vector3(0, 0.47, -0.355), Vector3(0, 0.33, -0.395), Vector3(0, 0.18, -0.340)], [0.040, 0.036, 0.022], 7) # ribs, not his
+	for i in 4:
+		for s: float in [-1.0, 1.0]:
+			var pts := []
+			for q in 6:
+				var u: float = s * (0.012 + q * 0.040)
+				pts.append(_round(u, [0.385, 0.405, 0.400, 0.365][i], 0.475 - i * 0.082 - 0.010 * q * q * 0.35, 1.16))
+			k.tube(pts, [0.030, 0.031, 0.030, 0.027, 0.022, 0.010], 6)
+	_wrap(k, 40, 3, func(u: float, j: int) -> Vector3: # a mantle over the shoulders, torn along the edge
+		return _round(u, [0.17, 0.37, 0.455][j], [0.655, 0.545, 0.36 - 0.075 * absf(sin(u * 27.0)) + 0.03 * sin(u * 71.0)][j], 1.20), func(_u: float, j: int) -> Color: return YEL if j == 0 else YEL2, Vector3.ZERO, 0.165, 0.835)
+	_wrap(k, 26, 3, func(u: float, j: int) -> Vector3: # a collar that stands up round his neck
+		var back := pow(sin(PI * u), 0.6)
+		return _round(u, [0.185, 0.245, 0.315][j], [0.60, 0.68, 0.70 + 0.12 * back - 0.05 * absf(sin(u * 31.0))][j], 1.12), func(_u: float, j: int) -> Color: return HIDE_ if j == 0 else YEL2, Vector3.ZERO, 0.10, 0.90)
+	# right shoulder: whoever that was. He looks where the digger looks
+	k.at(Vector3(0.475, 0.565, -0.02), Vector3(-14, -24, -16))
+	k.mat(BONE, 0, 1).blob(Vector3(0, 0.03, 0.02), Vector3(0.175, 0.155, 0.195), 16, 11)
+	k.box(Vector3(0, -0.055, -0.135), Vector3(0.20, 0.085, 0.11), 0.02, Vector2(1.15, 1.0))
+	k.mat(BON2, 0, 1).box(Vector3(0, 0.055, -0.158), Vector3(0.25, 0.045, 0.05), 0.015)
+	k.mat(INK, 0, 1)
+	for s: float in [-1.0, 1.0]:
+		k.blob(Vector3(s * 0.070, 0.005, -0.168), Vector3(0.048, 0.045, 0.030), 9, 6)
+	k.box(Vector3(0, -0.035, -0.190), Vector3(0.026, 0.040, 0.02), 0.0)
+	for i in 4:
+		k.box(Vector3(-0.060 + i * 0.040, -0.080, -0.190), Vector3(0.009, 0.050, 0.012), 0.0)
+	k.mat(IRON, 0, 1)
+	for i in 3: # nailed on
+		k.horn(Vector3(0.03, 0.155 - i * 0.030, -0.06 + i * 0.095), Vector3(0.05, 0.22 - i * 0.02, -0.06 + i * 0.10), Vector3(0.10, 0.31 - i * 0.045, -0.05 + i * 0.11), 0.040, 7, 3)
+	# left shoulder: three plates of old iron
+	for i in 3:
+		k.at(Vector3(-0.415 - i * 0.055, 0.60 - i * 0.080, 0.0), Vector3(0, 0, 24 + i * 15))
+		k.mat([Color("6f6872"), Color("5b5560"), IRON][i], 0, 1).blob(Vector3.ZERO, Vector3(0.155 - i * 0.008, 0.110, 0.225 - i * 0.012), 14, 7, -0.05)
+		k.mat(BON2, 0, 1)
+		for s: float in [-1.0, 1.0]:
+			k.ball(Vector3(-0.09, 0.055, s * 0.125), 0.020, 7)
+	k.at(Vector3(-0.44, 0.66, 0.0), Vector3(0, 0, 22)).mat(Pal.STEEL, 0, 1).horn(Vector3(0, 0.02, 0), Vector3(-0.01, 0.10, 0), Vector3(-0.05, 0.21, 0), 0.050, 7, 3)
+	k.home().mat(HIDE_, 0, 1) # the strap that holds all of it, and the spade behind it
+	k.tube([Vector3(-0.34, 0.56, -0.20), Vector3(-0.10, 0.36, -0.43), Vector3(0.16, 0.16, -0.38), Vector3(0.34, 0.08, -0.14)], [0.034, 0.036, 0.036, 0.034], 6)
+	k.mat(WOOD, 0, 1).tube([Vector3(-0.30, 0.74, 0.40), Vector3(0.20, -0.14, 0.44)], [0.034, 0.034], 8)
+	k.tube([Vector3(-0.40, 0.70, 0.40), Vector3(-0.22, 0.80, 0.40)], [0.034, 0.034], 8)
+	k.at(Vector3(0.315, -0.34, 0.455), Vector3(4, 0, 29.6)).mat(Pal.STONEC, 0, 1).slab([Vector2(-0.125, 0.18), Vector2(0.125, 0.18), Vector2(0.135, -0.06), Vector2(0.075, -0.20), Vector2(0, -0.25), Vector2(-0.075, -0.20), Vector2(-0.135, -0.06)], 0.035)
+	k.mat(IRON, 0, 1).box(Vector3(0, 0.19, 0), Vector3(0.09, 0.16, 0.06), 0.01).box(Vector3(0, 0.02, 0.0), Vector3(0.030, 0.24, 0.055), 0.0)
+	k.home()
 	d.torso = k.mesh(toon)
-	k = Kit.new() # all shadow and two eyes, under a very large hat
-	k.mat(INK, 0, 1).orb(Vector3(0, 0.15, -0.02), Vector3(0.20, 0.21, 0.20), Kit.one(INK), 16, 10)
+
+	k = Kit.new() # the dark under the hat, two eyes that have had enough, and a jawbone strapped over the rest
+	k.mat(INK, 0, 1).orb(Vector3(0, 0.14, -0.02), Vector3(0.205, 0.215, 0.205), Kit.one(INK), 16, 10)
+	k.mat(HIDE_, 0, 1) # brows, down in the middle
+	for s: float in [-1.0, 1.0]:
+		k.at(Vector3(s * 0.090, 0.232, -0.222), Vector3(10, s * -20, s * 27)).box(Vector3.ZERO, Vector3(0.165, 0.044, 0.070), 0.015)
 	k.mat(Pal.CREAM, 0, 1, 1.0)
 	for s: float in [-1.0, 1.0]:
-		k.blob(Vector3(s * 0.075, 0.15, -0.215), Vector3(0.036, 0.055, 0.03), 8, 6)
-	k.at(Vector3(0, 0.25, 0), Vector3(7, 0, 4)).mat(YEL, 0, 1)
-	k.rev([Vector2(0.60, -0.09), Vector2(0.57, -0.03), Vector2(0.42, 0.02), Vector2(0.285, 0.05)], 26, func(_u: float, i: float) -> Color: return YEL2 if int(i) == 0 else YEL)
-	k.rev([Vector2(0.60, -0.09), Vector2(0.24, 0.0)], 26, Kit.one(YEL2))
-	k.mat(INK, 0, 1).rev([Vector2(0.292, 0.05), Vector2(0.285, 0.13)], 22, Kit.one(INK))
-	k.mat(YEL, 0, 1).rev([Vector2(0.278, 0.13), Vector2(0.26, 0.26), Vector2(0.17, 0.35), Vector2(0, 0.37)], 22, Kit.one(YEL))
+		k.at(Vector3(s * 0.090, 0.172, -0.218), Vector3(0, s * -22, s * 27)).blob(Vector3.ZERO, Vector3(0.070, 0.034, 0.030), 9, 6)
+	k.home().mat(INK, 0, 1)
+	_wrap(k, 14, 3, func(u: float, j: int) -> Vector3: return _round(u, [0.228, 0.243, 0.215][j], [0.095, 0.020, -0.075][j]), func(_u: float, _j: int) -> Color: return INK, Vector3.ZERO, -0.20, 0.20)
+	for i in 9: # clenched, with the corners pulled down
+		var u := (i - 4) * 0.040
+		var sag := absf(u) * absf(u) * 2.0
+		var a := rad_to_deg(-TAU * u)
+		k.mat(Pal.CREAM if i in [2, 6] else BONE, 0, 1)
+		var big := 1.35 if i in [2, 6] else 1.0
+		k.at(_round(u, 0.247, 0.070 - sag), Vector3(0, a, 0)).box(Vector3.ZERO, Vector3(0.049, 0.054 * big, 0.034), 0.008, Vector2(1.0, 1.0))
+		k.mat(BONE if i != 5 else YEL, 0, 1).at(_round(u, 0.243, 0.004 - sag), Vector3(0, a, 0)).box(Vector3.ZERO, Vector3(0.049, 0.054, 0.034), 0.008)
+	k.home().mat(BON2, 0, 1) # the bone itself
+	_wrap(k, 16, 4, func(u: float, j: int) -> Vector3:
+		var sag := u * u * 2.0
+		return _round(u, [0.236, 0.268, 0.252, 0.190][j], [-0.022, -0.045, -0.105, -0.125][j] - sag * (1.0 - j * 0.45) + absf(u) * 0.18 * (j / 3.0)), func(_u: float, j: int) -> Color: return BON2 if j < 2 else Color("a8926b"), Vector3.ZERO, -0.22, 0.22)
+	for s: float in [-1.0, 1.0]: # up to the ears, and an iron ring that holds it
+		k.mat(BON2, 0, 1).tube([_round(s * 0.215, 0.240, -0.085), _round(s * 0.250, 0.235, 0.05), _round(s * 0.265, 0.222, 0.17)], [0.045, 0.038, 0.030], 6)
+		k.mat(IRON, 0, 1).ball(_round(s * 0.262, 0.240, 0.10), 0.036, 8)
+	# the hat: turned up over the eyes, hanging at the back, and something has had a bite of it, so that one eye always shows
+	var brim := func(u: float) -> float:
+		var b := 1.0 - 0.27 * cos(TAU * u) + 0.030 * sin(u * TAU * 5.0 + 1.0)
+		var bitten := absf(u - 0.075) / 0.065
+		return 0.49 * b - (0.105 * sqrt(1.0 - bitten * bitten) * (0.80 + 0.20 * absf(cos(bitten * 5.0))) if bitten < 1.0 else 0.0)
+	var sag_ := func(u: float) -> float: return 0.125 * cos(TAU * u) - 0.050 - 0.030 * cos(TAU * u * 2.0) + 0.022 * sin(u * TAU * 5.0 + 0.4)
+	k.at(Vector3(0, 0.27, 0.01), Vector3(9, 0, 5))
+	_wrap(k, 40, 4, func(u: float, j: int) -> Vector3: return _round(u, lerpf(0.255, brim.call(u), [0.0, 0.5, 0.93, 1.0][j]), lerpf(0.045, sag_.call(u), [0.0, 0.30, 0.90, 1.0][j])), func(_u: float, j: int) -> Color: return YEL2 if j == 2 else YEL, Vector3.UP)
+	_wrap(k, 40, 2, func(u: float, j: int) -> Vector3: return _round(u, [brim.call(u), 0.21][j], [sag_.call(u) - 0.012, 0.0][j]), func(_u: float, _j: int) -> Color: return MUD, Vector3.DOWN)
+	k.mat(HIDE_, 0, 1).rev([Vector2(0.283, 0.040), Vector2(0.278, 0.125)], 22, Kit.one(HIDE_))
+	var crown := [Vector2(0.272, 0.125), Vector2(0.250, 0.26), Vector2(0.215, 0.345), Vector2(0.170, 0.372), Vector2(0.10, 0.320), Vector2(0, 0.300)] # and sat on, more than once
+	k.mat(YEL, 0, 1).rev(crown, 20, func(_u: float, i: float) -> Color: return YEL2 if int(i) > 2 else YEL)
+	k.mat(BONE, 0, 1) # teeth round the band
+	for i in 9:
+		var u := 0.20 + i * 0.075
+		var q := _round(u, 0.284, 0.120)
+		k.horn(q, q + Vector3(q.x * 0.06, -0.050, q.z * 0.06), q + Vector3(q.x * 0.02, -0.095, q.z * 0.02), 0.026, 6, 2)
+	k.mat(Pal.CREAM, 0, 1).tube([Vector3(-0.37, 0.115, -0.150), Vector3(0.36, 0.205, -0.165)], [0.032, 0.032], 8) # a bone, straight through it
+	for q: Vector3 in [Vector3(-0.39, 0.150, -0.150), Vector3(-0.40, 0.085, -0.150), Vector3(0.38, 0.240, -0.165), Vector3(0.39, 0.175, -0.165)]:
+		k.ball(q, 0.050, 9)
+	k.at(Vector3(0, 0.27, 0.01) + Vector3(0.10, 0.215, 0.235), Vector3(9 - 16, 24, 5)).mat(MUD, 0, 1).box(Vector3.ZERO, Vector3(0.16, 0.13, 0.03), 0.005) # mended
+	k.mat(INK, 0, 1)
+	for i in 3:
+		k.box(Vector3(-0.055 + i * 0.055, 0.066, 0.012), Vector3(0.012, 0.040, 0.02), 0.0).box(Vector3(-0.055 + i * 0.055, -0.066, 0.012), Vector3(0.012, 0.040, 0.02), 0.0)
 	k.home()
 	d.head = k.mesh(toon)
+
 	for s in 2:
-		k = Kit.new()
-		k.mat(YEL, 0, 1)
-		k.limb(0.38, 0.12, 0.12, 0.12, YEL, 12)
+		k = Kit.new() # sleeves rolled up over arms that have dug for twenty years
+		k.mat(YEL, 0, 1).rev([Vector2(0, 0.06), Vector2(0.135, 0.04), Vector2(0.170, -0.06), Vector2(0.172, -0.18), Vector2(0.150, -0.27)], 14, Kit.one(YEL))
+		k.mat(YEL2, 0, 1).rev([Vector2(0.150, -0.26), Vector2(0.182, -0.275), Vector2(0.185, -0.335), Vector2(0.140, -0.355)], 14, Kit.one(YEL2))
+		k.mat(HIDE_, 0, 1).ball(Vector3(0, -0.36, 0), 0.118, 12)
 		d["ar" if s else "al"] = k.mesh(toon)
-		k = Kit.new()
-		k.mat(YEL, 0, 1).rev([Vector2(0.05, 0.05), Vector2(0.115, 0.0), Vector2(0.125, -0.12), Vector2(0.16, -0.30), Vector2(0.13, -0.31)], 14, func(_u: float, i: float) -> Color: return YEL2 if int(i) > 1 else YEL)
-		k.mat(INK, 0, 1).ball(Vector3(0, -0.39, 0), 0.10, 12)
+		k = Kit.new() # bandages, a bracer with nails in it, and a glove
+		k.mat(WRAP[0], 0, 1).rev([Vector2(0.095, 0.05), Vector2(0.128, 0.01), Vector2(0.143, -0.05), Vector2(0.142, -0.11), Vector2(0.130, -0.17), Vector2(0.118, -0.22)], 14, func(_u: float, i: float) -> Color: return WRAP[int(i) % 2])
+		k.mat(IRON, 0, 1).rev([Vector2(0.118, -0.20), Vector2(0.146, -0.215), Vector2(0.138, -0.315), Vector2(0.110, -0.325)], 14, Kit.one(IRON))
+		k.mat(Pal.STEEL, 0, 1)
+		for i in 5:
+			var q := Vector3(cos(TAU * i / 5.0) * 0.140, -0.265, sin(TAU * i / 5.0) * 0.140)
+			k.horn(q, q * Vector3(1.22, 1, 1.22), q * Vector3(1.50, 1, 1.50) + Vector3(0, 0.012, 0), 0.026, 6, 2)
+		k.mat(GLOVE, 0, 1).blob(Vector3(0, -0.40, -0.005), Vector3(0.125, 0.115, 0.130), 12, 8)
+		k.mat(Color("6f6872"), 0, 1)
+		for i in 4: # knuckles
+			k.box(Vector3(-0.066 + i * 0.044, -0.455, -0.090), Vector3(0.038, 0.060, 0.050), 0.010)
 		if s == 0: # the counter hand carries the lantern
-			k.at(Vector3(0, -0.50, -0.02), Vector3(90, 0, 0))
-			k.mat(IRON, 0, 1).at(Vector3(0, -0.52, 0), Vector3(90, 0, 0)).hoop(0.10, 0.018, 14, 5)
-			k.at(Vector3(0, -0.98, 0)).mat(FLAME, 0, 1, 1.0).cyl(0.105, 0.06, 0.30, 10, 0.0)
-			k.mat(IRON, 0, 1).cyl(0.15, 0.0, 0.07, 10, 0.01)
-			k.lathe([Vector2(0.17, 0.29), Vector2(0.12, 0.37), Vector2(0.0, 0.41)], 10)
-			k.cyl(0.17, 0.27, 0.30, 10, 0.0)
+			k.mat(IRON, 0, 1).at(Vector3(0, -0.54, 0), Vector3(90, 0, 0)).hoop(0.10, 0.020, 14, 5)
+			k.at(Vector3(0, -1.00, 0)).mat(FLAME, 0, 1, 1.0).cyl(0.115, 0.06, 0.31, 10, 0.0)
+			k.mat(IRON, 0, 1).cyl(0.165, 0.0, 0.07, 10, 0.01)
+			k.lathe([Vector2(0.185, 0.30), Vector2(0.13, 0.39), Vector2(0.0, 0.43)], 10)
+			k.cyl(0.185, 0.28, 0.31, 10, 0.0)
 			for i in 4:
-				k.box(Vector3(cos(TAU * i / 4) * 0.115, 0.18, sin(TAU * i / 4) * 0.115), Vector3(0.028, 0.24, 0.028), 0.0)
+				k.box(Vector3(cos(TAU * i / 4) * 0.126, 0.18, sin(TAU * i / 4) * 0.126), Vector3(0.030, 0.25, 0.030), 0.0)
 			k.home()
 		d["fr" if s else "fl"] = k.mesh(toon)
 	k = Kit.new()
-	k.mat(Color("4a2a22"), 0, 1)
-	k.limb(0.46, 0.13, 0.13, 0.11, Color("4a2a22"), 12)
+	k.mat(HIDE_, 0, 1).limb(0.46, 0.165, 0.160, 0.130, HIDE_, 12)
+	k.mat(Color("5b5560"), 0, 1).blob(Vector3(0, -0.43, -0.095), Vector3(0.105, 0.110, 0.075), 10, 7) # iron on the knee
 	d.lr = k.mesh(toon)
 	d.ll = d.lr
-	k = Kit.new() # boots
-	k.mat(INK, 0, 1).rev([Vector2(0.06, 0.06), Vector2(0.15, 0.02), Vector2(0.125, -0.10), Vector2(0.115, -0.38)], 12, Kit.one(INK))
-	k.box(Vector3(0, -0.40, -0.07), Vector3(0.19, 0.14, 0.38), 0.03)
-	k.mat(IRON, 0, 1).box(Vector3(0, -0.465, -0.07), Vector3(0.21, 0.035, 0.40), 0.0)
+	k = Kit.new() # boots for standing in a hole
+	k.mat(GLOVE, 0, 1).rev([Vector2(0.06, 0.06), Vector2(0.175, 0.03), Vector2(0.155, -0.08), Vector2(0.135, -0.38)], 12, Kit.one(GLOVE))
+	k.mat(HIDE_, 0, 1).rev([Vector2(0.165, -0.02), Vector2(0.182, -0.03), Vector2(0.176, -0.09), Vector2(0.155, -0.10)], 12, Kit.one(HIDE_))
+	k.mat(BON2, 0, 1).slab([Vector2(-0.075, -0.10), Vector2(0.075, -0.10), Vector2(0.055, -0.33), Vector2(0, -0.37), Vector2(-0.055, -0.33)], 0.04)
+	k.at(Vector3(0, 0, -0.145)).mat(BONE, 0, 1).slab([Vector2(-0.080, -0.08), Vector2(0.080, -0.08), Vector2(0.056, -0.30), Vector2(0, -0.35), Vector2(-0.056, -0.30)], 0.05) # a shin in front of his shin
+	k.home().mat(GLOVE, 0, 1).box(Vector3(0, -0.40, -0.07), Vector3(0.225, 0.15, 0.40), 0.03)
+	k.mat(Color("6f6872"), 0, 1).box(Vector3(0, -0.395, -0.235), Vector3(0.235, 0.135, 0.13), 0.04)
+	k.mat(IRON, 0, 1).box(Vector3(0, -0.468, -0.07), Vector3(0.245, 0.038, 0.43), 0.0)
 	d.sr = k.mesh(toon)
 	d.sl = d.sr
 	d.w = hammer(0)
-	d.dims = {hip = 0.92, spine = 0.68, sh = 0.36, up = 0.36, fore = 0.42, thigh = 0.44, legx = 0.12, sy = 0.50}
+	d.dims = {hip = 0.92, spine = 0.66, sh = 0.43, up = 0.36, fore = 0.42, thigh = 0.44, legx = 0.145, sy = 0.50}
 	return d
 
 ## CANDLE-HEAD: townsfolk who stayed for the vigil.

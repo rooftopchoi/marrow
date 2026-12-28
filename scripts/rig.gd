@@ -6,7 +6,7 @@ const JOINTS := ["hips", "torso", "head", "ar", "fr", "w", "al", "fl", "lr", "sr
 const STEP := 14.0
 const POSES := {
 	# --- shared stances ("p" = hip offset)
-	"hero_idle": {p = Vector3(0, -0.05, 0), torso = Vector3(-7, 22, 0), head = Vector3(2, -20, 0), ar = Vector3(-18, 0, 20), fr = Vector3(16, 0, 0), w = Vector3(-154, 0, 0), al = Vector3(20, 0, -14), fl = Vector3(52, 0, 0), lr = Vector3(-14, 0, 8), sr = Vector3(-16, 0, 0), ll = Vector3(26, 0, -8), sl = Vector3(-34, 0, 0)},
+	"hero_idle": {p = Vector3(0, -0.09, 0), torso = Vector3(-15, 22, 0), head = Vector3(20, -20, 0), ar = Vector3(-12, 0, 24), fr = Vector3(18, 0, 0), w = Vector3(-154, 0, 0), al = Vector3(28, 0, -22), fl = Vector3(56, 0, 0), lr = Vector3(-16, 0, 13), sr = Vector3(-18, 0, 0), ll = Vector3(30, 0, -13), sl = Vector3(-40, 0, 0)},
 	"hero_run": {p = Vector3(0, -0.07, -0.03), torso = Vector3(-22, -12, 0), head = Vector3(16, 10, 0), ar = Vector3(40, 0, 20), fr = Vector3(112, 0, 0), w = Vector3(-213, 127, -35), al = Vector3(6, 0, -22), fl = Vector3(44, 0, 0)}, # the hammer over his right shoulder; the legs are not posed
 	"thug_idle": {p = Vector3(0, -0.10, 0), torso = Vector3(-38, 10, 0), head = Vector3(30, -8, 6), ar = Vector3(34, 0, 18), fr = Vector3(30, 0, 0), w = Vector3(-48, 0, 0), al = Vector3(48, 0, -12), fl = Vector3(40, 0, 0), lr = Vector3(22, 0, 6), sr = Vector3(-42, 0, 0), ll = Vector3(8, 0, -6), sl = Vector3(-38, 0, 0)},
 	"gunner_idle": {torso = Vector3(-6, -25, 0), head = Vector3(0, 22, 0), ar = Vector3(30, 10, 6), fr = Vector3(62, 0, 0), w = Vector3(-66, 24, 0), al = Vector3(48, -28, 0), fl = Vector3(50, 0, 0), lr = Vector3(-8, 0, 6), ll = Vector3(12, 0, -6), sl = Vector3(-10, 0, 0)},

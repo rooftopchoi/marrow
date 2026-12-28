@@ -23,7 +23,7 @@ float icon(int i, vec2 q) {
 		float d = 1e3;
 		for (int j = 0; j < 2; j++) {
 			vec2 e = j == 0 ? q : -q;
-			d = min(d, max(max(length(e) - 8.6, 7.0 - length(e - vec2(1.4, 3.2))), -e.y * 1.0 - e.x * 0.25 - 0.4 + 0.0) );
+			d = min(d, max(max(length(e) - 8.6, 6.2 - length(e - vec2(1.6, 3.4))), -e.y * 1.0 - e.x * 0.25 - 0.4 + 0.0) );
 		}
 		return d;
 	}

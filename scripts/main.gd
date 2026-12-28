@@ -21,6 +21,7 @@ const BOSS := {
 }
 const RAR := Items.RAR       # hud reads this
 const SAVE := "user://save.json"
+const PURSE := "user://purse.json"   # the same file without gear: gold, materials and how good the hammer is
 const KEYS := "user://keys.json"
 const BONES := "user://tree.json"
 const GROW := 1.8            # enemy health per depth
@@ -49,6 +50,8 @@ var over: Foe = null         # the foe under the pointer
 var prey: Foe = null         # the foe that was clicked: he walks up to it and swings
 var hold := ""               # what the walking button has been doing since it went down: "", "walk", "hunt" or "done"
 var swings := false          # the other button went down to swing, not to pick something up
+var waits := false           # that button is still down, but he was sent somewhere: he goes on swinging once he is there
+var press := Vector2.ZERO    # where on the screen the walking button went down
 var tale: Tale = null        # the opening, while it plays
 var lesson: Lesson = null    # outside, on the dummy; nothing comes until it is over
 var first := 0               # the room a new game begins in; --room=N without --bot, for trying things out
@@ -85,8 +88,7 @@ var rite_kills := 0          # foes that died to LAST RITES
 var dodges := 0              # hits a dash carried the hero through
 var mark := {}               # the counters above as they stood when this dungeon began
 var dun_best := 0.0
-var chest: Chest             # stands where the boss did, with items on
-var way: Way                 # and without them: the way out
+var chest: Chest             # stands where the boss did
 var post: ShaderMaterial      # hurt, flash, dark: a plain overlay
 var shock: ColorRect          # colours out of register, and three inks for Last Rites: visible only while they run
 var fl := 0.0
@@ -108,7 +110,7 @@ func _ready() -> void:
 	# bots get a bag of their own and never touch the player's save
 	var alone := Array(OS.get_cmdline_user_args()).any(func(a): return a.begins_with("--bot"))
 	G.gear = Array(OS.get_cmdline_user_args()).any(func(a): return a.get_slice("=", 0) in ["--items", "--rules", "--ui", "--chest", "--panel", "--gear", "--wear"])
-	G.bag = Bag.new("" if alone or not G.gear else SAVE) # without items this is only what he starts with, and it is never saved
+	G.bag = Bag.new("" if alone else (SAVE if G.gear else PURSE))
 	Keys.start("" if alone else KEYS)
 	Bones.start("" if alone else BONES)
 	Art.build()
@@ -174,8 +176,10 @@ func _ready() -> void:
 	over.add_child(G.spoils)
 	G.panel = CharPanel.new()
 	over.add_child(G.panel)
-	G.tree = BoneTree.new()
+	G.tree = TeethScreen.new()
 	over.add_child(G.tree)
+	G.form = FormScreen.new()
+	over.add_child(G.form)
 	G.binds = KeyScreen.new()
 	over.add_child(G.binds)
 	G.hero = Hero.new()
@@ -238,14 +242,11 @@ func load_room(i: int, instead := "") -> void: # instead: "title" or "yard", wit
 	if hold != "":
 		hold = "done"
 	if G.bag.deliver() > 0:
-		G.hud.toast("WHAT YOU LEFT IS IN YOUR BAG")
+		G.hud.toast("WHAT YOU LEFT IS IN YOUR BAG" if G.gear else "WHAT YOU LEFT CAME ALONG")
 	if chest:
 		chest.clear()
 		chest.queue_free()
 		chest = null
-	if way:
-		way.queue_free()
-		way = null
 	G.fx.clear()
 	if G.room:
 		G.room.queue_free()
@@ -442,19 +443,13 @@ func boss_down(e: Foe) -> void:
 		G.hud.announce("LAID TO REST", farewell)
 		G.sfx.play("level", -2.0))
 	var at := e.position
-	if not G.gear:
-		after(3.6, func() -> void: open_way(at))
-		return
-	G.bag.owe(G.bag.open_chest(depth, deeds())) # before the next depth unlocks
-	if room_i + 1 >= ROOMS.size():
-		G.bag.unlock(depth + 1)
+	if G.gear:
+		G.bag.owe(G.bag.open_chest(depth, deeds())) # before the next depth unlocks
+		if room_i + 1 >= ROOMS.size():
+			G.bag.unlock(depth + 1)
+	else:
+		G.bag.pay(depth)
 	after(2.3, func() -> void: drop_chest(at))
-
-func open_way(p: Vector3) -> void:
-	way = Way.new()
-	way.position = Chest.exit_for(G.flat(G.hero.position), G.flat(p))
-	add_child(way)
-	G.sfx.play("level", -8.0)
 
 func drop_chest(p: Vector3) -> void:
 	p = Vector3(clampf(p.x, -5.0, 5.0), 0, clampf(p.z, -5.0, 5.0))
@@ -576,7 +571,7 @@ func shoot(p: Vector3, v: Vector3, d: float) -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed:
 		var a := Keys.act(ev)
-		if a in ["bag", "mute", "full"] and (state == St.PLAY and not paused or ev.button_index > MOUSE_BUTTON_RIGHT): # these work anywhere, but not in place of a click on a button
+		if a in ["bag", "form", "mute", "full"] and (state == St.PLAY and not paused or ev.button_index > MOUSE_BUTTON_RIGHT): # these work anywhere, but not in place of a click on a button
 			_key(0, a)
 			return
 		match state:
@@ -609,6 +604,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 				if ev.button_index == MOUSE_BUTTON_LEFT and G.hud.badge.has_point(ev.position):
 					G.tree.show_up()
 					return
+				if ev.button_index == MOUSE_BUTTON_LEFT and G.hud.badge2.has_point(ev.position):
+					G.form.show_up()
+					return
 				_act(a, ev.position)
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		_key(ev.physical_keycode, Keys.act(ev))
@@ -625,6 +623,7 @@ func _act(a: String, p: Vector2) -> void:
 		"swing":
 			aim = ground_at(p)
 			swings = not (chest and chest.click(aim, p)) # loot does not mind which button
+			waits = false
 			if swings:
 				prey = null
 				G.hero.attack(aim)
@@ -650,8 +649,12 @@ func _key(k: int, a: String) -> void:
 		var w := get_window()
 		w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 	if G.busy():
-		if a == "bag" or k == KEY_ESCAPE:
-			(G.panel if G.panel.open else G.tree).close()
+		var top: Control = G.panel if G.panel.open else (G.form if G.form.open else G.tree)
+		if k == KEY_ESCAPE or a == ("form" if top == G.form else "bag"):
+			top.close()
+		return
+	if a == "form" and G.hud.knows_form() and not paused and fade_to == 0:
+		G.form.show_up()
 		return
 	if a == "bag" and state in [St.TITLE, St.PLAY, St.DEAD] and not paused and fade_to == 0:
 		(G.panel if G.gear else G.tree).show_up()
@@ -675,18 +678,24 @@ func _key(k: int, a: String) -> void:
 				return
 			_act(a, pointer())
 
-## The walking button went down. Loot first, then a foe, then the ground.
+## The walking button went down. Loot first, then a foe, then the ground. The newest order counts: it always ends the swinging,
+## and a click in the middle of swinging is a way out, so it never picks a foe.
 func order(p: Vector2) -> void:
 	aim = ground_at(p)
 	hold = "done"
 	if G.hud.tip.at(p) != "": # reading about a skill is not walking off the bottom of the screen
 		return
+	var out := swings or waits
+	waits = out
+	swings = false
 	prey = null
+	press = p
+	G.hero.enough()
 	if chest and chest.click(aim, p):
 		return
 	if chest:
 		chest.want = null
-	prey = foe_at(p)
+	prey = null if out else foe_at(p)
 	hold = "hunt" if prey else "walk"
 	if prey == null:
 		G.hero.move_to(aim)
@@ -741,10 +750,20 @@ func _held() -> void:
 		prey = over if over else _next(aim)
 		if prey == null:
 			hold = "walk"
+	elif hold == "hunt" and over != prey and at.distance_to(press) > 24.0 and G.flat(aim - prey.position).length() > prey.radius + 1.4: # the player has pulled the pointer away from it
+		prey = over
+		press = at
+		if prey == null:
+			hold = "walk"
+			h.enough()
 	if hold == "walk":
 		h.move_to(aim)
 	if not Keys.down("swing"):
 		swings = false
+		waits = false
+	elif waits and hold == "" and prey == null and not h.moving:
+		swings = true
+		waits = false
 	if swings: # swing where he stands
 		if hold != "hunt":
 			prey = null

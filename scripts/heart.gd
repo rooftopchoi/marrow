@@ -14,6 +14,8 @@ const FED := 0.20                       # of a blow, lost to each artery that st
 const STOP := 6.0                       # seconds it stays stopped
 const GAP := 0.40                       # half the gap in a ring, in radians; the same in ground.gdshader
 const WIDE := 0.95                      # how thick a ring is
+const REACH := 14.0                     # how far it goes
+const FLASH := 0.80                     # the part of the warning in which the floor flashes, twice
 const ARM := 0.55                       # half the width of a jet
 const HEAL := 0.025                     # of its health, per clot
 var veins: Array = []                   # the arteries that hold: [Foe]
@@ -162,14 +164,18 @@ func _choose(force := "") -> void:
 func _gap() -> float:
 	return G.yaw_of(G.hero.position - position) + randf_range(0.45, 1.25) * (1.0 if randf() < 0.5 else -1.0)
 
-## The ring drawn round the heart while it draws breath, with the gap already in it. That is all the warning there is.
+## While the heart draws breath: the ring round it, with the gap already in it, and the floor the ring is going to cross flashes red two times.
+## What stays dark is safe. That is all the warning there is: nothing points to it.
 func _arm(y: float, t: float) -> void:
 	var m: MeshInstance3D = G.fx.wave(position, y, t, false)
 	G.fx.wave_at(m, radius + WIDE, WIDE)
 	tele.append(m)
+	tele.append(G.fx.flood(position, y, t * FLASH, REACH))
+	for i in 2:
+		_at(i * t * FLASH * 0.5 + 0.01, func() -> void: G.sfx.play("beat", 5.0))
 
 func _send(y: float, sp: float) -> void:
-	var m: MeshInstance3D = G.fx.wave(position, y, 14.0 / sp)
+	var m: MeshInstance3D = G.fx.wave(position, y, REACH / sp)
 	waves.append([m, radius + WIDE, sp, y, false])
 	G.fx.wave_at(m, radius + WIDE, WIDE)
 	G.sfx.play("boom", -3.0)
@@ -309,7 +315,7 @@ func _roll(dt: float) -> void:
 	for i in range(waves.size() - 1, -1, -1):
 		var w: Array = waves[i]
 		w[1] += w[2] * dt
-		if w[1] > 14.0 or not is_instance_valid(w[0]):
+		if w[1] > REACH or not is_instance_valid(w[0]):
 			if is_instance_valid(w[0]): w[0].queue_free()
 			waves.remove_at(i)
 			continue

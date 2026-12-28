@@ -89,7 +89,7 @@ static func tab(ci: CanvasItem, r: Rect2, label: String, on: bool, hover: bool) 
 
 ## A square that can hold something. e is an item definition or {}.
 static func cell(ci: CanvasItem, r: Rect2, e: Dictionary, hover := false, picked := false, faint := false, empty := "") -> void:
-	var c: Color = Items.RAR[e.r][1] if e.size() else EDGE
+	var c: Color = Items.tint(e) if e.size() else EDGE
 	var back := Color("1c1016").lerp(c, 0.24 if not faint else 0.06) if e.size() else Color("170d12")
 	Plate.card(ci, r, LIT if hover else back, STRONG if picked else (c if e.size() and not faint else EDGE), 2.0 if picked else 1.1, 3.0)
 	if e.size():
@@ -156,6 +156,10 @@ static func icon(ci: CanvasItem, r: Rect2, what: String, c: Color) -> void:
 			f.call([Vector2(-1.1, -6), Vector2(1.1, -6), Vector2(1.1, 5), Vector2(-1.1, 5)], INK)
 			f.call([Vector2(-3.6, -3.4), Vector2(3.6, -3.4), Vector2(3.6, -1.2), Vector2(-3.6, -1.2)], INK)
 			f.call([Vector2(-5.6, 8), Vector2(-5.6, -2.6), Vector2(-3.8, -6), Vector2(-3.8, 8)], lit)
+		"coin":
+			for q: Array in [[Vector2(-3, 5), c], [Vector2(3.4, 2.4), lit], [Vector2(-1.6, -3.4), c]]:
+				dot.call(q[0], 4.6, q[1])
+				dot.call(q[0], 2.0, q[1])
 		"chase": # candle
 			g.call([Vector2(-7, 6), Vector2(7, 6), Vector2(5, 9.4), Vector2(-5, 9.4)], lit)
 			g.call([Vector2(-3, -1), Vector2(3, -2), Vector2(3.4, 6), Vector2(-3.4, 6)], c)

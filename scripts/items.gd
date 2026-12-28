@@ -12,6 +12,11 @@ const SOURCES := ["chest", "forge", "salvage", "both", "deed"]
 ## What a chase item's deed may ask for; Main.deeds() supplies the numbers.
 const DEEDS := ["counters", "staggers", "back_pct", "hits", "flasks", "time", "best", "kills", "rite_kills", "dodges"]
 const MAX_PLUS := 5
+## Without items a chest pays gold and what a try at THE FORM costs: one Grave Salt each time, and Tooth Dust to make it half again as likely.
+const FORM := [1.0, 0.80, 0.65, 0.50, 0.40]
+const DUST := 1.5
+const FALL := 3              # refused above this, the hammer goes back to it
+const GOLD := {"id": "gold", "name": "GOLD", "kind": "coin", "rarity": "common", "txt": "THE TOWN PAYS BY THE HOLE", "r": 0, "tint": Color("f2b417")}
 # main stat by slot, before rarity, roll and level
 const MAIN := {"blade": ["atk", 600.0], "gauntlets": ["atk", 250.0], "armour": ["hp", 350.0], "helm": ["hp", 150.0], "boots": ["hp", 100.0]}
 const BASE_ATK := 400.0
@@ -75,6 +80,11 @@ static func use(d: Dictionary) -> void:
 		for b in bad:
 			problems.append("%s: %s" % [it.get("id", "?"), b])
 	_check_tables()
+	defs["gold"] = GOLD
+
+## The colour of its name.
+static func tint(e: Dictionary) -> Color:
+	return e.get("tint", RAR[e.r][1])
 
 static func _check_item(it: Dictionary) -> PackedStringArray:
 	var bad: PackedStringArray = []
@@ -156,6 +166,19 @@ static func main_value(it: Dictionary) -> float:
 ## Highest level a drop can have at this depth; also the ceiling for raising levels.
 static func top_level(depth: int) -> int:
 	return LV_START + (depth - 1) * LV_DEPTH + LV_SPREAD + (RARITY.size() - 1) * 2
+
+static func form_odds(plus: int, dust: bool) -> float:
+	return 0.0 if plus >= MAX_PLUS else minf(1.0, FORM[plus] * (DUST if dust else 1.0))
+
+## What a chest holds while there is no gear, one entry for each thing that flies out of it.
+static func wages(depth: int, rng: RandomNumberGenerator) -> Array:
+	var n := 1 + clampi(depth / 5, 0, 3)
+	var out := []
+	for i in 4:
+		out.append({"id": "gold", "count": rng.randi_range(10, 16) * depth})
+	out.append({"id": "ash", "count": n})
+	out.append({"id": "grave_salt", "count": n})
+	return out
 
 ## Hero stats for a set of worn pieces. The only place gear turns into numbers.
 static func stats(worn: Array) -> Dictionary:
