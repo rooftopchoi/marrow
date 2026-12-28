@@ -6,7 +6,7 @@ uniform sampler2D noise_t : repeat_enable, filter_linear;
 uniform vec4 safe[2];                  // the candle rings while the lights are out: x, z, radius
 instance uniform vec4 tint = vec4(1.0);
 instance uniform float prog = 0.0;
-instance uniform int kind = 0; // 0 shock 1 crack 2 rings 3 tele-circle 4 tele-cone 5 tele-line 6 blot 7 facing 8 candle ring 9 tele-donut 10 gash 11 lights out 12 heartbeat 13 where a heartbeat is about to go
+instance uniform int kind = 0; // 0 shock 1 crack 2 rings 3 tele-circle 4 tele-cone 5 tele-line 6 blot 7 facing 8 candle ring 9 tele-donut 10 gash 11 lights out 12 heartbeat 13 the floor a heartbeat is going to cross
 instance uniform float arg = 0.0;
 const float GAP = 0.40;                // half the gap in a heartbeat, in radians. The same as Heart.GAP
 varying vec3 wp;
@@ -103,14 +103,13 @@ void fragment() {
 		c = mix(INK, c, in_);
 		a = max(a, rim * (1.0 - in_));
 	} else if (kind == 13) {
-		// the floor but the gap: solid red for a blink, then stripes, then nothing, and all of that a second time
-		float side = (abs(ang) - GAP) * r * m, out_ = (1.0 - r) * m, u = fract(prog * 2.0);
-		float d = min(side, out_);
-		float bite = max(teeth(r * m * 1.3, side, 0.95), teeth(ang / 6.2831853 * 90.0, out_, 0.8)), pen = ln(d - 0.12, 0.03, px) * (1.0 - bite);
-		float white = max(1.0 - smoothstep(0.12 - px, 0.12, d), bite);
-		float full = step(u, 0.13), hatch = step(0.5, fract((wp.x - wp.z) * 0.85));
-		a = smoothstep(-px, px, d) * step(u, 0.62) * max(max(white, pen), max(full, hatch));
-		c = mix(mix(RED, INK, pen), CREAM, white * (1.0 - pen));
+		// the floor but the gap, in one flat dark red, and still: stripes over a whole room are too much. The only edge drawn is the gap's.
+		// arg: this far the ring has been, and wiped it away
+		float side = (abs(ang) - GAP) * r * m;
+		float bite = teeth(r * m * 1.8, side, 0.42), pen = ln(side - 0.09, 0.022, px) * (1.0 - bite);
+		float white = max(1.0 - smoothstep(0.09 - px, 0.09, side), bite);
+		a = smoothstep(-px, px, side) * step(arg, r) * step(r, 1.0) * max(max(white, pen), 0.56);
+		c = mix(mix(RED * 0.24, INK, pen), CREAM, white * (1.0 - pen));
 	} else if (kind == 11) {
 		// the god's nerves, once nobody is looking: red veins over everything the candles do not reach
 		float far = 1e3;

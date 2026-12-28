@@ -88,15 +88,38 @@ func _ready() -> void:
 	b._choose("beat")
 	await _wait(0.1)
 	var ring: MeshInstance3D = b.tele[0]
-	var flood: MeshInstance3D = b.tele[1]
-	ok("before the beat leaves the floor it will cross lights up", b.waves.is_empty() and b.tele.size() == 2 and flood.get_instance_shader_parameter("kind") == 13 and is_equal_approx(flood.scale.x, Heart.REACH))
-	ok("all of it but the gap in the ring", is_equal_approx(flood.rotation.y, ring.rotation.y) and flood.position.distance_to(ring.position) < 0.1)
-	await _wait(0.4)
-	ok("still nothing has left", b.waves.is_empty() and is_instance_valid(flood))
-	await _wait(0.35)
-	ok("the last flash is over before the ring comes", not is_instance_valid(flood) and is_instance_valid(ring) and b.waves.is_empty())
-	await _wait(0.35)
-	ok("then it leaves, through the same gap", b.waves.size() == 1 and absf(angle_difference(b.waves[0][3], b.waves[0][0].rotation.y)) < 0.01)
+	var mark: MeshInstance3D = b.tele[1]
+	var gap: float = mark.rotation.y
+	ok("before a beat leaves, the floor it will cross is marked", b.waves.is_empty() and b.tele.size() == 2 and mark.get_instance_shader_parameter("kind") == 13 and is_equal_approx(mark.scale.x, Heart.REACH))
+	ok("all of it but the gap in the ring", is_equal_approx(gap, ring.rotation.y) and mark.position.distance_to(ring.position) < 0.1)
+	var t1: float = G.fx.now - 0.1
+	var calm := true
+	while b.waves.is_empty() and G.fx.now - t1 < 4.0:
+		calm = calm and is_instance_valid(mark) and mark.visible and mark.rotation.y == gap and is_equal_approx(mark.get_instance_shader_parameter("arg"), (b.radius + Heart.WIDE) / Heart.REACH)
+		await get_tree().process_frame
+	ok("the mark stays as it is until the ring leaves", calm)
+	ok("and that gives him nearly two seconds", absf(G.fx.now - t1 - Heart.WARN) < 0.1 and Heart.WARN >= 1.5 and Heart.WARN2 >= 1.5, "%.2f s" % (G.fx.now - t1))
+	ok("then it leaves, through the same gap", b.waves.size() == 1 and absf(angle_difference(b.waves[0][3], gap)) < 0.01 and b.tele.is_empty())
+	await _wait(0.8)
+	ok("and wipes the mark away as it goes", is_instance_valid(mark) and absf(mark.get_instance_shader_parameter("arg") * Heart.REACH - b.waves[0][1]) < Heart.WIDE)
+	await _wait(1.2)
+	ok("nothing is left of either", b.waves.is_empty() and not is_instance_valid(mark))
+
+	# he can walk there from anywhere, without a dash, also when it is worried
+	for r: float in [3.0, 6.0, 9.0]:
+		var hurt := 0
+		for q: bool in [false, true]:
+			for i in 3:
+				_still()
+				b.phase2 = q
+				_stand(i * 2.0, r)
+				b._choose("beat")
+				await _wait(0.35) # he has to see it first
+				h.move_to(_spot(b.tele[1].rotation.y, r))
+				while b.waves.size() + b.tele.size() > 0: await get_tree().process_frame
+				hurt += int(h.hp < h.max_hp)
+		ok("%d metres away he can walk to the gap in time" % r, hurt == 0, "hit %d of 6 times" % hurt)
+	b.phase2 = false
 	_still()
 	_stand(0.0, 6.0)
 	b._choose("beat")
@@ -184,10 +207,13 @@ func _ready() -> void:
 	ok("at 60% it races", b.act == "race" and b.races == [0.25])
 	var seen := {}
 	var t0: float = G.fx.now
-	while G.fx.now - t0 < 8.0:
+	var both := 0
+	while G.fx.now - t0 < 11.0:
 		for w in b.waves: seen[w[0].get_instance_id()] = true
+		both = maxi(both, b.waves.size() + (1 if b.act == "race" and b.tele.size() else 0))
 		await get_tree().process_frame
-	ok("six beats", seen.size() == 6, str(seen.size()))
+	ok("three beats", seen.size() == Heart.RACE, str(seen.size()))
+	ok("never a warning while a ring is still running, and never two rings", both == 1, str(both))
 
 	# the end
 	_still()

@@ -243,8 +243,8 @@ func _fight_heart(h: Hero, e: Heart) -> void:
 				m.aim = e.position
 				h.dash(m.aim)
 				return
-	if e.act == "race" and e.waves.size() + e.tele.size() > 0: # walk with the gap
-		var next: float = e.waves[-1][3] if e.waves.size() else G.yaw_of(v)
+	if e.act in ["beat", "race"] and e.waves.size() + e.tele.size() > 0: # walk to the gap, and stay there until the ring is past
+		var next: float = e.waves[-1][3] if e.waves.size() else e.tele[0].rotation.y
 		h.move_to(on.call(next, clampf(d, 3.2, 5.0)))
 		if absf(angle_difference(G.yaw_of(v), next)) > 0.25:
 			return

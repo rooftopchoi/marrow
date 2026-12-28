@@ -3,11 +3,12 @@ extends Foe
 ## THE HEART, the boss of the second level. It cannot walk, so everything here is about where you stand and when.
 ##  - Four arteries feed it. While they hold, most of a blow is lost on it; cut all four and it stops, open to anything.
 ##    It starts again, and they grow back.
-##  - Every other thing it does is a beat: a ring that runs out over the floor with one gap in it. The ring is
-##    shown, gap and all, before it leaves. Stand in the gap, or dash through the ring.
+##  - Every other thing it does is a beat: a ring that runs out over the floor with one gap in it. Before it leaves, the
+##    floor it is going to cross is marked, and stays marked. One warning, one ring, and nothing else until that ring is
+##    gone. Stand in the gap, or dash through the ring.
 ##  - In between: a cough (blue: counter it, and an artery tears), jets, clots that crawl home to heal it, and, once it
 ##    is worried, two jets that go round like the hands of a clock.
-##  - At 60% and 25% it races: six beats in a row, the gap moving on a little each time.
+##  - At 60% and 25% it races: three beats in a row, the gap moving on each time.
 const SEAT := Vector3(-1.0, 0, -1.0)    # where it hangs. The room is built round this
 const ROOTS := 5.7                      # metres from the heart to where an artery goes into the ground
 const FED := 0.20                       # of a blow, lost to each artery that still holds
@@ -15,11 +16,14 @@ const STOP := 6.0                       # seconds it stays stopped
 const GAP := 0.40                       # half the gap in a ring, in radians; the same in ground.gdshader
 const WIDE := 0.95                      # how thick a ring is
 const REACH := 14.0                     # how far it goes
-const FLASH := 0.80                     # the part of the warning in which the floor flashes, twice
+const RUN := 7.0                        # metres a second
+const WARN := 1.8                       # seconds to find the gap, before the ring leaves
+const WARN2 := 1.5                      # the same once it is worried, and when it races
+const RACE := 3                         # beats in a race
 const ARM := 0.55                       # half the width of a jet
 const HEAL := 0.025                     # of its health, per clot
 var veins: Array = []                   # the arteries that hold: [Foe]
-var waves: Array = []                   # [node, radius, speed, gap yaw, has hit]
+var waves: Array = []                   # [node, radius, speed, gap yaw, has hit, the mark on the floor or null]
 var arms: Array = []                    # the clock hands: two nodes
 var arm_t := 0.0                        # how long they still turn
 var arm_yaw := 0.0
@@ -164,53 +168,52 @@ func _choose(force := "") -> void:
 func _gap() -> float:
 	return G.yaw_of(G.hero.position - position) + randf_range(0.45, 1.25) * (1.0 if randf() < 0.5 else -1.0)
 
-## While the heart draws breath: the ring round it, with the gap already in it, and the floor the ring is going to cross flashes red two times.
-## What stays dark is safe. That is all the warning there is: nothing points to it.
-func _arm(y: float, t: float) -> void:
-	var m: MeshInstance3D = G.fx.wave(position, y, t, false)
-	G.fx.wave_at(m, radius + WIDE, WIDE)
-	tele.append(m)
-	tele.append(G.fx.flood(position, y, t * FLASH, REACH))
-	for i in 2:
-		_at(i * t * FLASH * 0.5 + 0.01, func() -> void: G.sfx.play("beat", 5.0))
+## How long one beat takes, from the first sign of it until its ring has run out, and a breath after that.
+func _long(warn: float) -> float:
+	return warn + (REACH - radius - WIDE) / RUN + 0.25
 
-func _send(y: float, sp: float) -> void:
+## One beat, `t` seconds from now. While the heart draws breath, the ring waits round it, filling up, and the floor it is going to
+## cross is marked: all of it but the gap. The mark does not move or blink. The ring wipes it away as it goes over it.
+func _pulse(t: float, y: float, warn: float) -> void:
+	_at(t, func() -> void:
+		var m: MeshInstance3D = G.fx.wave(position, y, warn, false)
+		G.fx.wave_at(m, radius + WIDE, WIDE)
+		var mark: MeshInstance3D = G.fx.flood(position, y, _long(warn) + 1.0, REACH)
+		mark.set_instance_shader_parameter("arg", (radius + WIDE) / REACH) # it starts where the ring ends
+		tele.append_array([m, mark])
+		rig.play("swell", 0.80 / warn) # its breath is at its deepest when the ring leaves
+		G.sfx.play("beat", 5.0)
+		_at(warn, func() -> void:
+			for q: Variant in tele:
+				if is_instance_valid(q) and q != mark: q.queue_free()
+			tele.clear()
+			_send(y, RUN, mark)))
+
+func _send(y: float, sp: float, mark: MeshInstance3D = null) -> void:
 	var m: MeshInstance3D = G.fx.wave(position, y, REACH / sp)
-	waves.append([m, radius + WIDE, sp, y, false])
+	waves.append([m, radius + WIDE, sp, y, false, mark])
 	G.fx.wave_at(m, radius + WIDE, WIDE)
 	G.sfx.play("boom", -3.0)
 	G.main.shake(0.3)
 	G.fx.dust(position, 8, 1.2)
 
 func _beat() -> void:
-	var n := 2 if phase2 else 1
-	_begin("beat", "swell", 1.0 + 0.75 * n)
-	var y := _gap()
-	for i in n:
-		var g := y + i * (0.9 if randf() < 0.5 else -0.9)
-		_at(i * 0.75, func() -> void: _arm(g, 0.95))
-		_at(0.95 + i * 0.75, func() -> void:
-			if i < n - 1: rig.play("swell", 1.3)
-			_send(g, 6.0))
+	var warn := WARN2 if phase2 else WARN
+	_begin("beat", "swell", _long(warn), 0.80 / warn)
+	_pulse(0.0, _gap(), warn)
 
-## Six beats, one hard on the heels of the other. The gap walks round; walk with it.
+## Three beats, one after the other. The gap walks round; walk with it.
 func _race() -> void:
 	_clear()
-	var n := 6
-	racing = n
-	_begin("race", "swell", 1.7 + n * 0.80)
-	G.hud.announce("IT RACES", "SIX BEATS, NO REST", true)
+	_begin("race", "swell", 0.3 + RACE * _long(WARN2))
+	racing = RACE
+	G.hud.announce("IT RACES", "THREE BEATS, NO REST", true)
 	G.sfx.play("bell", 0.0)
 	var y := G.yaw_of(G.hero.position - position)
 	var way := 1.0 if randf() < 0.5 else -1.0
-	for i in n:
-		var g := y + way * i * 0.62
-		_at(0.45 + i * 0.80, func() -> void:
-			_arm(g, 1.0)
-			rig.play("swell", 1.2))
-		_at(1.45 + i * 0.80, func() -> void:
-			racing -= 1
-			_send(g, 5.4))
+	for i in RACE:
+		_pulse(0.3 + i * _long(WARN2), y + way * (0.5 + i * 0.9), WARN2)
+		_at(0.3 + (i + 1) * _long(WARN2) - 0.05, func() -> void: racing -= 1)
 
 ## Blue. It takes a breath, looking at you, and everything in front of it gets coughed on.
 func _cough() -> void:
@@ -316,20 +319,25 @@ func _roll(dt: float) -> void:
 		var w: Array = waves[i]
 		w[1] += w[2] * dt
 		if w[1] > REACH or not is_instance_valid(w[0]):
-			if is_instance_valid(w[0]): w[0].queue_free()
+			_wipe(w)
 			waves.remove_at(i)
 			continue
 		G.fx.wave_at(w[0], w[1], WIDE)
+		if is_instance_valid(w[5]): w[5].set_instance_shader_parameter("arg", (w[1] - WIDE * 0.5) / REACH)
 		var v := G.flat(G.hero.position - position)
 		if w[4] or absf(v.length() - w[1] + WIDE * 0.5) > WIDE * 0.5 + G.hero.radius * 0.4:
 			continue
 		if absf(angle_difference(G.yaw_of(v), w[3])) > GAP and G.hero.wound(dmg * 0.9, position):
 			w[4] = true
 
+func _wipe(w: Array) -> void:
+	for m: Variant in [w[0], w[5]]:
+		if is_instance_valid(m): m.queue_free()
+
 ## Everything it has in the air comes down with it.
 func _clear() -> void:
 	for w in waves:
-		if is_instance_valid(w[0]): w[0].queue_free()
+		_wipe(w)
 	waves.clear()
 	_still_arms()
 	racing = 0

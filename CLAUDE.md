@@ -81,7 +81,7 @@ Rooms: 0 Rib Street, 1 Molar Square, 2 the Jaw (boss), 3 the Gullet, 4 the Fourt
 - Aim with `G.main.pointer()`, never the mouse itself: bots and tests put their own pointer there.
 - Delay gameplay with `G.main.after()`, not timers, so hit-stop and slow-mo apply.
 - Boss attacks: `_begin()`, then `_tele()` to draw the danger zone, then `_at()` for the hit. `_at` is cancelled by a counter or stagger.
-- The gap in a beat of the Heart is only a gap. No arrows and no lines that say where to go: the player asked for them to be taken out. What is dangerous is shown instead: before the ring leaves, the whole floor except the gap flashes red twice (`Fx.flood`, `FLASH` in `heart.gd`).
+- The gap in a beat of the Heart is only a gap. No arrows and no lines that say where to go: the player asked for them to be taken out. What is dangerous is shown instead: the whole floor except the gap turns one flat dark red (`Fx.flood`), holds still for `WARN` seconds, and the ring wipes it away. No flashing, no stripes over the whole room, never a second warning or ring before the first is gone: the player found all of that unclear.
 - A right click always gets him out of swinging, also with the left button still down (`Main.order`, `waits`, `Hero.tail`). It never picks the next foe by accident.
 - A dash protects for `DASH.safe` seconds against everything, also LIGHTS OUT and THE GRIP; the protection of a skill does not hold against those two. While it lasts he is pale (`_untouched`).
 - A skill's numbers go in `Hero.SK`, not in its code: the tooltip reads them from there.

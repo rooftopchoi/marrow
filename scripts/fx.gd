@@ -319,7 +319,7 @@ func wave(pos: Vector3, gap: float, life: float, gone := true) -> MeshInstance3D
 	m.set_instance_shader_parameter("tint", Vector4(1, 1, 1, 1.0 if gone else 0.0))
 	return m
 
-## Everywhere a heartbeat is about to go, and not the gap. It flashes twice in this time.
+## Everywhere a heartbeat is about to go, and not the gap. It stays as it is until the ring has gone over it: arg is how far that is.
 func flood(pos: Vector3, gap: float, life: float, r: float) -> MeshInstance3D:
 	return ground(13, pos, r, Pal.DANGER, life, gap)
 

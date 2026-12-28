@@ -83,10 +83,10 @@ Gold has nothing to buy yet: that needs a town.
 
 The Heart cannot move, so its fight is about where you stand:
 - Four arteries soak up most of what you do to it. Cut all four and it stops for six seconds.
-- Its beats run out over the floor as rings with one gap. Before one leaves, the floor flashes red twice wherever it will hit. Stand where it stays dark, or dash through.
+- Its beats run out over the floor as rings with one gap. Before one leaves, the floor turns red wherever it will hit, and stays red for nearly two seconds. Walk to where it is not red, or dash through the ring. There is never more than one at a time.
 - Its clots crawl home to heal it. Do not let them.
 - It coughs blue. Counter that and an artery tears out.
-- At 60% and 25% it races: six beats in a row, and the gap moves.
+- At 60% and 25% it races: three beats in a row, and the gap moves.
 
 When a boss falls and its chest is open, a light shows the way on. Walk into it: from the Jaw down to the Gullet, from the Fourth Chamber back to Rib Street.
 Fall on the second level and you start again at the top of it, not in Rib Street.
