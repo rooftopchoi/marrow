@@ -877,6 +877,79 @@ static func _stub(k: Kit, from: Transform3D, p: Vector3, d: Vector3, h: float) -
 	k.mat(WAX, 0, 1).cyl(0.058, -0.04, h, 8, 0.01)
 	_fire(k, from, p + d.normalized() * h, d, 0.65)
 
+# ================================================================== people who mean no harm. In one piece: they only breathe, see Town
+## MOTHER GUMS, who keeps the shop. Everything she had went to the town, teeth first.
+static func keeper() -> Mesh:
+	return _once("keeper", func() -> Mesh:
+		var k := Kit.new()
+		var shawl: Color = Pal.CLOTH[2]
+		var skin := Color("dcae8c")
+		k.mat(shawl, 0, 1).skirt(1.30, 0.34, 0.0, 0.72, shawl, shawl.darkened(0.25), 9, 0.0, 36, 0.05)
+		k.rev([Vector2(0.74, 0.55), Vector2(0.70, 0.92), Vector2(0.52, 1.26), Vector2(0.24, 1.42)], 18, Kit.one(shawl.lightened(0.10)))
+		k.mat(Pal.WAX, 0, 1).box(Vector3(0, 0.52, -0.62), Vector3(0.62, 0.74, 0.10), 0.02)                              # apron
+		for i in 4:                                                                                                  # what she sews on her shawl
+			k.mat(BONE, 0, 1).horn(Vector3(-0.42 + i * 0.28, 1.06 - absf(i - 1.5) * 0.05, -0.50), Vector3(-0.42 + i * 0.28, 0.98, -0.60), Vector3(-0.42 + i * 0.28, 0.86, -0.60), 0.05, 6, 3)
+		k.mat(skin, 0, 1).blob(Vector3(0, 1.72, -0.06), Vector3(0.44, 0.40, 0.40), 18, 12)
+		k.blob(Vector3(0, 1.56, -0.20), Vector3(0.36, 0.24, 0.32), 16, 10)                                            # all jaw
+		k.blob(Vector3(0, 1.74, -0.48), Vector3(0.11, 0.12, 0.14), 10, 7)                                             # and nose
+		k.mat(Color("8f3c3a"), 0, 1).tube([Vector3(-0.27, 1.60, -0.40), Vector3(-0.14, 1.50, -0.50), Vector3(0, 1.47, -0.53), Vector3(0.14, 1.50, -0.50), Vector3(0.27, 1.60, -0.40)], [0.025, 0.055, 0.065, 0.055, 0.025], 7) # not a tooth in it
+		for s: float in [-1.0, 1.0]:                                                                                 # spectacles
+			k.at(Vector3(s * 0.175, 1.86, -0.40), Vector3(-80, 0, s * 6)).mat(INK, 0, 1).cyl(0.155, -0.02, 0.03, 16, 0.0)
+			k.mat(FLAME, 0, 1, 1.0).cyl(0.115, 0.0, 0.045, 14, 0.0)
+			k.mat(INK, 0, 1).cyl(0.04, 0.0, 0.06, 8, 0.0)
+			k.home()
+		k.mat(Pal.CLOTH[0], 0, 1).blob(Vector3(0, 1.94, 0.10), Vector3(0.47, 0.32, 0.42), 18, 10)                      # headscarf, and the knot of it
+		k.horn(Vector3(0.10, 1.80, 0.44), Vector3(0.20, 1.62, 0.60), Vector3(0.16, 1.38, 0.62), 0.09, 6, 4)
+		k.horn(Vector3(-0.10, 1.80, 0.44), Vector3(-0.24, 1.66, 0.58), Vector3(-0.28, 1.46, 0.58), 0.09, 6, 4)
+		for s: float in [-1.0, 1.0]:                                                                                 # sleeves, and hands on the counter
+			k.mat(shawl.darkened(0.12), 0, 1).tube([Vector3(s * 0.46, 1.18, -0.06), Vector3(s * 0.72, 0.98, -0.34), Vector3(s * 0.56, 1.04, -0.72)], [0.17, 0.17, 0.13], 9)
+			k.mat(skin, 0, 1).blob(Vector3(s * 0.52, 1.08, -0.88), Vector3(0.12, 0.09, 0.16), 10, 6)
+		return Kit.smooth(k.mesh(toon), 50.0))
+
+## Whoever else is left. v: 0 a long man with a hat, 1 a woman with a candle, 2 a small one with a big coat.
+static func townsman(v: int) -> Mesh:
+	return _once("town%d" % v, func() -> Mesh:
+		var k := Kit.new()
+		var c: Color = [Pal.CLOTH[1], Pal.CLOTH[0], Pal.CLOTH[3]][v]
+		var skin: Color = [Color("c99d7d"), Color("dcae8c"), Color("e4bd9b")][v]
+		var h: float = [1.62, 1.30, 0.92][v]                                                                       # where the neck is
+		var w: float = [0.30, 0.38, 0.34][v]
+		k.mat(c, 0, 1).skirt(h * 0.62, w * 0.72, 0.06, w * 1.25, c, c.darkened(0.25), 7, 0.0, 30, 0.06)
+		k.rev([Vector2(w * 0.74, h * 0.58), Vector2(w * 0.98, h * 0.82), Vector2(w * 0.80, h * 0.95), Vector2(0.10, h)], 16, Kit.one(c))
+		k.mat(Color("3f2b2a"), 0, 1)
+		for s: float in [-1.0, 1.0]:
+			k.box(Vector3(s * w * 0.45, 0.05, -0.06), Vector3(0.15, 0.10, 0.30), 0.02)
+		var y := h + 0.20
+		k.mat(skin, 0, 1).blob(Vector3(0, y, -0.03), Vector3(0.21, 0.25, 0.22), 16, 11)
+		k.blob(Vector3(0, y - 0.02, -0.25), Vector3(0.055, 0.075 if v else 0.11, 0.08), 9, 6)
+		k.mat(INK, 0, 1)
+		for s: float in [-1.0, 1.0]:
+			k.orb(Vector3(s * 0.085, y + 0.05, -0.215), Vector3(0.028, 0.038, 0.03), Kit.one(INK), 8, 6)
+		k.tube([Vector3(-0.07, y - 0.125, -0.215), Vector3(0, y - 0.135, -0.23), Vector3(0.07, y - 0.125, -0.215)], [0.012, 0.016, 0.012], 5)
+		match v:
+			0: # a tall hat, and both hands to the fire
+				k.mat(IRON, 0, 1).at(Vector3(0, y + 0.15, 0), Vector3(6, 0, -5)).cyl(0.36, 0.0, 0.05, 18, 0.01).cyl(0.21, 0.04, 0.44, 14, 0.02)
+				k.mat(Pal.CLOTH[0], 0, 1).cyl(0.222, 0.06, 0.14, 14, 0.0)
+				k.home()
+				for s: float in [-1.0, 1.0]:
+					k.mat(c, 0, 1).tube([Vector3(s * 0.26, h * 0.88, 0), Vector3(s * 0.33, h * 0.70, -0.20), Vector3(s * 0.17, h * 0.70, -0.50)], [0.09, 0.08, 0.06], 8)
+					k.mat(skin, 0, 1).ball(Vector3(s * 0.16, h * 0.70, -0.56), 0.065, 9)
+			1: # a shawl over her head, and a light of her own
+				k.mat(c.darkened(0.18), 0, 1).blob(Vector3(0, y + 0.07, 0.07), Vector3(0.27, 0.27, 0.25), 16, 10)
+				k.rev([Vector2(0.44, h * 0.66), Vector2(0.38, h * 0.88), Vector2(0.20, h + 0.10)], 16, Kit.one(c.darkened(0.18)))
+				k.mat(c, 0, 1).tube([Vector3(0.30, h * 0.84, 0), Vector3(0.36, h * 0.66, -0.22), Vector3(0.14, h * 0.70, -0.46)], [0.10, 0.09, 0.06], 8)
+				k.mat(skin, 0, 1).ball(Vector3(0.12, h * 0.70, -0.50), 0.065, 9)
+				candle(k, Vector3(0.12, h * 0.72, -0.52), 0.26, 0.85)
+			2: # one tuft of hair, and a sack with something in it
+				k.mat(Color("7a5236"), 0, 1)
+				for i in 3:
+					k.horn(Vector3(-0.05 + i * 0.05, y + 0.20, 0), Vector3(-0.09 + i * 0.09, y + 0.36, 0.02), Vector3(-0.16 + i * 0.17, y + 0.42, 0.05), 0.045, 5, 3)
+				k.mat(Color("b9a076"), 0, 1).blob(Vector3(0.30, h * 0.52, 0.14), Vector3(0.24, 0.30, 0.24), 12, 8)
+				k.mat(BONE, 0, 1).tube([Vector3(0.28, h * 0.74, 0.12), Vector3(0.34, h * 1.18, 0.16)], [0.04, 0.04], 6)
+				k.ball(Vector3(0.31, h * 1.22, 0.16), 0.065, 8)
+				k.ball(Vector3(0.39, h * 1.20, 0.16), 0.065, 8)
+		return Kit.smooth(k.mesh(toon), 50.0))
+
 # ================================================================== things
 ## The coffer the Hand leaves behind: a jaw with a hinge.
 static func chest_body() -> Mesh:

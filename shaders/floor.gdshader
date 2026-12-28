@@ -4,7 +4,7 @@ render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 // The ground: the hide of a dead god, paved where people live.
 uniform sampler2D noise_t : repeat_enable, filter_linear_mipmap;
 const float JOINT = 0.64;    // how dark the lines between stones are. The pen belongs to figures and houses: the ground must stay behind them
-uniform int mode = 0;       // 0 street, 1 square, 2 the Jaw, 3 title, 4 the Gullet, 5 the Fourth Chamber
+uniform int mode = 0;       // 0 street, 1 square, 2 the Jaw, 3 title, 4 the Gullet, 5 the Fourth Chamber, 6 the town
 varying vec3 wp;
 varying vec3 v_h;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -49,6 +49,11 @@ void fragment() {
 		d = rings(p - vec2(0.6, 0.6), 1.42, 0.52, id);
 		gone = step(7.5, id.y) + step(5.5, id.y) * step(0.45, h2(id).x) + step(0.965, h2(id).x);
 		if (id.y < 1.0) { s1 = vec3(0.788, 0.706, 0.557); s2 = s1; }
+	} else if (mode == 6) {                                               // swept, and hardly a stone missing
+		d = rings(p + vec2(0.7), 1.34, 0.56, id);
+		gone = step(9.5, id.y) + step(7.5, id.y) * step(0.55, h2(id).x);
+		s1 = vec3(0.773, 0.671, 0.518); s2 = vec3(0.843, 0.757, 0.592);
+		if (id.y < 1.0) { s1 = vec3(0.863, 0.800, 0.655); s2 = s1; }
 	} else if (mode == 4) {                                               // the lining of a throat: long folds, each as wide as a man is tall
 		vec2 q = vec2(p.x - p.y, p.x + p.y) * 0.7071;
 		q.y += sin(q.x * 0.42) * 0.55 + (n2 - 0.5) * 0.7;

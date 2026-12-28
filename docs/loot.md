@@ -1,7 +1,7 @@
 # Loot
 
 **Gear is switched off for now.** `G.gear` is false, so none of this shows in the game until it is started with `-- --items`. The rules below are what comes back then.
-The chest is there without gear as well, but it pays gold, Grave Salt, Tooth Dust and The Day's Wage (`Items.payout`, `Bag.pay`), and the hammer gets better through The Form. "Enchanting" below holds with and without gear.
+The chest is there without gear as well, but it pays gold, Grave Salt, Tooth Dust and The Day's Wage (`Items.payout`, `Bag.pay`), more of it the higher the mythic level (`tables.mythic`), and the Heart adds a Mythic Stone at the highest level you may enter. The hammer gets better through The Form. The two things the shop sells are in the item file too, as kind `tonic`. "Enchanting" below holds with and without gear.
 
 Names in this text are Guttersaint's. Here every item has a name of its own, but the ids, numbers, recipes and odds are the same.
 

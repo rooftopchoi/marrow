@@ -15,6 +15,11 @@ const SOLIDS := {
 	"heart": [],               # the heart brings its own
 	"yard": [[-7.0790, -5.0943, 0.34], [-5.0943, -7.0790, 0.34], [-7.8149, -5.0090, 0.44], [-5.0090, -7.8149, 0.44], [-8.5530, -5.1182, 0.44], [-5.1182, -8.5530, 0.44],
 		[-9.8995, -4.6669, 1.0], [-4.6669, -9.8995, 1.0], [-6.9296, -0.4243, 0.45], [-0.4243, -6.9296, 0.45], [-7.9196, -3.2527, 0.55], [-3.2527, -7.9196, 0.55]],
+	# the hollow tooth; the counter and who stands behind it; four lamps; the fire and the two at it, and one by himself
+	"town": [[-4.525, -4.525, 2.5], [-6.081, 3.394, 0.62], [-5.445, 2.758, 0.62], [-4.808, 2.121, 0.62], [-6.152, 2.051, 0.85],
+		[-5.374, -0.849, 0.3], [-0.849, -5.374, 0.3], [-5.091, 7.920, 0.3], [7.920, -5.091, 0.3],
+		[2.263, -5.374, 0.55], [2.687, -6.505, 0.4], [1.131, -5.940, 0.4], [-7.071, -0.849, 0.4], [-6.930, 1.273, 0.9],
+		[1.768, 8.839, 0.3], [8.839, 1.768, 0.3]],
 	"title": [],
 }
 const MOUTH := 10.2               # how far away from the middle of the yard the open mouth is, straight up the screen
@@ -48,7 +53,7 @@ func build(th: String, sd: int) -> void:
 	rng.seed = sd * 77 + 31
 	for s: Array in SOLIDS[th]:
 		solids.append([Vector3(s[0], 0, s[1]), s[2]])
-	Art.ground.set_shader_parameter("mode", {"street": 0, "square": 1, "jaw": 2, "title": 3, "gullet": 4, "heart": 5, "yard": 1}[th])
+	Art.ground.set_shader_parameter("mode", {"street": 0, "square": 1, "jaw": 2, "title": 3, "gullet": 4, "heart": 5, "yard": 1, "town": 6}[th])
 	_sun()
 	k = Kit.new()
 	if th == "title":
@@ -576,6 +581,124 @@ func _heart() -> void:
 	_lamp(Vector3(10.9, 0, 3.0), 5.4)
 	_lamp(Vector3(3.0, 0, 10.9), 5.4)
 	_light(Heart.SEAT + Vector3(0, 3.4, 0), 6.4)                                                     # the flame on top of it. Every beat throws more, see Heart
+
+## HOLLOW TOOTH. One tooth had gone bad all the way down, so they put a door in it and built a town in front. Every lamp here is lit: nothing gets in.
+func _town() -> void:
+	_hollow(at(0, 6.4))
+	_stall(at(-5.8, 1.9))
+	for q: Array in [[-3.2, 4.4], [3.2, 4.4], [-9.2, -2.0], [9.2, -2.0], [-5.0, -7.5], [5.0, -7.5]]:
+		_lamp(at(q[0], q[1]), 7.6, true, 2.9)
+	for q: Array in [[at(-3.2, 4.4, 2.9), at(-8.2, 6.6, 3.4)], [at(-3.2, 4.4, 2.9), at(-1.6, 6.2, 4.1)], [at(3.2, 4.4, 2.9), at(1.6, 6.2, 4.1)], [at(3.2, 4.4, 2.9), at(8.2, 6.6, 3.4)]]:
+		_garland(q[0], q[1])
+	_fire(at(5.4, 2.2))
+	for q: Array in [[-12.6, 0.6, 78, 4.0, 3.7], [-13.4, 5.8, 90, 4.2, 4.3], [-12.6, -4.9, 66, 3.7, 3.2], [-10.6, -10.9, 45, 3.8, 4.4]]: # they stand round it with their doors to the square
+		_house(Vector3(q[0], 0, q[1]), q[2], q[3], q[4], int(q[3] * 10) % 4 == 0, 0.0)
+	for q: Array in [[0.6, -12.6, 12, 4.0, 3.8], [5.8, -13.4, 0, 4.2, 4.0], [-4.9, -12.6, 24, 3.7, 3.5], [10.6, -12.8, 0, 3.6, 3.3]]:
+		_house(Vector3(q[0], 0, q[1]), q[2], q[3], q[4], int(q[3] * 10) % 4 == 2, 0.0)
+	_light(at(-8.4, 7.4, 1.8), 6.0, true)
+	_light(at(8.4, 7.4, 1.8), 6.0, true)
+	_light(at(0, 1.4, 2.6), 7.6, true)
+	_well(at(10.4, 4.2))
+	_cart(at(-11.2, 3.4), 12)
+	for q: Array in [[at(-7.5, 3.3), 0.9], [at(-7.9, 2.5), 0.66], [at(7.7, 3.7), 0.8]]:
+		_urn(q[0], q[1])
+	_candles(at(-1.9, 3.6), 7, 0.42, 5.0, true)
+	_candles(at(1.9, 3.6), 7, 0.42)
+	for i in 3: # it was the last of a row
+		_tooth(at(-12.4 + i * 1.0, -7.2 - i * 1.5), 1.0, [2.6, 1.9, 2.2][i], 45, [BON2, BONE, BON2][i], i != 1)
+		_tooth(at(12.4 - i * 1.0, -7.2 - i * 1.5), 1.0, [2.2, 2.5, 1.7][i], 45, [BONE, BON2, BONE][i], i != 2)
+	_fence(at(-9.9, 5.4), at(-7.2, 6.6))
+	_fence(at(7.2, 6.6), at(9.9, 5.4))
+
+## The way down: a molar as big as a house, with a door in it. The heart over the door is how far it goes.
+func _hollow(p: Vector3) -> void:
+	var gum := Color("8f3c3a")
+	k.at(p, Vector3(0, 45, 0)).mat(gum, 0, 1).rev([Vector2(2.75, 0), Vector2(2.68, 0.26), Vector2(2.35, 0.55), Vector2(2.0, 0.62)], 22, Kit.one(gum))
+	k.mat(BONE, 0, 1).rev([Vector2(2.05, 0.2), Vector2(2.02, 1.0), Vector2(2.18, 2.4), Vector2(2.52, 3.5), Vector2(2.42, 4.2), Vector2(1.75, 4.45), Vector2(0, 4.2)], 22, Kit.one(BONE))
+	for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		k.blob(Vector3(q.x * 1.12, 4.25, q.y * 1.12), Vector3(1.10, 0.86, 1.10), 16, 10)
+	k.mat(INK, 0, 1)
+	k.tube([Vector3(1.35, 4.5, 2.1), Vector3(1.05, 3.9, 2.32), Vector3(1.45, 3.3, 2.08), Vector3(1.30, 2.8, 1.92)], [0.03, 0.08, 0.07, 0.02], 5)
+	k.tube([Vector3(1.45, 3.3, 2.08), Vector3(1.80, 3.0, 1.70)], [0.05, 0.02], 5)
+	k.orb(Vector3(-1.7, 3.0, 1.45), Vector3(0.34, 0.42, 0.34), Kit.one(INK), 14, 10)                      # where it started
+	k.mat(WOOD, 0, 1).box(Vector3(0, 1.32, 1.78), Vector3(2.0, 2.76, 0.86), 0.0)
+	k.mat(INK, 0, 1).box(Vector3(0, 1.22, 1.82), Vector3(1.48, 2.50, 0.88), 0.0)
+	k.mat(Color("4a1a1e"), 0, 1, 1.0)                                                                        # steps, going down into the dark
+	for i in 3:
+		k.box(Vector3(0, 0.62 - i * 0.24, 2.27), Vector3(1.36 - 0.10 * (2 - i), 0.07, 0.02), 0.0)
+	for s: float in [-1.0, 1.0]:                                                                            # two ribs for a door frame
+		k.mat(BON2, 0, 1).tube([Vector3(s * 1.12, 0, 2.36), Vector3(s * 1.28, 1.2, 2.40), Vector3(s * 1.05, 2.4, 2.44), Vector3(s * 0.45, 3.0, 2.50), Vector3(0, 3.12, 2.52)], [0.20, 0.17, 0.15, 0.13, 0.12], 9)
+	k.mat(Pal.STONEC, 0, 1).box(Vector3(0, 0.09, 2.75), Vector3(2.3, 0.18, 0.95), 0.03).box(Vector3(0, 0.05, 3.25), Vector3(2.7, 0.10, 0.75), 0.03)
+	k.home()
+	var put := func(q: Vector3, tilt := 0.0) -> void:
+		var b := Basis(Vector3.UP, PI * 0.25)
+		k.xf = Transform3D(b * Basis(Vector3.BACK, tilt), p + b * q)
+	put.call(Vector3(0, 3.60, 2.72))
+	k.mat(WOOD, 0, 1).box(Vector3.ZERO, Vector3(1.50, 0.98, 0.12), 0.02)
+	k.mat(Pal.PULP, 0, 1)
+	put.call(Vector3(0, 3.60, 2.82))
+	k.slab([Vector2(0, -0.40), Vector2(0.24, -0.16), Vector2(0.37, 0.06), Vector2(0.35, 0.25), Vector2(0.21, 0.35), Vector2(0.08, 0.30), Vector2(0, 0.17), Vector2(-0.08, 0.30), Vector2(-0.21, 0.35), Vector2(-0.35, 0.25), Vector2(-0.37, 0.06), Vector2(-0.24, -0.16)], 0.10, Pal.STAIN)
+	k.home()
+
+## MOTHER GUMS sells from here. A striped sheet over a counter, and whatever she has hangs from it.
+func _stall(p: Vector3) -> void:
+	var b := Basis(Vector3.UP, PI * 0.25)
+	var put := func(q := Vector3.ZERO, e := Vector3.ZERO) -> void: k.xf = Transform3D(b * Basis.from_euler(e * PI / 180.0), p + b * q)
+	put.call()
+	k.mat(WOOD, 0, 1).box(Vector3(0, 0.46, 0), Vector3(3.1, 0.92, 0.78), 0.0)
+	k.mat(BON2, 0, 1).box(Vector3(0, 0.97, 0), Vector3(3.4, 0.12, 1.02), 0.03)
+	for i in 7:
+		k.mat(Color("4a3527"), 0, 1).box(Vector3(-1.32 + i * 0.44, 0.45, 0.395), Vector3(0.05, 0.86, 0.02), 0.0)
+	for q: Vector2 in [Vector2(-1.72, -0.50), Vector2(1.72, -0.50), Vector2(-1.72, -2.35), Vector2(1.72, -2.35)]:
+		k.mat(BONE, 0, 1).tube([Vector3(q.x, 0, q.y), Vector3(q.x, 2.95 if q.y > -1 else 3.45, q.y)], [0.085, 0.07], 8)
+		k.ball(Vector3(q.x, 3.02 if q.y > -1 else 3.52, q.y), 0.12, 9)
+	put.call(Vector3(0, 3.24, -1.43), Vector3(15, 0, 0))                                                  # the sheet, in the green of old bottles
+	for i in 9:
+		var c := Pal.CLOTH[1] if i % 2 == 0 else Color("f1e6cc")
+		k.mat(c, 0, 1).box(Vector3(-1.72 + i * 0.43, 0, 0), Vector3(0.43, 0.07, 2.10), 0.0)
+		k.box(Vector3(-1.72 + i * 0.43, -0.17, 1.07), Vector3(0.40, 0.36, 0.05), 0.0, Vector2(1.0, 1.0))
+	for i in 5:                                                                                             # wishbones on strings
+		put.call(Vector3([-1.55, -1.18, 1.0, 1.32, 1.62][i], 2.36 - 0.12 * (i % 2), -0.42))
+		k.mat(INK, 0, 1).tube([Vector3(0, 0.42, 0), Vector3(0, 0.08, 0)], [0.014, 0.014], 4)
+		k.mat(BONE, 0, 1)
+		for s: float in [-1.0, 1.0]:
+			k.tube([Vector3(0, 0.08, 0), Vector3(s * 0.11, -0.06, 0), Vector3(s * 0.13, -0.27, 0)], [0.045, 0.038, 0.028], 6)
+	for q: Array in [[-1.30, 0.30, Color("71754a"), 0.13], [-1.02, 0.40, Pal.YEL2, 0.10], [-0.78, 0.26, Color("86607e"), 0.12], [1.02, 0.34, Color("71754a"), 0.11], [1.32, 0.42, Pal.CLOTH[0], 0.12]]: # jars and bottles
+		put.call(Vector3(q[0], 1.03, 0.10 + 0.12 * sin(q[0] * 9.0)))
+		k.mat(q[2], 0, 1).rev([Vector2(q[3], 0), Vector2(q[3] * 1.1, q[1] * 0.7), Vector2(q[3] * 0.45, q[1] * 0.95), Vector2(q[3] * 0.45, q[1] * 1.25), Vector2(0, q[1] * 1.25)], 10, Kit.one(q[2]))
+		k.mat(WOOD, 0, 1).cyl(q[3] * 0.42, q[1] * 1.22, q[1] * 1.42, 7, 0.0)
+	put.call(Vector3(0.45, 1.03, 0.12))                                                                     # and the pot of grease
+	k.mat(IRON, 0, 1).cyl(0.25, 0, 0.22, 12, 0.02)
+	k.mat(Pal.YEL, 0, 1).blob(Vector3(0, 0.22, 0), Vector3(0.21, 0.12, 0.21), 12, 7)
+	k.home()
+
+## A string of small lanterns from one place to another.
+func _garland(a: Vector3, b: Vector3) -> void:
+	var n := maxi(3, roundi(a.distance_to(b) / 0.85))
+	var pts := []
+	for i in n * 2 + 1:
+		var u := i / (n * 2.0)
+		pts.append(a.lerp(b, u) - Vector3(0, sin(u * PI) * 0.10 * a.distance_to(b), 0))
+	k.home().mat(INK, 0, 1).tube(pts, pts.map(func(_p): return 0.022), 4)
+	for i in range(1, n * 2, 2):
+		k.at(pts[i] - Vector3(0, 0.16, 0), Vector3(0, 45, 0)).mat(IRON, 0, 1).box(Vector3(0, 0.13, 0), Vector3(0.12, 0.05, 0.12), 0.0)
+		var c: Color = [FLAME, Color("fff0bf"), FLAME][i % 3]
+		k.mat(c, 0, 1, 1.0).box(Vector3.ZERO, Vector3(0.17, 0.22, 0.17), 0.0, Vector2(0.8, 0.8))
+	k.home()
+
+## Something to stand round, in half a barrel of iron.
+func _fire(p: Vector3) -> void:
+	k.at(p).mat(IRON, 0, 1).rev([Vector2(0.34, 0), Vector2(0.42, 0.2), Vector2(0.56, 0.62), Vector2(0.60, 0.70), Vector2(0.50, 0.72), Vector2(0, 0.55)], 14, Kit.one(IRON))
+	k.mat(BON2, 0, 1)
+	for i in 4:
+		var a := TAU * i / 4 + 0.4
+		k.tube([Vector3(cos(a) * 0.42, 0.55, sin(a) * 0.42), Vector3(-cos(a) * 0.12, 0.98, -sin(a) * 0.12)], [0.07, 0.05], 6)
+	k.home()
+	for q: Vector2 in [Vector2(0, 0), Vector2(0.2, 0.1), Vector2(-0.17, 0.14), Vector2(0.02, -0.2)]:
+		k.at(p + Vector3(q.x, 0.66, q.y))
+		Art.flame(k, 2.5 if q == Vector2.ZERO else 1.6)
+	k.home()
+	_light(p + Vector3(0, 1.5, 0), 6.2, true)
 
 # ------------------------------------------------------------------ title
 ## In the title the camera sits low. r: right on screen, f: away from the viewer.

@@ -5,7 +5,7 @@ const file = JSON.parse(readFileSync(new URL("./items.json", import.meta.url), "
 const { tables: T } = file, away = file.items.filter(i => i.away), items = file.items.filter(i => !i.away); // away: not in the game for now
 const by = Object.fromEntries(items.map(i => [i.id, i]));
 const kind = k => items.filter(i => i.kind === k);
-const gear = kind("gear"), mats = kind("material"), chase = kind("chase"), stones = kind("stone");
+const gear = kind("gear"), mats = kind("material"), chase = kind("chase"), stones = kind("stone"), tonics = kind("tonic");
 const SLOTS = ["blade", "helm", "armour", "gauntlets", "boots"];
 const RARITY = ["common", "rare", "epic", "legendary"];
 
@@ -17,8 +17,8 @@ const ok = (what, bad, note = "") => {
 const where = (list, f, say = i => i.id) => list.filter(f).map(say);
 
 // ------------------------------------------------------------------ the list
-const count = { material: 15, chase: 8, stone: 3, gear: 40 };
-ok("66 items: 15 materials, 8 chase, 3 enchant, 40 gear", Object.keys(count).filter(k => kind(k).length !== count[k]).map(k => `${k}: ${kind(k).length}`).concat(items.length === 66 ? [] : [`total ${items.length}`]));
+const count = { material: 15, chase: 8, stone: 3, gear: 40, tonic: 2 };
+ok("68 items: 15 materials, 8 chase, 3 enchant, 40 gear, 2 from the shop", Object.keys(count).filter(k => kind(k).length !== count[k]).map(k => `${k}: ${kind(k).length}`).concat(items.length === 68 ? [] : [`total ${items.length}`]));
 ok("ids and names are unique", ["id", "name"].flatMap(k => where(items, (i, n) => items.findIndex(j => j[k] === i[k]) !== n)));
 ok("8 pieces per slot", where(SLOTS, s => gear.filter(g => g.slot === s).length !== 8, s => s));
 
@@ -67,7 +67,7 @@ ok("each chase item forges exactly one legendary, and names it", where(chase, c 
 
 // ------------------------------------------------------------------ can everything be had, and used?
 const salvaged = new Set([...Object.values(T.salvage), ...Object.values(T.salvage_slot)].flatMap(Object.keys));
-const got = new Set(items.filter(i => i.chest?.chance > 0 || (i.source === "daily" && T.enchant.wages > 0) || salvaged.has(i.id) || (i.kind === "gear" && ["chest", "both"].includes(i.source) && T.chest.rarity[i.rarity] > 0)).map(i => i.id));
+const got = new Set(items.filter(i => i.chest?.chance > 0 || (i.source === "shop" && i.price > 0) || (i.source === "daily" && T.enchant.wages > 0) || salvaged.has(i.id) || (i.kind === "gear" && ["chest", "both"].includes(i.source) && T.chest.rarity[i.rarity] > 0)).map(i => i.id));
 ok("every item can be obtained", where(items, i => !got.has(i.id)));
 ok("every recipe can be completed", where(gear, g => Object.keys(g.recipe ?? {}).some(m => !got.has(m))));
 const used = new Set([...gear.flatMap(g => Object.keys(g.recipe ?? {})), ...Object.values(T.level_up.cost).flatMap(Object.keys)]);
@@ -92,6 +92,16 @@ const N = 40000;
 
 const E = T.enchant, MAX = E.odds.length;
 ok("ten odds with and without dust, falling, and dust always helps or is not needed", [E.odds, E.dust, E.bonus].some(l => l.length !== 10) || E.odds.some((o, i) => E.dust[i] < o || (i && (o > E.odds[i - 1] || E.dust[i] > E.dust[i - 1] || E.bonus[i] <= E.bonus[i - 1]))) ? ["see tables.enchant"] : []);
+
+// ------------------------------------------------------------------ mythic levels
+const M = T.mythic;
+ok("mythic levels get harder and pay more, and luck is a chance", M.health > 1 && M.damage > 1 && M.gold[0] > 0 && M.gold[1] >= M.gold[0] && M.gold_up > 0 && M.stuff >= 1 && M.stuff_up > 0 && M.luck > 0 && M.luck < 1 ? [] : ["see tables.mythic"]);
+ok("what the shop sells does one thing each, and the first chest pays for one", where(tonics, i => Object.keys(i.effects).length !== 1 || !["luck", "dash"].includes(Object.keys(i.effects)[0]) || i.price > M.gold[0] * 4));
+console.log("\nMYTHIC LEVELS, one chest on average, luck counted");
+for (const l of [0, 1, 2, 3, 5, 7, 10, 15]) {
+	const s = (M.stuff + M.stuff_up * l) * (1 + M.luck), g = 4 * (M.gold[0] + M.gold[1]) / 2 * (1 + M.gold_up * l) * (1 + M.luck);
+	console.log(`  ${String(l).padStart(2)}: health x${(M.health ** l).toFixed(2)}, damage x${(M.damage ** l).toFixed(2)}, gold ${g.toFixed(0)}, salt and dust ${s.toFixed(1)} each`);
+}
 
 /** Tries until one blade reaches `goal`, with dust every time. wage: is there always one at hand */
 function blade(goal, wage) {

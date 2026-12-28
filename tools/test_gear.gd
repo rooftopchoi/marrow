@@ -248,11 +248,29 @@ func _chest() -> void:
 ## Without gear: what a chest pays, and that none of it gets lost.
 func _purse() -> void:
 	var b := _bag()
-	for d in [1, 5, 12, 20]:
+	for d in [0, 1, 2, 5, 10, 20]:
 		var got := {}
 		for q: Dictionary in Items.payout(d, b.rng): got[q.id] = got.get(q.id, 0) + q.count
-		var n: int = 1 + mini(d / 5, 3)
-		ok("depth %d pays gold and %d of each material" % [d, n], got.size() == 3 and got.gold >= 40 * d and got.gold <= 64 * d and got[Items.SALT] == n and got[Items.DUST] == n, str(got))
+		var n := Items.stuff(d)
+		var g := Items.heap(d)
+		var fits := func(k: String) -> bool: return got[k] >= int(n + 0.001) and got[k] <= ceili(n - 0.001)
+		ok("mythic %d pays %d to %d gold and %.1f of each material" % [d, g[0] * Items.HEAPS, g[1] * Items.HEAPS, n], got.size() == 3 and got.gold >= g[0] * Items.HEAPS and got.gold <= g[1] * Items.HEAPS and fits.call(Items.SALT) and fits.call(Items.DUST), str(got))
+	ok("every level pays more than the one before", range(1, 30).all(func(d): return Items.heap(d)[0] > Items.heap(d - 1)[0] and Items.stuff(d) > Items.stuff(d - 1) and Items.harder(d)[0] > Items.harder(d - 1)[0]))
+	for lucky in [0.0, 0.10, 0.15]:
+		var plain := 0
+		var twice := 0
+		for i in 4000:
+			for q: Dictionary in Items.payout(0, b.rng, lucky):
+				if q.has("lucky"): twice += 1
+				else: plain += 1
+		ok("%d%% luck doubles that many of the things in a chest" % roundi(lucky * 100), plain == 24000 and absf(float(twice) / plain - lucky) < 0.01, "%.1f%%" % (100.0 * twice / plain))
+	b.pack = ["wishbone"]
+	b.stone = 3
+	b.dive(5)
+	ok("a way down goes no deeper than the stone, and takes the shopping along", b.level == 3 and b.pack.is_empty() and is_equal_approx(b.luck(), 0.15))
+	b.surface()
+	ok("which is used up afterwards", is_equal_approx(b.luck(), 0.10) and b.home)
+	b.stone = 0
 	var day := [500]
 	b.date = func() -> int: return day[0]
 	var other := {}
@@ -260,7 +278,7 @@ func _purse() -> void:
 	for i in 2000:
 		if i % 5 == 0: day[0] += 1
 		b.owed = []
-		b.pay(1 + i % 40)
+		b.pay(i % 40)
 		wages.append(b.owed.filter(func(q): return q.get("id", "") == Items.WAGE).size())
 		for q: Dictionary in b.owed:
 			if q.has("gear") or not q.id in ["gold", Items.SALT, Items.DUST, Items.WAGE]: other[str(q)] = true
@@ -269,13 +287,18 @@ func _purse() -> void:
 	for f in [TMP, TMP + ".tmp"]:
 		if FileAccess.file_exists(f): DirAccess.remove_absolute(f)
 	var a := Bag.new(TMP)
-	a.pay(1)
+	a.pay(0, true)
+	a.pack = ["grease"]
+	a.home = true
+	a.save()
+	var salt: int = a.owed.reduce(func(n, q): return n + (q.count if q.id == Items.SALT else 0), 0)
 	var kept := Bag.new(TMP)
-	ok("a game left before the chest is open loses nothing", a.owed.size() == 7 and kept.owed.is_empty() and kept.count("gold") >= 40 and kept.count(Items.SALT) == 1 and kept.count(Items.WAGE) == 1)
+	ok("a game left before the chest is open loses nothing", a.owed.size() >= 8 and kept.owed.is_empty() and kept.count("gold") >= 40 and kept.count(Items.SALT) == salt and kept.count(Items.WAGE) == 1)
+	ok("not even the stone, and what he bought is still packed", a.stone == 0 and kept.stone == 1 and kept.pack == ["grease"] and kept.home and kept.count(Items.KEY.id) == 0)
 	ok("and the wage of that day stays counted", kept.wages_left() == 2)
 	kept.enchant(kept.weapon())
 	var later := Bag.new(TMP)
-	ok("the hammer and the gold are still there next time", later.weapon_plus() == 1 and later.count("gold") == kept.count("gold") and later.count("gold") > 0 and later.count(Items.SALT) == 0)
+	ok("the hammer and the gold are still there next time", later.weapon_plus() == 1 and later.count("gold") == kept.count("gold") and later.count("gold") > 0 and later.count(Items.SALT) == salt - 1)
 
 func _saves() -> void:
 	for f in [TMP, TMP + ".tmp"]:

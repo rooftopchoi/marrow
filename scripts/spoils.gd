@@ -16,7 +16,7 @@ func _ready() -> void:
 func picked(d: Drop) -> void:
 	for l in log_:
 		if d.count > 0 and l[0].id == d.id:
-			l[2] += d.count
+			l[2] = maxi(l[2], d.count) if d.id == Items.KEY.id else l[2] + d.count
 			l[3] = 0.0
 			return
 	log_.append([d.e, Items.title(d.gear) if d.gear.size() else d.e.name, d.count, 0.0])
@@ -90,6 +90,25 @@ func _tag(p: Vector3, a: String, b := "") -> void:
 func _draw() -> void:
 	if not _live():
 		return
+	var home: Town = G.main.town
+	if home:
+		for s: Array in home.signs():
+			var q: Vector2 = G.cam.unproject_position(s[0])
+			var on: bool = home.want != "" and home.spots[home.want].name == s[1] or home.at(G.main.pointer()) != "" and home.spots[home.at(G.main.pointer())].name == s[1]
+			var w := maxf(Px.width(s[1]), Px.width(s[2])) * 0.5 + 9.0
+			q = Vector2(clampf(q.x, w + 4, size.x - w - 4), clampf(q.y, 8, size.y - 110)).round()
+			Plate.card(self, Rect2(q.x - w, q.y - 5, w * 2.0, 27), Color("1c1016"), Pal.YEL if on else Pal.PLASTER, 1.3, 4.0)
+			Look.text(self, q, s[1], Look.HOT if on else Look.STRONG, 1)
+			Look.text(self, q + Vector2(0, 10), s[2], Look.BONE, 1)
+		var say := home.heard()
+		if say.size():
+			var q: Vector2 = G.cam.unproject_position(say[0])
+			q.x = clampf(q.x, 120, size.x - 120)
+			var l := Look.lines_of(say[1], 150)
+			var w := 0.0
+			for a in l: w = maxf(w, Px.width(a))
+			Plate.card(self, Rect2(q.x - w * 0.5 - 8, q.y - l.size() * 10 - 9, w + 16, l.size() * 10 + 9), Color("140b10"), Pal.PLASTER, 1.4, 4.0)
+			for i in l.size(): Look.text(self, Vector2(q.x, q.y - l.size() * 10 - 4 + i * 10), l[i], Look.STRONG, 1)
 	var c: Chest = G.main.chest
 	if c:
 		if c.ready_to_open():
@@ -97,6 +116,8 @@ func _draw() -> void:
 		elif c.way != Vector3.INF:
 			var to: Array = G.main.below()
 			_tag(c.way + Vector3(0, 1.6, 0), to[0], to[1])
+	if G.hud.ann_t < 2.8: # something is being announced where they lie: they can be clicked, but not read
+		tags = []
 	for g in tags:
 		if g[1] != hover:
 			Look.tag(self, g[0], g[1].title(), g[1].col)
@@ -108,7 +129,7 @@ func _draw() -> void:
 		var a := clampf((SHOWN - l[3]) * 3.0, 0, 1)
 		var r := Rect2(12 - (1 - a) * 200, y, 14, 14)
 		Look.cell(self, r, l[0])
-		Look.text(self, r.position + Vector2(20, 3), l[1] + ("  X%d" % l[2] if l[2] > 1 else ""), l_col(l))
+		Look.text(self, r.position + Vector2(20, 3), l[1] + ("" if l[0].id != Items.KEY.id else " %d" % l[2]) + ("  X%d" % l[2] if l[2] > 1 and l[0].id != Items.KEY.id else ""), l_col(l))
 		y += 18
 	if log_.size():
 		if G.gear:

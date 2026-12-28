@@ -2,12 +2,14 @@ extends Node
 ## Dev tool. Plays by itself for balance logs and screenshots.
 ##   -- --bot [--room=N] [--shots=SEC] [--secs=N] [--tag=x] [--gallery] [--depth=N] [--gear=N]
 ##   --panel=BAG|FORGE|DUNGEON [--worn] opens the character panel, --chest skips to the chest, --ui tests the panel, --form the enchanting screen, --rules the item rules,
-##   --mouse real clicks and keys, the tooltips, the leap and the key screen, --heart the boss of the second level
+##   --mouse real clicks and keys, the tooltips, the leap and the key screen, --heart the boss of the second level, --town the town and mythic levels with --room=5.
+##      --mythic=3 fights at that mythic level
 ##   --wear=ID,ID puts on exactly those pieces at the depth's level
 ##   --title, --dead, --pause or --keys saves that screen and quits. --tale saves the opening twice a second, --lesson plays the first cards of the lesson with real clicks and keys and saves each, --lesson --second the skills and the way in
 ##   --gear=N opens N chests of every depth above first and spends the loot sensibly
 ##   --force=A,B stages boss attacks on a timer: bluesweep, sanctuary, ... or, in room 4, beat, race, cough, jets, clots, clock
-##   -- --bot --room=N --stage=Q,W,E,R,F,V,LMB,crowd,boss,edge,ui,tips,num,arms,run,drag,cut,dash,tree,loot,digger,form,form2 --tag=x   same seed, foes and frames every run; --plus=N for another hammer
+##   -- --bot --room=N --stage=Q,W,E,R,F,V,LMB,crowd,boss,edge,ui,tips,num,arms,run,drag,cut,dash,tree,loot,digger,form,form2 --tag=x,
+##      and with --room=5 town, shop, delve, stone   same seed, foes and frames every run; --plus=N for another hammer
 var shots := 0.0
 var secs := 60.0
 var room := 0
@@ -116,6 +118,8 @@ func _process(dt: float) -> void:
 		G.hero.hp = G.hero.max_hp
 		m.fade_to = 0.0
 		m.fade_cb = Callable()
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--mythic="): m.mythic = a.get_slice("=", 1).to_int()
 		m.enter(room)
 		if "--wrath" in OS.get_cmdline_user_args():
 			G.hero.wrath = 100
@@ -155,6 +159,9 @@ func _process(dt: float) -> void:
 	if m.room_i != in_room:
 		if in_room >= 0: print("ROOM %d done t=%d hp %d%% flasks %d" % [in_room, m.clock, h_pct(), G.hero.flasks])
 		in_room = m.room_i
+	if m.town and room != m.TOWN and not testing:
+		_end("BACK IN TOWN")
+		return
 	if m.depth > depth and not testing:
 		_end("CLEARED DEPTH")
 		return
@@ -164,7 +171,7 @@ func _process(dt: float) -> void:
 			testing = true
 			_mech()
 		return
-	for q in ["panel", "form", "rules", "mouse", "heart"]: # --ui, --form, --rules, --mouse and --heart hand over to a test
+	for q in ["panel", "form", "rules", "mouse", "heart", "town"]: # --ui, --form, --rules, --mouse, --heart and --town hand over to a test
 		if ("--ui" if q == "panel" else "--" + q) in OS.get_cmdline_user_args():
 			if not jump and not testing and m.fade <= 0:
 				testing = true
@@ -469,6 +476,101 @@ func _form(list: Array) -> void:
 		while f.busy(): await get_tree().process_frame
 		f.close()
 
+func _town(s: String) -> void:
+	var m = G.main
+	var h: Hero = G.hero
+	var b: Bag = G.bag
+	var snap := func(n: String) -> void:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("res://shots/%s_%s.png" % [tag, n])
+	G.hud.ann_t = 9.0
+	m.bots = Vector2(4, 4)
+	b._add({"gold": 63, Items.SALT: 1, Items.DUST: 1})
+	match s:
+		"town":
+			for q: Array in [[0, 0.85], [-4.2, 0.2], [4.6, 1.2], [0, 3.6], [-6, -4], [6, -4], [0, -9]]:
+				h.position = Room.at(q[0], q[1])
+				h.goal = h.position
+				m.aim = Vector3.ZERO
+				m.town.armed = false
+				m.focus = h.position
+				await _wait(70)
+				n += 1
+				await snap.call("town%d" % n)
+		"shop":
+			G.shop.show_up()
+			await _wait(30)
+			await snap.call("shop1")
+			m.bots = G.shop.zones.wishbone.get_center()
+			await _wait(6)
+			await snap.call("shop2")
+			G.shop.press("wishbone")
+			await _wait(14)
+			await snap.call("shop3")
+			await _wait(80)
+			G.shop.press("grease")
+			await _wait(20)
+			await snap.call("shop4")
+			G.shop.close()
+			await _wait(20)
+			await snap.call("shop5")
+		"delve":
+			G.delve.show_up()
+			await _wait(80)
+			await snap.call("delve0")
+			G.delve.press("ok")
+			await _wait(30)
+			await snap.call("delve1")
+			G.delve.turn(1)
+			await _wait(40)
+			await snap.call("delve2")
+			b.stone = 7
+			b.pack = ["wishbone", "grease"]
+			G.delve.show_up()
+			G.delve._choose(6)
+			await _wait(60)
+			await snap.call("delve3")
+			G.delve._choose(7)
+			await _wait(60)
+			await snap.call("delve4")
+			G.delve.press("go")
+			await _wait(260)
+			await snap.call("delve5")
+			h = G.hero
+			for e in G.foes: e.dmg = 5000.0
+			while not h.dead: await get_tree().process_frame
+			for i in 700: await get_tree().process_frame
+			await snap.call("delve6")
+		"stone":
+			b.stone = 2
+			b.using = ["wishbone"]
+			m.enter(4)
+			m.mythic = 2
+			m.wave_i = 99
+			await _wait(60)
+			G.hud.ann_t = 9.0
+			for i in 40: # until something comes twice
+				b.owed = []
+				b.pay(2, true)
+				if b.owed.filter(func(q): return q.has("lucky")).size() > 1: break
+			h.position = Room.at(0, -5.0)
+			h.goal = h.position
+			m.drop_chest(Room.at(0, 0))
+			while not m.chest.ready_to_open(): await _wait(5)
+			m.chest.open()
+			while m.chest.way == Vector3.INF:
+				await _wait(14)
+				n += 1
+				await snap.call("stone%d" % n)
+			for d in m.chest.drops.filter(func(q): return q.id == Items.KEY.id): m.chest.take(d)
+			await _wait(40)
+			await snap.call("stone_b")
+			m.load_room(0, "title")
+			m.state = m.St.TITLE
+			b.home = true
+			await _wait(120)
+			await snap.call("stone_c")
+
 ## Plays each skill on the same frozen crowd and saves the same frames, for before/after sheets.
 func _stage() -> void:
 	var m = G.main
@@ -592,6 +694,9 @@ func _stage() -> void:
 			m.bots = Vector2.INF
 			Bones.take([])
 			h.recalc()
+			continue
+		if s in ["town", "shop", "delve", "stone"]: # with --room=5: the town from a few places, the two screens in every state, the chest with the stone and the title after that
+			await _town(s)
 			continue
 		if s == "loot": # the chest and what falls out of it
 			for e in G.foes: e.queue_free()

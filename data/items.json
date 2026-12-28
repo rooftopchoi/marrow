@@ -35,6 +35,9 @@
 		{"id": "wage", "name": "THE DAY'S WAGE", "kind": "stone", "rarity": "epic", "txt": "IF A TRY FAILS, THE HAMMER KEEPS ITS PLUS. 3 A DAY", "source": "daily"},
 		{"id": "knot", "name": "SHROUD KNOT", "kind": "stone", "rarity": "epic", "txt": "MOVES YOUR ENCHANT TO ANOTHER HAMMER", "source": "chest", "action": "move", "chest": {"chance": 0.2, "min": 1, "max": 1}},
 
+		{"id": "wishbone", "name": "WISHBONE", "kind": "tonic", "rarity": "common", "txt": "SOMEBODY ELSE'S WISH. IT WAS HARDLY USED", "source": "shop", "price": 40, "effects": {"luck": 0.05}},
+		{"id": "grease", "name": "KNEE GREASE", "kind": "tonic", "rarity": "common", "txt": "FOR KNEES THAT HAVE TO BE ELSEWHERE", "source": "shop", "price": 40, "effects": {"dash": 0.05}},
+
 		{"id": "mercy", "name": "PARISH HAMMER", "kind": "gear", "slot": "blade", "rarity": "common", "txt": "IT CAME WITH THE JOB", "effects": {"crit": 0.02}, "source": "chest"},
 		{"id": "argument", "name": "COAL BREAKER", "kind": "gear", "slot": "blade", "rarity": "common", "txt": "SHORT, FLAT AND FINAL", "effects": {"stagger": 0.05}, "source": "chest"},
 		{"id": "edge", "name": "GRAVEDIGGER'S MAUL", "kind": "gear", "slot": "blade", "rarity": "rare", "txt": "SIX FEET OF EXPERIENCE", "effects": {"stagger": 0.25}, "source": "both", "recipe": {"iron": 10, "tallow": 3, "whetbone": 2, "clapper": 1}},
@@ -87,6 +90,7 @@
 		"salvage_slot": {"blade": {"whetbone": 1}, "helm": {"choir_lead": 1}, "armour": {"coffin_plate": 1}, "gauntlets": {"bell_metal": 1}, "boots": {"hang_hide": 1}},
 		"level_up": {"step": 5, "cost": {"common": {"iron": 4}, "rare": {"iron": 5, "tallow": 1}, "epic": {"iron": 6, "tallow": 1}, "legendary": {"iron": 8, "tallow": 2}}},
 		"enchant": {"odds": [1.0, 0.8, 0.65, 0.5, 0.4, 0.33, 0.27, 0.17, 0.1, 0.07], "dust": [1.0, 1.0, 0.98, 0.75, 0.6, 0.5, 0.4, 0.25, 0.15, 0.1],
-			"bonus": [0.06, 0.12, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0, 1.25, 1.5], "falls_to": 3, "wages": 3}
+			"bonus": [0.06, 0.12, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0, 1.25, 1.5], "falls_to": 3, "wages": 3},
+		"mythic": {"health": 1.15, "damage": 1.08, "gold": [10, 16], "gold_up": 0.35, "stuff": 1.0, "stuff_up": 0.4, "luck": 0.10}
 	}
 }

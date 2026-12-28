@@ -7,8 +7,10 @@ const SLOTS := ["blade", "helm", "armour", "gauntlets", "boots"]
 const RARITY := ["common", "rare", "epic", "legendary"]
 ## Name, colour, and how much more the piece's main stat is worth.
 const RAR := [["COMMON", Color("d9c7a4"), 1.0], ["RARE", Color("5cb4ff"), 1.10], ["EPIC", Color("c48cff"), 1.22], ["LEGENDARY", Color("ff9a2e"), 1.36]]
-const KINDS := ["material", "stone", "chase", "gear"]   # all but gear are kept as counts
-const SOURCES := ["chest", "forge", "salvage", "both", "deed", "daily"]
+const KINDS := ["material", "stone", "chase", "gear", "tonic"]   # all but gear and tonics are kept as counts
+const SOURCES := ["chest", "forge", "salvage", "both", "deed", "daily", "shop"]
+## What a tonic from the shop can do: more luck with the chest, or a dash that comes back sooner. See Bag.tonic().
+const TONIC := ["luck", "dash"]
 ## What a chase item's deed may ask for; Main.deeds() supplies the numbers.
 const DEEDS := ["counters", "staggers", "back_pct", "hits", "flasks", "time", "best", "kills", "rite_kills", "dodges"]
 const MAX_PLUS := 10
@@ -18,6 +20,8 @@ const DUST := "ash"          # better odds
 const WAGE := "wage"         # a failed try keeps the plus
 ## Gold is not in the item file: nothing asks for it yet.
 const GOLD := {"id": "gold", "name": "GOLD", "kind": "coin", "rarity": "common", "txt": "THE TOWN PAYS BY THE HOLE", "r": 0, "tint": Color("f2b417")}
+## What the Heart leaves whoever beats it at his highest level: the next one is open, for good. Of this one the "count" is its level.
+const KEY := {"id": "mythic_stone", "name": "MYTHIC STONE", "kind": "key", "rarity": "legendary", "txt": "YOURS FOR GOOD. IT NEVER WEARS OUT", "r": 3}
 # main stat by slot, before rarity, roll and level
 const MAIN := {"blade": ["atk", 600.0], "gauntlets": ["atk", 250.0], "armour": ["hp", 350.0], "helm": ["hp", 150.0], "boots": ["hp", 100.0]}
 const BASE_ATK := 400.0
@@ -83,7 +87,8 @@ static func use(d: Dictionary) -> void:
 		for b in bad:
 			problems.append("%s: %s" % [it.get("id", "?"), b])
 	_check_tables()
-	defs["gold"] = GOLD
+	defs[GOLD.id] = GOLD
+	defs[KEY.id] = KEY
 
 ## The colour of its name.
 static func tint(e: Dictionary) -> Color:
@@ -113,6 +118,8 @@ static func _check_item(it: Dictionary) -> PackedStringArray:
 				if not EFFECTS.has(k): bad.append("unknown effect '%s'" % k)
 				elif EFFECTS[k][0] == "" and it.get("rule", "") == "": bad.append("effect '%s' needs a rule line" % k)
 				elif not (fx[k] is float or fx[k] is int): bad.append("effect '%s' is not a number" % k)
+	if it.kind == "tonic" and (float(it.get("price", 0)) <= 0 or it.get("effects", {}).is_empty() or it.effects.keys().any(func(k): return not k in TONIC)):
+		bad.append("a tonic needs a price and an effect the game knows")
 	if it.has("deed"):
 		var q: Variant = it.deed
 		if not q is Dictionary or not q.get("stat", "") in DEEDS or not (q.has("min") or q.has("max")):
@@ -174,15 +181,36 @@ static func main_value(it: Dictionary) -> float:
 static func top_level(depth: int) -> int:
 	return LV_START + (depth - 1) * LV_DEPTH + LV_SPREAD + (RARITY.size() - 1) * 2
 
-## What a chest holds while there is no gear, one entry for each thing that flies out of it.
-static func payout(depth: int, rng: RandomNumberGenerator) -> Array:
-	var n := 1 + clampi(depth / 5, 0, 3)
+# ------------------------------------------------------------------ mythic levels, while there is no gear
+## How much more health they have down there, and how much harder they hit.
+static func harder(level: int) -> Array:
+	return [pow(tables.mythic.health, level), pow(tables.mythic.damage, level)]
+
+## Grave Salt and Tooth Dust in the chest of this level, on average, of each. What is left over is the chance of one more.
+static func stuff(level: int) -> float:
+	return tables.mythic.stuff + tables.mythic.stuff_up * level
+
+const HEAPS := 4
+## The least and the most gold in one of its heaps.
+static func heap(level: int) -> Array:
+	return tables.mythic.gold.map(func(g): return roundi(g * (1.0 + tables.mythic.gold_up * level)))
+
+## What a chest holds, one entry for each thing that flies out of it. luck: the chance of each heap, each salt and each dust to come twice.
+static func payout(level: int, rng: RandomNumberGenerator, luck := 0.0) -> Array:
 	var out := []
-	for i in 4:
-		out.append({"id": "gold", "count": rng.randi_range(10, 16) * depth})
-	out.append({"id": DUST, "count": n})
-	out.append({"id": SALT, "count": n})
-	return out
+	var extra := []
+	var g := heap(level)
+	for i in HEAPS:
+		var n := rng.randi_range(g[0], g[1])
+		out.append({"id": "gold", "count": n})
+		if rng.randf() < luck: extra.append({"id": "gold", "count": n, "lucky": true})
+	for id: String in [DUST, SALT]:
+		var n := int(stuff(level) + 0.001)
+		n += int(rng.randf() < stuff(level) - n)
+		out.append({"id": id, "count": n})
+		var more := range(n).filter(func(_i): return rng.randf() < luck).size()
+		if more: extra.append({"id": id, "count": more, "lucky": true})
+	return out + extra
 
 ## Hero stats for a set of worn pieces. The only place gear turns into numbers.
 static func stats(worn: Array) -> Dictionary:

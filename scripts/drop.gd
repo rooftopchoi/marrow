@@ -34,6 +34,8 @@ func setup(w: Dictionary, from: Vector3, to: Vector3) -> void:
 	add_child(mi)
 
 func title() -> String:
+	if id == Items.KEY.id:
+		return "%s %d" % [e.name, count]
 	return Items.title(gear) if gear.size() else (e.name if count == 1 else "%d %s" % [count, e.name])
 
 ## Small change is picked up by walking over it. Without gear everything is small change.
@@ -98,6 +100,13 @@ static func _model(shape: String, c: Color) -> Mesh:
 		"stone": # a very small headstone
 			k.mat(c, 0, 1).slab([Vector2(-0.18, 0), Vector2(0.18, 0), Vector2(0.18, 0.34), Vector2(0.10, 0.47), Vector2(0, 0.50), Vector2(-0.10, 0.47), Vector2(-0.18, 0.34)], 0.12)
 			k.mat(Pal.INK, 0, 1).box(Vector3(0, 0.28, 0), Vector3(0.05, 0.28, 0.135), 0.0).box(Vector3(0, 0.32, 0), Vector3(0.17, 0.05, 0.135), 0.0)
+		"key": # a piece of the heart, gone hard. Somebody put a frame round it
+			k.at(Vector3(0, 0.03, 0)).mat(Pal.IRON, 0, 1).cyl(0.26, 0.0, 0.10, 8, 0.02)
+			k.mat(Pal.PULP, 0, 1).slab([Vector2(0, 0.10), Vector2(0.27, 0.42), Vector2(0.28, 0.60), Vector2(0.16, 0.72), Vector2(0, 0.62), Vector2(-0.16, 0.72), Vector2(-0.28, 0.60), Vector2(-0.27, 0.42)], 0.20, Color("5e1518"))
+			k.mat(Pal.YEL, 0, 1)
+			for s: float in [-1.0, 1.0]:
+				k.tube([Vector3(0, 0.10, 0), Vector3(s * 0.29, 0.42, 0), Vector3(s * 0.30, 0.61, 0), Vector3(s * 0.17, 0.75, 0), Vector3(0, 0.64, 0)], [0.045, 0.045, 0.045, 0.045, 0.045], 6)
+			k.home()
 		"chase": # a candle that will not go out
 			k.mat(Pal.IRON, 0, 1).cyl(0.23, 0.0, 0.06, 16, 0.01)
 			k.mat(c, 0, 1).cyl(0.11, 0.05, 0.36, 12, 0.02)

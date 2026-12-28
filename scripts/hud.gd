@@ -183,6 +183,22 @@ func _bottom() -> void:
 	Px.text(self, Vector2(size.x - 8, 6), G.main.place(), BONE, 1, 2)
 	if G.gear:
 		Px.text(self, Vector2(size.x - 8, 16), "DEPTH %d" % G.main.depth, BONE, 1, 2)
+		return _fps()
+	var m = G.main
+	if G.shop.open or G.delve.open: # they say it themselves
+		return _fps()
+	if m.town:
+		Px.text(self, Vector2(size.x - 8, 18), "%s GOLD" % G.commas(G.bag.count("gold")), Look.HOT, 1, 2)
+	elif m.lesson == null and m.room_i >= m.LEVELS[-1]:
+		Px.text(self, Vector2(size.x - 8, 18), "MYTHIC %d" % m.mythic, Look.HOT, 1, 2)
+	var y := 30.0
+	for id: String in G.bag.pack if m.town else G.bag.using: # what he bought: still in the bag, or at work
+		Px.text(self, Vector2(size.x - 24, y + 3), Items.defs[id].name, BONE, 1, 2)
+		Look.icon(self, Rect2(size.x - 22, y, 14, 14), id, Pal.BONE if id == "wishbone" else Pal.YEL)
+		y += 15
+	_fps()
+
+func _fps() -> void:
 	Px.text(self, Vector2(6, 6), "%d FPS" % Engine.get_frames_per_second(), Color(Look.DIM, 0.8))
 
 ## The way to the skill tree: click it, or press its key. It asks for attention as long as there are points to spend.
@@ -198,7 +214,7 @@ func _badge() -> void:
 
 ## Before the first chest he has never heard of it.
 func knows_form() -> bool:
-	return not G.gear and G.main.state == G.main.St.PLAY and G.main.lesson == null and (G.bag.count("gold") > 0 or G.bag.count(Items.SALT) > 0 or G.bag.weapon_plus() > 0)
+	return not G.gear and G.main.state == G.main.St.PLAY and G.main.lesson == null and (G.bag.home or G.bag.count("gold") > 0 or G.bag.count(Items.SALT) > 0 or G.bag.weapon_plus() > 0)
 
 ## The way to THE FORM, above the other one. It asks for attention while there is a try to spend.
 func _badge2() -> void:
@@ -306,11 +322,13 @@ func _dead() -> void:
 	_r(cx - 70, y + 42.5, 140, 1.4, Pal.BLOOD)
 	Px.head(self, Vector2(cx, y - 8), "BURIED", 0, 2.6)
 	Px.text(self, Vector2(cx, y + 44), "THE HOLE WAS ALREADY DUG. YOU DUG IT.", BONE, 1, 1)
+	if not G.gear:
+		Px.text(self, Vector2(cx, y + 104), "THE CHEST OF MYTHIC %d STAYS DOWN THERE" % m.mythic if m.back() == m.TOWN else "THE CHEST STAYS WHERE IT IS", Look.BAD, 1, 1)
 	Px.text(self, Vector2(cx, y + 62), ("DEPTH %d   ITEM LEVEL %d   " % [m.depth, G.hero.ilv] if G.gear else "") + "KILLS %d" % m.kills, BONE, 1, 1)
 	Px.text(self, Vector2(cx, y + 76), "BIGGEST HIT %s" % G.commas(int(m.best)), Look.HOT, 1, 1)
 	Px.text(self, Vector2(cx, y + 90), "TOTAL DAMAGE %s   FROM BEHIND %d%%" % [G.commas(int(m.total)), int(m.backs / maxf(m.total, 1) * 100)], BONE, 1, 1)
 	if end_t > 1.2 and int(t * 2) % 2:
-		Px.text(self, Vector2(cx, y + 116), "CLICK TO CLIMB OUT", Look.STRONG, 1.2, 1)
+		Px.text(self, Vector2(cx, y + 122), "CLICK TO CLIMB OUT" if G.gear or m.back() != m.TOWN else "CLICK TO CLIMB BACK TO TOWN", Look.STRONG, 1.2, 1)
 
 ## ENTER GAME. Nothing on it but the picture, the name and what can be clicked.
 func _title() -> void:
@@ -324,6 +342,9 @@ func _title() -> void:
 	Px.head(self, Vector2(cx, 220), "ENTER GAME", 0, 1.45)
 	Look.button(self, btns.keys, "KEYS", true, over == "keys")
 	Look.button(self, btns.who, "WHO IS WHO", true, over == "who")
+	if G.bag.home and not G.gear: # ENTER GAME starts him in town
+		btns["again"] = Rect2(cx - 100, 288, 200, 18)
+		Look.button(self, btns.again, "FROM THE BEGINNING", true, over == "again")
 
 ## The opening: black above and below, and one line at a time.
 func _tale() -> void:

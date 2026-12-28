@@ -56,11 +56,11 @@ It is a mouth. Each corner of it is one row of teeth: damage, use, defence and s
 Left click fills a tooth with gold, right click pulls the filling again. Points can be moved at any time. What you have filled is listed in the tooltip of the skill and kept in `tree.json`, next to the save.
 
 ## The chest and The Form
-A boss leaves a chest. Click it or press G. It pays gold, one Grave Salt and one Tooth Dust, more of it at greater depth. The first three chests of a day also hold The Day's Wage. All of that is picked up by walking over it. What you leave behind comes along anyway.
+A boss leaves a chest. Click it or press G. It pays gold, Grave Salt and Tooth Dust, more of it at higher mythic levels. The first three chests of a day also hold The Day's Wage. All of that is picked up by walking over it. What you leave behind comes along anyway.
 
 ![The Form](docs/form.jpg)
 
-Then press H, or the button above the skill tree: Form 9, request for a better hammer. Enclose a Grave Salt, tick Tooth Dust if you want better odds, add a Wage if you have something to lose, and sign. The Left Hand taps a nail three times and stamps it.
+Press H, or the button above the skill tree: Form 9, request for a better hammer. Enclose a Grave Salt, tick Tooth Dust if you want better odds, add a Wage if you have something to lose, and sign. The Left Hand taps a nail three times and stamps it.
 
 | To | +1 | +2 | +3 | +4 | +5 | +6 | +7 | +8 | +9 | +10 |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -73,7 +73,36 @@ Up to +3 a refusal costs only what you enclosed. From +4 on it also puts the ham
 ![What the hammer turns into](docs/hammers.jpg)
 
 Every plus is a notch in the handle. At +3 the hammer grows teeth, at +5 it runs hot, at +7 both axe heads split into jaws that snap shut on the third blow, at +9 it has ribs and candles, and at +10 it can see.
-Gold has nothing to buy yet: that needs a town.
+
+## Hollow Tooth, the town
+![The town](docs/town.jpg)
+
+Behind the Left Hand lies a town with its lights on. Nothing gets in. You arrive whole, with three full bottles, and from then on ENTER GAME starts here. FROM THE BEGINNING on the title plays the story and the lesson again.
+
+Click MOTHER GUMS to shop. She has two things, 40 gold each. They work on your next way down, one of each, and are used up with it whether you win or fall:
+
+![The shop](docs/shop.jpg)
+
+| | |
+|---|---|
+| Wishbone | +5% luck. Luck is the chance of each thing in a chest to come twice: 10% becomes 15% |
+| Knee Grease | The dash comes back 5% sooner |
+
+## Mythic levels
+![How deep?](docs/delve.jpg)
+
+The big tooth in the middle is the way down to the Heart. Before you go you choose how hard it should be. Everybody begins at Mythic 0.
+
+| Mythic | Their health | Their damage | Gold | Grave Salt and Tooth Dust, each |
+|---|---|---|---|---|
+| 0 | as ever | as ever | 40 to 64 | 1 |
+| 1 | +15% | +8% | 56 to 88 | 1 to 2 |
+| 3 | +52% | +26% | 84 to 132 | 2 to 3 |
+| 5 | +101% | +47% | 112 to 176 | 3 |
+| 10 | +305% | +116% | 180 to 288 | 5 |
+
+Beat your highest level, and its chest holds a **Mythic Stone** with the number of the next one. It opens that level, never wears out and is yours for good.
+Fall, and the chest stays down there. You wake up in town with everything you already had.
 
 ## Two levels
 | Level | Rooms | Boss |
@@ -88,9 +117,8 @@ The Heart cannot move, so its fight is about where you stand:
 - It coughs blue. Counter that and an artery tears out.
 - At 60% and 25% it races: six beats in a row, and the gap moves.
 
-When a boss falls and its chest is open, a light shows the way on. Walk into it: from the Jaw down to the Gullet, from the Fourth Chamber back to Rib Street.
-Fall on the second level and you start again at the top of it, not in Rib Street.
-`godot --path . -- --room=3` starts there directly (rooms count from 0).
+When a boss falls and its chest is open, a light shows the way on. Walk into it: both lead to town.
+`godot --path . -- --room=3 --mythic=2` starts the second level directly, at Mythic 2 (rooms count from 0, and 5 is the town).
 
 ## The rest
 
@@ -101,7 +129,7 @@ The old gear is put away, not deleted: `godot --path . -- --items` still starts 
 Gold, materials and the plus of the hammer are kept in `purse.json`, in the game's user folder (`%APPDATA%/Godot/app_userdata/Marrow` on Windows), separate from Guttersaint's.
 A save that cannot be read is kept as `<name>.broken-<time>`, and a new one is started.
 
-What a chest pays is `payout` in `scripts/items.gd`. The odds of The Form are under `enchant` in `data/items.json`, next to the gear that is put away. `docs/loot.md` explains both.
+What a chest pays is `payout` in `scripts/items.gd`, with its numbers and those of the mythic levels under `mythic` in `data/items.json`. The odds of The Form are under `enchant` in `data/items.json`, next to the gear that is put away. `docs/loot.md` explains both.
 
 Every asset is generated in code at startup: models, textures, lettering, effects, sound and music.
 There are no imported art or audio files.
