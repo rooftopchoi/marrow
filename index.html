@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Marrow, the browser demo</title>
+<meta name="claude:search" content="Marrow, a playable action RPG demo in the browser. You are a gravedigger with a two-headed hammer: walk with the right mouse button, swing with the left, use six skills, dash, and counter whatever turns blue. Dark storybook look in thick ink, hordes of candle-headed foes, two bosses, a town. Similar to Diablo or Lost Ark. Needs a mouse and a keyboard.">
+<meta name="description" content="Dig a grave for a god. An action RPG drawn in thick ink, free, right in the browser. Needs a mouse and a keyboard.">
+<meta property="og:title" content="Marrow">
+<meta property="og:description" content="Dig a grave for a god. An action RPG drawn in thick ink, free, right in the browser. Needs a mouse and a keyboard.">
+<meta property="og:image" content="https://rooftopchoi.github.io/marrow/poster.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The page round the browser version of the game. Godot fills in the $GODOT words, tools/web.mjs fills in PARTS.
+     The bar stands where ENTER GAME is going to be: one --u is one unit of the game's own screen, 640 by 360. -->
+<style>
+:root { --u: min(100vw / 640, 100vh / 360); color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b070b; color: #fff8e6; font: 700 max(14px, calc(9 * var(--u)))/1.35 Georgia, "Times New Roman", serif; }
+canvas { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; }
+#front { position: fixed; inset: 0; background: #0b070b url(poster.jpg) center / auto 100% no-repeat; }
+#front img { position: absolute; left: 0; top: 0; width: calc(320 * var(--u)); }
+#box { position: absolute; left: calc(60 * var(--u)); top: calc(214 * var(--u)); width: calc(200 * var(--u)); text-align: center; text-shadow: 0 1px 0 #0b070b, 0 0 4px #0b070b; }
+#bar { height: calc(38 * var(--u)); padding: calc(4 * var(--u)); background: #0b070b; border: calc(1.6 * var(--u)) solid #fff8e6; border-radius: calc(7 * var(--u)); box-shadow: 0 0 0 calc(2 * var(--u)) #0b070b; }
+#fill { height: 100%; width: 0; border-radius: calc(3 * var(--u)); background: repeating-linear-gradient(115deg, #c9241c 0 calc(5 * var(--u)), #9c1a16 calc(5 * var(--u)) calc(6.4 * var(--u))); }
+#say { margin: calc(9 * var(--u)) 0 0; }
+button { font: inherit; color: #fff8e6; background: #c9241c; border: 2px solid #fff8e6; border-radius: 8px; padding: 10px 20px; margin-top: 12px; cursor: pointer; }
+[hidden] { display: none !important; }
+@media (max-aspect-ratio: 1/1) { #front { background-position: 62% center; } }
+</style>
+
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<main id="front">
+	<img src="logo.png" alt="Marrow. You dig graves. This one is for a god.">
+	<div id="box">
+		<div id="bar" role="progressbar" aria-label="Loading"><div id="fill"></div></div>
+		<p id="say" role="status">Loading</p>
+		<button id="go" type="button" hidden>Load it anyway</button>
+	</div>
+</main>
+<script src="index.js"></script>
+<script>
+{
+	const CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":559096,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+	const PARTS = ["engine-1.wasm","engine-2.wasm"];          // the engine in pieces, for hosts that do not take a file this big
+	const el = (id) => document.getElementById(id);
+	const say = (s) => { el("say").textContent = s; };
+
+	const get = window.fetch.bind(window), whole = CONFIG.executable + ".wasm";
+	if (PARTS.length) window.fetch = (what, how) => {
+		if (what !== whole) return get(what, how);
+		const pieces = PARTS.map((p) => get(p));
+		return Promise.all(pieces).then((all) => {
+			const bad = all.find((r) => !r.ok);
+			if (bad) return bad;
+			let i = 0, from = all[0].body.getReader();
+			return new Response(new ReadableStream({
+				async pull(to) {
+					for (;;) {
+						const { done, value } = await from.read();
+						if (!done) { to.enqueue(value); return; }
+						if (++i >= all.length) { to.close(); return; }
+						from = all[i].body.getReader();
+					}
+				},
+			}), { headers: { "content-type": "application/wasm" } });
+		});
+	};
+
+	// The game is drawn this many lines high and stretched to the window. It asks for fewer lines when it falls behind (Main._pace).
+	let lines = 720;
+	function size() {
+		const w = Math.max(innerWidth, 1), h = Math.max(innerHeight, 1), k = Math.min(devicePixelRatio || 1, lines / h);
+		el("canvas").width = Math.round(w * k);
+		el("canvas").height = Math.round(h * k);
+	}
+	window.marrow_lines = (n) => { if (n !== lines) { lines = n; size(); } };
+	addEventListener("resize", size);
+	size();
+
+	// Godot makes four versions of every material for lamps, spots and lightmaps before it makes the one it draws with. Marrow has a sun
+	// and nothing else, so nobody ever sees them, and on an ordinary laptop they cost eleven seconds. They get an empty shader instead.
+	// Whoever puts an OmniLight3D, a SpotLight3D or a lightmap into the game has to take this out.
+	const GL = window.WebGL2RenderingContext ? WebGL2RenderingContext.prototype : {}, source = GL.shaderSource;
+	GL.shaderSource = function (shader, text) {
+		if (/^#define BASE_PASS\b/m.test(text) && !/^#define DISABLE_LIGHT_OMNI\b/m.test(text))
+			text = this.getShaderParameter(shader, this.SHADER_TYPE) === this.VERTEX_SHADER
+				? "#version 300 es\nvoid main() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }"
+				: "#version 300 es\nprecision mediump float;\nout vec4 c;\nvoid main() { c = vec4(0.0); }";
+		source.call(this, shader, text);
+	};
+
+	function stop(why) {
+		console.error(why);
+		el("bar").hidden = true;
+		say(why);
+	}
+	function start() {
+		el("go").hidden = true;
+		el("bar").hidden = false;
+		const lacks = Engine.getMissingFeatures({ threads: false });
+		if (lacks.length) { stop("This browser cannot run the game. It lacks: " + lacks.join(", ") + ". Try a new Chrome, Edge or Firefox."); return; }
+		new Engine(CONFIG).startGame({
+			onProgress(now, all) {
+				if (!el("front")) return;                                    // one last report comes when the game is already there
+				const f = all > 0 ? now / all : 0;
+				el("fill").style.width = f * 100 + "%";
+				say(f < 1 ? "Loading, " + Math.floor(f * 100) + "%" : "Lighting the lamps. The first time takes a while.");
+			},
+		}).then(() => { el("front").remove(); el("canvas").focus(); }, (e) => stop("The game did not start. " + (e && e.message || e)));
+	}
+	// the keys have to reach the game, also when it sits in a frame
+	el("canvas").addEventListener("pointerdown", () => el("canvas").focus());
+	if (matchMedia("(any-pointer: fine)").matches) start();
+	else {
+		el("bar").hidden = true;
+		say("Marrow needs a mouse and a keyboard. Open this page on a computer.");
+		el("go").hidden = false;
+		el("go").onclick = start;
+	}
+}
+</script>
+</body>
+</html>
+
