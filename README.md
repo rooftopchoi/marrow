@@ -5,6 +5,10 @@ A god died on top of the town. The town moved in. You dig graves, and this one i
 
 ![The title](docs/title.jpg)
 
+**Watch the trailer** (35 seconds, with sound):
+
+[![Watch the trailer](docs/trailer.jpg)](https://github.com/rooftopchoi/marrow/blob/main/docs/trailer.mp4)
+
 ## Download and play
 It is free, and nothing gets installed. You need a Windows PC, a mouse and a keyboard.
 
