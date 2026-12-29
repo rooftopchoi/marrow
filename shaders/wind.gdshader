@@ -25,6 +25,6 @@ void vertex() {
 }
 void fragment() {
 	vec2 q = abs(UV * 2.0 - 1.0);
-	ALBEDO = f > 0.5 ? CREAM : vec3(0.34, 0.26, 0.22);
+	ALBEDO = scr(f > 0.5 ? CREAM : vec3(0.34, 0.26, 0.22));
 	ALPHA = f > 0.5 ? step(q.x + q.y, 1.0) : step(0.15, life) * step(q.x * q.x + q.y * q.y, 1.0);
 }

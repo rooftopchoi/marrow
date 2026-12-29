@@ -9,6 +9,12 @@ A god died on top of the town. The town moved in. You dig graves, and this one i
 
 [![Download the trailer](docs/trailer.jpg)](https://github.com/rooftopchoi/marrow/raw/main/docs/trailer.mp4)
 
+## Play it now, in your browser
+### [rooftopchoi.github.io/marrow](https://rooftopchoi.github.io/marrow/)
+Nothing to download. You need a computer with a mouse and a keyboard, and a new Chrome or Edge.
+The first start loads 40 MB and can stand still for up to half a minute after that. Your progress is kept in that browser.
+The version below, on your own computer, looks a little sharper and starts faster.
+
 ## Download and play
 It is free, and nothing gets installed. You need a Windows PC, a mouse and a keyboard.
 

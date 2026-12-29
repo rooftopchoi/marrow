@@ -90,9 +90,9 @@ func setup(k: String, mult: float, dm: float) -> void:
 	if big and k != "artery":
 		facing = MeshInstance3D.new()
 		facing.mesh = G.fx.plane
-		facing.material_override = G.fx._mat("ground")
+		facing.material_override = G.fx.paint("ground")
 		facing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		facing.set_instance_shader_parameter("kind", 7)
+		Fx.put(facing, "kind", 7)
 		facing.position.y = 0.10
 		facing.scale = Vector3.ONE * (radius * 1.75)
 		add_child(facing)
@@ -126,7 +126,7 @@ func _cancel() -> void:
 	charging = false
 	if blue:
 		blue = false
-		facing.set_instance_shader_parameter("arg", 0.0)
+		Fx.put(facing, "arg", 0.0)
 		rig.param("glow", Vector4(0, 0, 0, 0))
 	for t in tele:
 		if is_instance_valid(t):
@@ -323,9 +323,9 @@ func _process(dt: float) -> void:
 		rig.update(dt, 0)
 		if boss:
 			return
-		if die_t > 0.9:
-			rig.param("dissolve", clampf((die_t - 0.9) / 0.6, 0.01, 1.0))
-		if die_t > 1.5:
+		if die_t > 0.35:
+			rig.param("dissolve", clampf((die_t - 0.35) / 0.4, 0.01, 1.0))
+		if die_t > 0.75:
 			queue_free()
 		position = G.room.push_out(position, radius)
 		return
@@ -449,14 +449,14 @@ func _ai_gunner(_d: float) -> void:
 
 func _open_counter(t: float) -> void:
 	blue = true
-	facing.set_instance_shader_parameter("arg", 1.0)
+	Fx.put(facing, "arg", 1.0)
 	rig.param("glow", Pal.GLOW)
 	G.fx.ring(position, Hero.COLD, radius * 3.5, 0.35)
 	G.fx.inward(chest(), Hero.COLD, 18, tall * 0.8, 0.3)
 	G.sfx.play("glint", -4.0)
 	_at(t, func() -> void:
 		blue = false
-		facing.set_instance_shader_parameter("arg", 0.0)
+		Fx.put(facing, "arg", 0.0)
 		rig.param("glow", Vector4(0, 0, 0, 0)))
 
 func _charge(l: float) -> void:

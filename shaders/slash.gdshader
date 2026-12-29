@@ -3,9 +3,9 @@ render_mode unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_dis
 #include "lamp.gdshaderinc"
 // One swing: a fat white crescent, a coloured stripe down it, and an ink edge as thick as a finger.
 uniform sampler2D noise_t : repeat_enable, filter_linear;
-instance uniform vec4 tint = vec4(1.0);
-instance uniform float prog = 0.0;
-instance uniform float fly = 0.0;        // 1: not a swing but a cut on its way, whole from the start
+uniform vec4 tint = vec4(1.0);
+uniform float prog = 0.0;
+uniform float fly = 0.0;        // 1: not a swing but a cut on its way, whole from the start
 void fragment() {
 	float head = smoothstep(0.0, 0.40, prog) * 1.25;
 	float tail = smoothstep(0.34, 1.0, prog) * 1.15 - 0.10;
@@ -25,6 +25,6 @@ void fragment() {
 	float pen = max(step(abs(y - w), 0.045 + aa) * step(0.03, thick), step(y, 0.05 + aa) * step(0.02, thick));
 	float s = y / max(w, 0.01);
 	vec3 t = lin(tint.rgb);
-	ALBEDO = pen > 0.5 ? INK : (s > 0.42 && s < 0.74 ? t : (s > 0.80 && s < 0.88 ? INK : CREAM));
+	ALBEDO = scr(pen > 0.5 ? INK : (s > 0.42 && s < 0.74 ? t : (s > 0.80 && s < 0.88 ? INK : CREAM)));
 	ALPHA = max(body, pen) * step(0.004, along);
 }

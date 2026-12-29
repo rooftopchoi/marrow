@@ -74,6 +74,7 @@ func _stage(theme: String, sd: int) -> void:
 	G.main.add_child(G.room)
 	G.room.build(theme, sd)
 	G.room.see = 1.0
+	G.room.still(false)
 	G.hero.visible = false
 	G.hero.position = Vector3(0, -50, 0)
 

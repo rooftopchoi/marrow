@@ -74,6 +74,8 @@ const CLIPS := {
 }
 var j := {}
 var mis: Array[MeshInstance3D] = []
+var paint: ShaderMaterial     # its own copy of Art.toon, from the first time something changes on it
+var painted := {}
 var root := Node3D.new()
 var idle := "hero_idle"
 var hip := 1.0
@@ -137,9 +139,16 @@ func stop() -> void:
 func busy() -> bool:
 	return not clip.is_empty()
 
+## Not with instance uniforms: a browser has room for 256 of them in the whole scene, and four figures are enough to fill that.
 func param(n: String, v: Variant) -> void:
-	for m in mis:
-		m.set_instance_shader_parameter(n, v)
+	if painted.get(n) == v:
+		return
+	painted[n] = v
+	if paint == null:
+		paint = Art.toon.duplicate()
+		for m in mis:
+			m.material_override = paint
+	paint.set_shader_parameter(n, v)
 
 func update(dt: float, moving: float, rate := 11.0) -> void:
 	run = move_toward(run, moving, dt * 9.0)

@@ -90,18 +90,18 @@ func _ready() -> void:
 	var ring: MeshInstance3D = b.tele[0]
 	var mark: MeshInstance3D = b.tele[1]
 	var gap: float = mark.rotation.y
-	ok("before a beat leaves, the floor it will cross is marked", b.waves.is_empty() and b.tele.size() == 2 and mark.get_instance_shader_parameter("kind") == 13 and is_equal_approx(mark.scale.x, Heart.REACH))
+	ok("before a beat leaves, the floor it will cross is marked", b.waves.is_empty() and b.tele.size() == 2 and mark.material_override.get_shader_parameter("kind") == 13 and is_equal_approx(mark.scale.x, Heart.REACH))
 	ok("all of it but the gap in the ring", is_equal_approx(gap, ring.rotation.y) and mark.position.distance_to(ring.position) < 0.1)
 	var t1: float = G.fx.now - 0.1
 	var calm := true
 	while b.waves.is_empty() and G.fx.now - t1 < 4.0:
-		calm = calm and is_instance_valid(mark) and mark.visible and mark.rotation.y == gap and is_equal_approx(mark.get_instance_shader_parameter("arg"), (b.radius + Heart.WIDE) / Heart.REACH)
+		calm = calm and is_instance_valid(mark) and mark.visible and mark.rotation.y == gap and is_equal_approx(mark.material_override.get_shader_parameter("arg"), (b.radius + Heart.WIDE) / Heart.REACH)
 		await get_tree().process_frame
 	ok("the mark stays as it is until the ring leaves", calm)
 	ok("and that gives him nearly two seconds", absf(G.fx.now - t1 - Heart.WARN) < 0.1 and Heart.WARN >= 1.5 and Heart.WARN2 >= 1.5, "%.2f s" % (G.fx.now - t1))
 	ok("then it leaves, through the same gap", b.waves.size() == 1 and absf(angle_difference(b.waves[0][3], gap)) < 0.01 and b.tele.is_empty())
 	await _wait(0.8)
-	ok("and wipes the mark away as it goes", is_instance_valid(mark) and absf(mark.get_instance_shader_parameter("arg") * Heart.REACH - b.waves[0][1]) < Heart.WIDE)
+	ok("and wipes the mark away as it goes", is_instance_valid(mark) and absf(mark.material_override.get_shader_parameter("arg") * Heart.REACH - b.waves[0][1]) < Heart.WIDE)
 	await _wait(1.2)
 	ok("nothing is left of either", b.waves.is_empty() and not is_instance_valid(mark))
 

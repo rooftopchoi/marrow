@@ -1,7 +1,7 @@
 class_name DamageNumbers
 extends Control
 ## Damage numbers that hit hard without piling up. Each foe carries one running total: every new blow kicks it
-## on a spring, crits slam in digit by digit over a jagged burst, and only the few biggest totals get full size.
+## on a spring, crits slam in digit by digit over a jagged burst, and only the MOST that matter are shown at all.
 class Num:
 	var pos: Vector3
 	var off := Vector2.ZERO
@@ -16,19 +16,21 @@ class Num:
 	var style := 0             # 0 plain, 1 crit, 2 back attack / own wounds, 3 counter
 	var tag := ""
 	var word := false
+	var mine := false          # his own wound: always comes first
+	var on := false            # one of the few that are shown
+	var gone := 0.0            # outdone by a better one: seconds left to leave in
 	var hot := 0.0             # 1 -> 0 white flash after a blow
 	var burst := 0.0           # 1 -> 0 spikes behind the number
 	var sc := 0.0              # spring: extra scale and its speed
 	var sv := 0.0
 	var tilt := 0.0            # spring: rotation and its speed
 	var tv := 0.0
-	var show := 1.0            # eased spotlight scale
 	var seed_ := 0.0
 
 const MERGE := 0.42           # seconds a total stays open for more hits
+const OUT := 0.10             # seconds a number takes to leave
 const REACH := 0.75           # metres; closer than this is the same foe
-const PLAIN_MAX := 6          # plain numbers on screen at once
-const SPOT := 3               # how many big totals keep their full size
+const MOST := 3               # numbers on screen at once. The rest are counted, but not drawn
 const CAP := [8.0, 13.5, 14.5, 21.0]
 var list: Array[Num] = []
 var top := 12.0
@@ -38,12 +40,12 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
-func hit(pos: Vector3, amount: float, crit: bool, style: int, weight: float, tag := "") -> void:
+func hit(pos: Vector3, amount: float, crit: bool, style: int, weight: float, tag := "", mine := false) -> void:
 	var st := style if style else (1 if crit else 0)
 	var n: Num = null
 	var bd := REACH
 	for o in list:
-		if not o.word and o.t < MERGE and (st == 2) == (o.style == 2 and style == 2):
+		if not o.word and o.mine == mine and o.t < MERGE and (st == 2) == (o.style == 2 and style == 2):
 			var d := G.flat(o.pos - pos).length()
 			if d < bd:
 				bd = d
@@ -51,11 +53,11 @@ func hit(pos: Vector3, amount: float, crit: bool, style: int, weight: float, tag
 	if n == null:
 		n = Num.new()
 		n.pos = pos
+		n.mine = mine
 		n.off = Vector2(randf_range(-4, 4), -11.0 - CAP[st] * 0.55)
 		n.seed_ = randf() * TAU
 		n.sc = 0.25 if st else 0.15
 		list.append(n)
-		_thin()
 	n.pos = n.pos.lerp(pos, 0.5)
 	n.sum += amount
 	n.hits += 1
@@ -75,11 +77,21 @@ func hit(pos: Vector3, amount: float, crit: bool, style: int, weight: float, tag
 	if tag != "" and not list.any(func(o): return o.tag != ""):
 		n.tag = tag
 
-## Too many plain numbers: the oldest goes first, the important ones never do.
-func _thin() -> void:
-	var plain := list.filter(func(n): return n.style == 0 and not n.word)
-	if plain.size() > PLAIN_MAX:
-		list.erase(plain[0])
+## What a number is worth: his own wounds first, then counters, then size.
+func _worth(n: Num) -> float:
+	return 1e12 if n.mine else n.sum * (9.0 if n.style == 3 else 1.0)
+
+## Lets the best few in. A number gets in with a blow or not at all, and one that is outdone leaves at once.
+func _pick() -> void:
+	var best := list.filter(func(n): return not n.word and n.t < n.life - OUT)
+	best.sort_custom(func(a, b): return _worth(a) > _worth(b))
+	for i in best.size():
+		var n: Num = best[i]
+		if i < MOST:
+			n.on = n.on or n.t < 0.05 and n.gone <= 0.0
+		elif n.on:
+			n.on = false
+			n.gone = OUT
 
 func word(pos: Vector3, s: String, style := 0, sz := 1.0, life := 1.1) -> void:
 	var n := Num.new()
@@ -101,22 +113,18 @@ func word(pos: Vector3, s: String, style := 0, sz := 1.0, life := 1.1) -> void:
 func _process(dt: float) -> void:
 	# numbers keep moving through hit-stop, at half speed, so the blow and its number land together
 	var d := maxf(dt, minf(get_process_delta_time() / maxf(Engine.time_scale, 0.02), 0.03) * 0.5) if Engine.time_scale > 0 else 0.0
-	var big := list.filter(func(n): return n.style > 0 and not n.word)
-	big.sort_custom(func(a, b): return a.sum > b.sum)
+	_pick()
 	for i in range(list.size() - 1, -1, -1):
 		var n := list[i]
 		n.t += d
 		n.age += d
+		n.gone = maxf(0, n.gone - d)
 		n.hot = maxf(0, n.hot - d * 11.0)
 		n.burst = maxf(0, n.burst - d * 6.0)
 		n.sv += (-420.0 * n.sc - 22.0 * n.sv) * d
 		n.sc += n.sv * d
 		n.tv += (-300.0 * n.tilt - 16.0 * n.tv) * d
 		n.tilt += n.tv * d
-		var want := 1.0 if n.word or n.style in [0, 3] or big.find(n) < SPOT else 0.62
-		n.show = move_toward(n.show, want, d * 9.0)
-		if want < 1.0:
-			n.t += d * 0.9 # the lesser ones leave sooner
 		n.off += n.vel * d
 		n.vel *= exp(-4.5 * d)
 		if n.t > n.life:
@@ -126,14 +134,14 @@ func _process(dt: float) -> void:
 
 ## Where a number sits on screen: always inside it, and below the boss bar and its COUNTER NOW if there is one.
 func _at(n: Num) -> Vector2:
-	var h := n.size * n.show
+	var h := n.size
 	var w := Ink.width(n.s, h)
 	var p: Vector2 = G.cam.unproject_position(n.pos) + n.off
 	return Vector2(clampf(p.x, w * 0.5 + 6, size.x - w * 0.5 - 6), clampf(p.y, top + h * 0.6, size.y - 76))
 
 ## Height including the kick it is going through right now, and half the width that goes with it.
 func _high(n: Num) -> float:
-	return n.size * n.show * (1.0 + clampf(n.sc, 0.0, 0.5))
+	return n.size * (1.0 + clampf(n.sc, 0.0, 0.5))
 
 func _wide(n: Num) -> float:
 	return Ink.width(n.s, _high(n)) * 0.5 + _high(n) * 0.25
@@ -142,9 +150,9 @@ func _wide(n: Num) -> float:
 func _spread() -> void:
 	top = 64.0 if G.foes.any(func(e): return e.boss) else 12.0
 	var at := {}
-	for n in list:
+	var order := list.filter(_seen)
+	for n in order:
 		at[n] = _at(n)
-	var order := list.duplicate()
 	order.sort_custom(func(a, b): return at[a].y > at[b].y)
 	var y := {}
 	for up: bool in [true, false]:
@@ -160,8 +168,11 @@ func _spread() -> void:
 					to = minf(to, y[o] - gap) if up else maxf(to, y[o] + gap)
 			y[n] = to
 		order.reverse()
-	for n in list: # a fresh number takes its place at once, settled ones slide there
+	for n in order: # a fresh number takes its place at once, settled ones slide there
 		n.off.y += (y[n] - at[n].y) * (1.0 if n.age < 0.12 else 0.35)
+
+func _seen(n: Num) -> bool:
+	return n.on or n.word or n.gone > 0.0
 
 static func slam(t: float, big: float) -> float:
 	if t < 0: return 0.0
@@ -175,35 +186,35 @@ func _draw() -> void:
 		_foebars()
 	for pass_ in 2:
 		for n in list:
-			if (n.style > 0) == (pass_ == 1):
+			if _seen(n) and (n.style > 0) == (pass_ == 1):
 				_num(n)
 	draw_set_transform(Vector2.ZERO)
 
-## Health of hurt foes. Drawn here so that the numbers always land on top of the bars.
+## Health of the big ones, once hurt. The small ones die in a blow or three. Drawn here so that the numbers always land on top of the bars.
 func _foebars() -> void:
 	for e in G.foes:
-		if e.boss or e.hurt_t <= 0:
+		if not e.big or e.boss or e.hurt_t <= 0:
 			continue
 		var p: Vector2 = G.cam.unproject_position(e.position + Vector3(0, e.tall + 0.25, 0))
-		var w := 40.0 if e.big else 20.0
+		var w := 40.0
 		p.x -= w * 0.5
-		draw_rect(Rect2(p.x - 1, p.y - 1, w + 2, 8 if e.big else 5), Pal.INK)
+		draw_rect(Rect2(p.x - 1, p.y - 1, w + 2, 8), Pal.INK)
 		draw_rect(Rect2(p.x, p.y, w, 3), Color("3a1c1e"))
 		draw_rect(Rect2(p.x, p.y, w * clampf(e.hp_lag / e.max_hp, 0, 1), 3), Color.WHITE)
 		draw_rect(Rect2(p.x, p.y, w * clampf(e.hp / e.max_hp, 0, 1), 3), Pal.BLOOD)
-		if e.big and e.broken <= 0:
+		if e.broken <= 0:
 			draw_rect(Rect2(p.x, p.y + 4, w * (1.0 - e.stag / e.stag_max), 2), Pal.YEL)
 
 func _num(n: Num) -> void:
-	var h := n.size * n.show
+	var h := n.size
 	var w := Ink.width(n.s, h)
 	var p := _at(n)
 	var c: Array = Px.STY[n.style]
 	# leaves by snapping flat, not by fading
-	var out := clampf((n.t - n.life + 0.10) / 0.10, 0, 1)
+	var out := clampf(maxf(n.t - n.life + OUT, OUT - n.gone if n.gone > 0.0 else 0.0) / OUT, 0, 1)
 	var sc := maxf(1.0 + n.sc, 0.3)
 	var hot := n.hot * n.hot
-	if n.burst > 0.0 and n.show > 0.8:
+	if n.burst > 0.0:
 		_burst(p, w, h, n, c)
 	draw_set_transform(p, n.tilt, Vector2(sc * (1.0 + out * 0.5), sc * (1.0 - out * 0.9)))
 	var main: Color = (c[1] as Color).lerp(Color.WHITE, hot)

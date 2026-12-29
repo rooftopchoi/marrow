@@ -18,6 +18,6 @@ void fragment() {
 	float pen = step(-0.12, d);
 	vec3 c = lin(COLOR.rgb);
 	c = mix(c, c * SHADE * 2.2, step(0.10, q.x * 0.55 + q.y));
-	ALBEDO = mix(c, INK, pen);
+	ALBEDO = scr(mix(c, INK, pen));
 	ALPHA = step(d, 0.0);
 }

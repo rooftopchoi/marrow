@@ -610,7 +610,7 @@ func _spin(dt: float) -> void:
 	if is_instance_valid(saw):
 		bite = maxf(0, bite - dt * 9.0)
 		saw.position = position + Vector3(0, 0.95, 0)
-		saw.set_instance_shader_parameter("arg", bite)
+		Fx.put(saw, "arg", bite)
 	if spin_t <= 0:
 		_unspin()
 		rig.param("heat", 1.0)
@@ -833,7 +833,7 @@ func wound(a: float, from: Vector3) -> bool:
 	G.main.hits += 1
 	flash = 1.0
 	invuln = 0.45
-	G.nums.hit(position + Vector3(0, 1.9, 0), a, false, 2, 0.4)
+	G.nums.hit(position + Vector3(0, 1.9, 0), a, false, 2, 0.4, "", true)
 	G.main.hurt = 1.0
 	G.main.shake(0.45)
 	G.main.hitstop(0.06)

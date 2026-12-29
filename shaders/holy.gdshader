@@ -3,10 +3,10 @@ render_mode unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_dis
 #include "lamp.gdshaderinc"
 // The digger's own marks, one shape per skill. Drawn on a 2x2 plane; -Z is the front.
 uniform sampler2D noise_t : repeat_enable, filter_linear;
-instance uniform vec4 tint = vec4(1.0);      // a = random offset
-instance uniform float prog = 0.0;
-instance uniform int kind = 0;               // 0 lantern flash (E)  1 hammer going round (R)  2 tear (Q, V)  3 where a blow lands
-instance uniform float arg = 0.0;
+uniform vec4 tint = vec4(1.0);      // a = random offset
+uniform float prog = 0.0;
+uniform int kind = 0;               // 0 lantern flash (E)  1 hammer going round (R)  2 tear (Q, V)  3 where a blow lands
+uniform float arg = 0.0;
 // field of a ragged star: negative inside
 float spikes(vec2 q, float n, float deep, float seed) {
 	float a = atan(q.x, -q.y) / 6.2831853 * n + seed;
@@ -66,6 +66,6 @@ void fragment() {
 		a = step(min(d, in1), 0.0);
 		c = in2 < 0.0 ? mix(t, CREAM, cold) : (in1 < 0.0 ? (in1 > -0.035 / g ? mix(INK, t, 0.0) : CREAM) : mix(INK, t, cold));
 	}
-	ALBEDO = c;
+	ALBEDO = scr(c);
 	ALPHA = clamp(a, 0.0, 1.0);
 }

@@ -16,6 +16,7 @@ var live: Array = []        # [node, t, life, grow, basis]
 var spikes: Array = []
 var stains: Array = []
 var mats := {}
+var spare := {}             # used materials, by name, for the next one
 var arcs := {}
 var plane := PlaneMesh.new()
 var cyl := CylinderMesh.new()
@@ -100,7 +101,7 @@ static func rdir() -> Vector3:
 	return Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized()
 
 func sparks(pos: Vector3, col: Color, count := 10, speed := 9.0, dir := Vector3.UP, spread := 1.0, size := 0.06, life := 0.4) -> void:
-	for i in ceili(count * 0.7):
+	for i in ceili(count * 0.25):
 		var v := (dir + rdir() * spread).normalized() * speed * randf_range(0.35, 1.25)
 		_emit(spk, pos, v, col, size * randf_range(1.5, 2.6), 0.03, life * randf_range(0.5, 1.2), 3.0, 16.0, 0.045)
 
@@ -139,16 +140,25 @@ func inward(pos: Vector3, col: Color, count := 12, radius := 3.0, life := 0.35) 
 		var o := rdir()
 		_emit(spk, pos + o * radius, -o * radius / life, col, 0.13, 0.08, life, 0, 0, 0.05)
 
+## Every effect has a material of its own, and hands it on when it is over. (Instance uniforms would be simpler, see Rig.param.)
+func paint(n: String) -> ShaderMaterial:
+	return spare[n].pop_back() if spare.get(n, []).size() else _mat(n).duplicate()
+
+static func put(m: MeshInstance3D, n: String, v: Variant) -> void:
+	(m.material_override as ShaderMaterial).set_shader_parameter(n, v)
+
 func _shape(mesh: Mesh, mat: String, xf: Transform3D, col: Color, life: float, grow := 0.0) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
-	m.material_override = _mat(mat)
+	m.material_override = paint(mat)
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
 	m.global_transform = xf
-	m.set_instance_shader_parameter("tint", Vector4(col.r, col.g, col.b, col.a))
-	m.set_instance_shader_parameter("prog", 0.0)
-	live.append([m, 0.0, life, grow, xf.basis])
+	put(m, "tint", Vector4(col.r, col.g, col.b, col.a))
+	put(m, "prog", 0.0)
+	if mat == "slash":
+		put(m, "fly", 0.0)
+	live.append([m, 0.0, life, grow, xf.basis, mat])
 	return m
 
 func ground(kind: int, pos: Vector3, r: float, col: Color, life: float, yaw := 0.0, arg := 0.0, len2 := 0.0) -> MeshInstance3D:
@@ -156,8 +166,8 @@ func ground(kind: int, pos: Vector3, r: float, col: Color, life: float, yaw := 0
 	var b := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(r, 1, len2 if len2 > 0 else r))
 	# danger zones live on "ground", which draws after everything else; our own marks go under them
 	var m := _shape(plane, "ground" if kind in ZONES or kind == 7 else "mark", Transform3D(b, Vector3(pos.x, y, pos.z)), Color(col, randf()), life)
-	m.set_instance_shader_parameter("kind", kind)
-	m.set_instance_shader_parameter("arg", arg)
+	put(m, "kind", kind)
+	put(m, "arg", arg)
 	return m
 
 ## A blow is also a lamp, for a moment.
@@ -169,10 +179,10 @@ func ring(pos: Vector3, col: Color, r := 3.0, life := 0.4) -> void:
 	ground(0, pos, r, col, life, 0.0, minf(1.0, 3.2 / r))
 
 func crack(pos: Vector3, col: Color, r := 2.0, life := 2.6) -> void:
-	ground(1, pos, r, col, life)
+	ground(1, pos, r, col, life * 0.25)
 
-func puddle(pos: Vector3, r: float, col := Pal.STAIN) -> void:
-	var m := ground(6, pos, r, col, 1e9, randf() * TAU)
+func puddle(pos: Vector3, r: float, col := Pal.DRY) -> void:
+	var m := ground(6, pos, r * 0.8, col, 1e9, randf() * TAU)
 	stains.append(m)
 	if stains.size() > 70:
 		var o = stains.pop_front()
@@ -181,7 +191,7 @@ func puddle(pos: Vector3, r: float, col := Pal.STAIN) -> void:
 
 ## Nobody here has any blood left. What comes out is ink.
 func spill(pos: Vector3, dir: Vector3, n := 8, force := 1.0) -> void:
-	for i in ceili(n * 0.6):
+	for i in ceili(n * 0.2):
 		var v := (dir + rdir() * 0.8 + Vector3.UP * 0.5) * randf_range(2, 7) * force
 		_emit(spk, pos, v, Pal.INK if i % 3 else Pal.CREAM, randf_range(0.12, 0.24), 0.08, randf_range(0.35, 0.7), 1.0, 18.0, 0.02)
 	if n > 6:
@@ -205,6 +215,10 @@ func vigil(at: Array, r: float) -> void:
 	for p: Vector3 in at:
 		v.append(Vector4(p.x, p.z, r, 0))
 	_mat("ground").set_shader_parameter("safe", v)
+	spare.erase("ground")
+	for e in live:
+		if is_instance_valid(e[0]) and e[5] == "ground":
+			put(e[0], "safe", v)
 
 func _arc_mesh(deg: int, inner: float) -> ArrayMesh:
 	var key := "%d_%.2f" % [deg, inner]
@@ -244,7 +258,7 @@ func slash(pos: Vector3, yaw: float, col: Color, r := 2.5, deg := 180, life := 0
 func crescent(pos: Vector3, yaw: float, col: Color, r: float, life: float, flip := false) -> MeshInstance3D:
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, 0.16 if not flip else PI - 0.16)
 	var m := _shape(_arc_mesh(150, 0.42), "slash", Transform3D(b * Basis.from_scale(Vector3.ONE * r), pos + Vector3(0, 0.75, 0)), col, life)
-	m.set_instance_shader_parameter("fly", 1.0)
+	put(m, "fly", 1.0)
 	return m
 
 ## Vertical crescent, for overhead chops.
@@ -279,8 +293,8 @@ func whirl(pos: Vector3, col: Color, r: float, life: float) -> MeshInstance3D:
 
 func _holy(kind: int, xf: Transform3D, col: Color, life: float) -> MeshInstance3D:
 	var m := _shape(plane, "holy", xf, Color(col, randf()), life)
-	m.set_instance_shader_parameter("kind", kind)
-	m.set_instance_shader_parameter("arg", 0.0)
+	put(m, "kind", kind)
+	put(m, "arg", 0.0)
 	return m
 
 ## A line scored in the ground from a to b.
@@ -309,14 +323,14 @@ func candles(pos: Vector3, life: float) -> MeshInstance3D:
 	add_child(m)
 	m.position = pos
 	m.rotation.y = randf() * TAU
-	live.append([m, 0.0, life, 0.0, m.basis])
+	live.append([m, 0.0, life, 0.0, m.basis, ""])
 	return m
 
 ## One heartbeat going out along the ground, open at `gap` (a yaw). The caller moves it with wave_at().
 ## Until it goes it is drawn scratched, like any danger that has not landed yet.
 func wave(pos: Vector3, gap: float, life: float, gone := true) -> MeshInstance3D:
 	var m := ground(12, pos, 1.0, Pal.DANGER, life, gap, 0.5)
-	m.set_instance_shader_parameter("tint", Vector4(1, 1, 1, 1.0 if gone else 0.0))
+	put(m, "tint", Vector4(1, 1, 1, 1.0 if gone else 0.0))
 	return m
 
 ## Everywhere a heartbeat is about to go, and not the gap. It stays as it is until the ring has gone over it: arg is how far that is.
@@ -325,7 +339,7 @@ func flood(pos: Vector3, gap: float, life: float, r: float) -> MeshInstance3D:
 
 func wave_at(m: MeshInstance3D, r: float, wide: float) -> void:
 	m.scale = Vector3(r, 1, r)
-	m.set_instance_shader_parameter("arg", clampf(1.0 - wide / r, 0.0, 1.0))
+	put(m, "arg", clampf(1.0 - wide / r, 0.0, 1.0))
 
 ## Returns [node, age, life, place]. Whoever wants it gone early moves the age past the life.
 func spike(pos: Vector3, yaw: float, s: float, life := 0.9) -> void:
@@ -357,6 +371,28 @@ func boom(pos: Vector3, r: float, col := Pal.HOT) -> void:
 	ring(pos, col, r * 1.35, 0.35)
 	crack(pos, col, r * 1.0)
 
+## A browser translates a shader when it is first drawn, and stands still for up to two seconds while it does. So everything a fight
+## is going to need is drawn once behind the loading picture, too small to see.
+func warm() -> void:
+	var l := CanvasLayer.new()
+	add_child(l)
+	for n: String in ["mark", "ground", "slash", "holy", "beam"]:
+		var m := MeshInstance3D.new()
+		m.mesh = plane
+		m.material_override = _mat(n)
+		m.scale = Vector3.ONE * 0.001
+		m.extra_cull_margin = 16000
+		l.add_child(m)
+	for n: String in ["altar", "held", "plate", "shock"]:
+		var r := ColorRect.new()
+		r.size = Vector2.ONE
+		r.material = ShaderMaterial.new()
+		r.material.shader = load("res://shaders/%s.gdshader" % n)
+		l.add_child(r)
+	for i in 4:
+		await get_tree().process_frame
+	l.queue_free()
+
 func _process(dt: float) -> void:
 	now += dt
 	for p: Pool in [spk, puf, chk]:
@@ -372,17 +408,20 @@ func _process(dt: float) -> void:
 		if e[2] > 1e8:
 			if e[1] < 1.0:
 				e[1] += dt
-				e[0].set_instance_shader_parameter("prog", e[1])
+				put(e[0], "prog", e[1])
 			else:
 				live.remove_at(i)
 			continue
 		e[1] += dt
 		var p: float = e[1] / e[2]
 		if p >= 1.0:
+			if e[5] != "":
+				spare.get_or_add(e[5], []).append(e[0].material_override)
 			e[0].queue_free()
 			live.remove_at(i)
 			continue
-		e[0].set_instance_shader_parameter("prog", p)
+		if e[5] != "":
+			put(e[0], "prog", p)
 		if e[3] > 0.0:
 			e[0].basis = e[4] * Basis.from_scale(Vector3.ONE * (1.0 + e[3] * p))
 	for i in range(spikes.size() - 1, -1, -1):

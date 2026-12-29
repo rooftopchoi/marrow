@@ -4,10 +4,10 @@ render_mode unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_dis
 // Everything drawn on the ground. Ink, bone white, and red only where it is about to hurt.
 uniform sampler2D noise_t : repeat_enable, filter_linear;
 uniform vec4 safe[2];                  // the candle rings while the lights are out: x, z, radius
-instance uniform vec4 tint = vec4(1.0);
-instance uniform float prog = 0.0;
-instance uniform int kind = 0; // 0 shock 1 crack 2 rings 3 tele-circle 4 tele-cone 5 tele-line 6 blot 7 facing 8 candle ring 9 tele-donut 10 gash 11 lights out 12 heartbeat 13 the floor a heartbeat is going to cross
-instance uniform float arg = 0.0;
+uniform vec4 tint = vec4(1.0);
+uniform float prog = 0.0;
+uniform int kind = 0; // 0 shock 1 crack 2 rings 3 tele-circle 4 tele-cone 5 tele-line 6 blot 7 facing 8 candle ring 9 tele-donut 10 gash 11 lights out 12 heartbeat 13 the floor a heartbeat is going to cross
+uniform float arg = 0.0;
 const float GAP = 0.40;                // half the gap in a heartbeat, in radians. The same as Heart.GAP
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -157,6 +157,6 @@ void fragment() {
 		a = max(ln(r - 0.95, 0.030, aa), ln(r - 0.86, 0.014, aa));
 		c = mix(t, INK, 0.0);
 	}
-	ALBEDO = c;
+	ALBEDO = scr(c);
 	ALPHA = clamp(a, 0.0, 1.0);
 }

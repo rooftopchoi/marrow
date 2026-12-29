@@ -52,7 +52,10 @@ func _ready() -> void:
 	music.volume_db = -15
 	add_child(music)
 	bank["bell"] = _bell()
-	job = WorkerThreadPool.add_task(_song)
+	if OS.has_feature("web"):
+		_song(true)
+	else:
+		job = WorkerThreadPool.add_task(_song)
 
 func _wav(d: PackedByteArray) -> AudioStreamWAV:
 	var w := AudioStreamWAV.new()
@@ -103,8 +106,10 @@ func _bell() -> AudioStreamWAV:
 		d.encode_s16(i * 2, int(tanh(o * 0.7) * 26000))
 	return _wav(d)
 
-## Grimy brawler loop: 4 bars at 112 BPM. Built on a worker thread so startup stays quick.
-func _song() -> void:
+## Grimy brawler loop: 4 bars at 112 BPM. Built on a worker thread so startup stays quick. A browser has no such thread:
+## there it is built `bit by bit`, a few milliseconds of every frame.
+func _song(bit_by_bit := false) -> void:
+	var since := Time.get_ticks_usec()
 	var spb := 60.0 / 112.0
 	var n := int(SR * spb * 16)
 	var d := PackedByteArray()
@@ -116,6 +121,9 @@ func _song() -> void:
 	var pb := 0.0
 	var pl := 0.0
 	for i in n:
+		if bit_by_bit and i % 128 == 0 and Time.get_ticks_usec() - since > 4000:
+			await get_tree().process_frame
+			since = Time.get_ticks_usec()
 		var t := float(i) / SR
 		var s16 := t / (spb * 0.25)
 		var k := int(s16) % 16
@@ -150,7 +158,8 @@ func _song_done(d: PackedByteArray, n: int) -> void:
 	music.stream_paused = muted
 
 func _exit_tree() -> void:
-	WorkerThreadPool.wait_for_task_completion(job)
+	if job >= 0:
+		WorkerThreadPool.wait_for_task_completion(job)
 
 func play(k: String, db := -8.0) -> void:
 	var t := Time.get_ticks_msec()

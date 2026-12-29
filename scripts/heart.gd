@@ -179,7 +179,7 @@ func _pulse(t: float, y: float, warn: float) -> void:
 		var m: MeshInstance3D = G.fx.wave(position, y, warn, false)
 		G.fx.wave_at(m, radius + WIDE, WIDE)
 		var mark: MeshInstance3D = G.fx.flood(position, y, _long(warn) + 1.0, REACH)
-		mark.set_instance_shader_parameter("arg", (radius + WIDE) / REACH) # it starts where the ring ends
+		Fx.put(mark, "arg", (radius + WIDE) / REACH) # it starts where the ring ends
 		tele.append_array([m, mark])
 		rig.play("swell", 0.80 / warn) # its breath is at its deepest when the ring leaves
 		G.sfx.play("beat", 5.0)
@@ -299,7 +299,7 @@ func _turn(dt: float) -> void:
 			var p := G.flat(position) + G.dir_of(a) * 6.5
 			arms[i].position = Vector3(p.x, arms[i].position.y, p.z)
 			arms[i].rotation.y = a
-			arms[i].set_instance_shader_parameter("prog", 1.0)
+			Fx.put(arms[i], "prog", 1.0)
 		if randf() < dt * 40:
 			G.fx.sparks(position + G.dir_of(a) * randf_range(2.0, 11.0) + Vector3(0, 0.3, 0), Pal.FOEHIT, 3, 6.0, Vector3.UP, 0.6)
 		if _on_ray(a, 12.0):
@@ -323,7 +323,7 @@ func _roll(dt: float) -> void:
 			waves.remove_at(i)
 			continue
 		G.fx.wave_at(w[0], w[1], WIDE)
-		if is_instance_valid(w[5]): w[5].set_instance_shader_parameter("arg", (w[1] - WIDE * 0.5) / REACH)
+		if is_instance_valid(w[5]): Fx.put(w[5], "arg", (w[1] - WIDE * 0.5) / REACH)
 		var v := G.flat(G.hero.position - position)
 		if w[4] or absf(v.length() - w[1] + WIDE * 0.5) > WIDE * 0.5 + G.hero.radius * 0.4:
 			continue

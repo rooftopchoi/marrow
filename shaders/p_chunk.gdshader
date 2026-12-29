@@ -27,5 +27,5 @@ void vertex() {
 void fragment() {
 	vec3 c = lin(COLOR.rgb);
 	float up = dot(NORMAL, normalize((VIEW_MATRIX * vec4(0.66, 0.72, -0.21, 0.0)).xyz));
-	ALBEDO = c * mix(SHADE, vec3(1.0), step(0.22, up));
+	ALBEDO = scr(c * mix(SHADE, vec3(1.0), step(0.22, up)));
 }

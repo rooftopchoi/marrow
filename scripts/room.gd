@@ -58,6 +58,7 @@ func build(th: String, sd: int) -> void:
 	for s: Array in SOLIDS[th]:
 		solids.append([Vector3(s[0], 0, s[1]), s[2]])
 	Art.ground.set_shader_parameter("mode", {"street": 0, "square": 1, "jaw": 2, "title": 3, "gullet": 4, "heart": 5, "yard": 1, "town": 6}[th])
+	still(not th in ["title", "town"])
 	_sun()
 	k = Kit.new()
 	if th == "title":
@@ -72,6 +73,14 @@ func build(th: String, sd: int) -> void:
 	_mi(Kit.smooth(k.mesh(Art.scene), 42.0))
 	_process(0.0)
 
+## The quiet ground: a place to fight in is dark and flat, so that only what moves, what is red and what is blue stands out.
+## The town and the opening keep their warm floor.
+func still(on: bool) -> void:
+	for m: ShaderMaterial in [Art.scene, Art.ground, Art.toon]:
+		m.set_shader_parameter("quiet", 1.0 if on else 0.0)
+	if G.hero and is_instance_valid(G.hero):
+		G.hero.rig.param("quiet", 1.0 if on else 0.0) # he has paint of his own, and outlives the room
+
 func _mi(m: Mesh, p := Vector3.ZERO, yaw := 0.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
@@ -83,11 +92,17 @@ func _mi(m: Mesh, p := Vector3.ZERO, yaw := 0.0) -> MeshInstance3D:
 func _sun() -> void: # there is no sun: this one light only decides which side of things is black
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, 112, 0) if theme != "title" else Vector3(-40, 96, 0)
-	sun.light_energy = PI # a lit surface shows exactly its own colour
+	sun.light_energy = 1.0 # a lit surface shows exactly its own colour
 	sun.shadow_enabled = true
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		sun.shadow_bias = 0.35 # the normals point at the sun there (see lamp.gdshaderinc), so the other bias does nothing
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 62
 	add_child(sun)
+	for m: ShaderMaterial in [Art.scene, Art.ground, Art.toon]:
+		m.set_shader_parameter("sun", sun.basis.z)
+	if G.hero and is_instance_valid(G.hero):
+		G.hero.rig.param("sun", sun.basis.z)
 
 # ------------------------------------------------------------------ light
 ## Every lamp at once.

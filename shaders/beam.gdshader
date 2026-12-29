@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode unshaded, depth_draw_never, cull_back, fog_disabled, shadows_disabled;
 #include "lamp.gdshaderinc"
 uniform sampler2D noise_t : repeat_enable, filter_linear;
-instance uniform vec4 tint = vec4(1.0);
-instance uniform float prog = 0.0;
+uniform vec4 tint = vec4(1.0);
+uniform float prog = 0.0;
 void fragment() {
 	// a shaft of light with black sides
 	float f = abs(dot(normalize(NORMAL), VIEW));
@@ -13,6 +13,6 @@ void fragment() {
 	x += n * 0.12;
 	float aa = fwidth(x) + 0.001;
 	float pen = step(w - 0.20 - aa, x);
-	ALBEDO = pen > 0.5 ? INK : (x < w * 0.55 ? CREAM : lin(tint.rgb));
+	ALBEDO = scr(pen > 0.5 ? INK : (x < w * 0.55 ? CREAM : lin(tint.rgb)));
 	ALPHA = step(x, w) * smoothstep(0.0, 0.08, prog);
 }

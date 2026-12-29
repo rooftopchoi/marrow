@@ -34,4 +34,5 @@ const DANGER := Color("ff2f1c")
 const DUST := Color("8a6a5c")
 const STONE := Color("e9dcbd")     # what the ground breaks into
 const STAIN := Color("5e1518")
+const DRY := Color("2a161c")       # blood on the ground: nearly black, so that it is never taken for danger
 const GLOW := Vector4(0.247, 0.753, 1.0, 1.0)    # counter window: solid blue

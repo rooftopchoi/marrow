@@ -34,31 +34,45 @@ void fragment() {
 	float cx = size.x * 0.5;
 	vec4 c = vec4(0.0);
 	float full = step(0.999, wrath);
+	// what is behind the plates, and may reach under the next one: E when it is time to counter, F while he holds it, V when it is full
+	vec2 qe = vec2(99.0), qf = vec2(99.0), qv = vec2(99.0);
 	for (int at = 0; at < 6; at++) {
-		int i = who[at];
-		float rest = i < 5 ? cd[at] : 0.0, pp = i < 5 ? pop[at] : vpop;
-		vec2 q = (p - vec2(cx + AT[at], ROW)) / (1.0 + pp * 0.20);
-		if (i == 2 && blue > 0.0) {
+		vec2 q = p - vec2(cx + AT[at], ROW);
+		if (who[at] == 2) qe = q / (1.0 + pop[at] * 0.20);
+		else if (who[at] == 4) qf = q / (1.0 + pop[at] * 0.20);
+		else if (who[at] == 5) qv = q / (1.0 + vpop * 0.20);
+		if (at == onto) {
+			float d = cutbox(q, vec2(12.6), 4.4);
+			put(c, INK, fill(d - 3.8, aa));
+			put(c, YEL, fill(d - 2.6, aa));
+		}
+	}
+	{
+		if (blue > 0.0) {
+			vec2 q = qe;
 			put(c, INK, fill(burst(q, 24.0 * blue, 2.0) - 1.4, aa));
 			put(c, BLUE, fill(burst(q, 24.0 * blue, 2.0), aa));
 			put(c, vec3(1.0), fill(burst(q, 18.5 * blue, 5.0), aa));
 		}
-		if (i == 5 && full + vpop > 0.0) {
+		if (full + vpop > 0.0) {
+			vec2 q = qv;
 			float s = 21.0 + 1.6 * sin(TIME * 6.0) + vpop * 5.0;
 			put(c, INK, fill(burst(q, s, floor(TIME * 7.0)) - 1.4, aa));
 			put(c, FLAME, fill(burst(q, s, floor(TIME * 7.0)), aa));
 		}
-		float mo = i == 4 ? dig : 0.0;
-		if (mo > 0.5) {
+		if (dig > 0.5) {
+			vec2 q = qf;
+			float mo = dig;
 			float s = (mo > 1.5 ? 25.0 : 18.5) + 1.2 * sin(TIME * 12.0), sd = floor(TIME * (mo > 1.5 ? 16.0 : 7.0));
 			put(c, INK, fill(burst(q, s, sd) - 1.4, aa));
 			put(c, mo > 1.5 ? vec3(1.0) : YEL, fill(burst(q, s, sd), aa));
 		}
+	}
+	{                                                                    // the plate this pixel is on, and no other: icons are dear
+		int at = clamp(int(floor((p.x - cx) / 30.0)) + 3, 0, 5), i = who[at];
+		float rest = i < 5 ? cd[at] : 0.0, pp = i < 5 ? pop[at] : vpop, mo = i == 4 ? dig : 0.0;
+		vec2 q = (p - vec2(cx + AT[at], ROW)) / (1.0 + pp * 0.20);
 		float d = cutbox(q, vec2(12.6), 4.4);
-		if (at == onto) {
-			put(c, INK, fill(d - 3.8, aa));
-			put(c, YEL, fill(d - 2.6, aa));
-		}
 		put(c, INK, fill(d - 1.2, aa));
 		put(c, mo > 0.5 ? YEL : BONE, fill(d, aa));
 		vec3 k = i == 2 ? vec3(0.055, 0.302, 0.451) : PLATE;

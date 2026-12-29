@@ -43,7 +43,9 @@ func auto() -> bool:
 	return e.kind in ["material", "coin"] or not G.gear and gear.is_empty()
 
 func glow(on: bool) -> void:
-	mi.set_instance_shader_parameter("glow", Vector4(col.r, col.g, col.b, 0.55) if on else Vector4.ZERO)
+	if mi.material_override == null:
+		mi.material_override = Art.toon.duplicate()
+	mi.material_override.set_shader_parameter("glow", Vector4(col.r, col.g, col.b, 0.55) if on else Vector4.ZERO)
 
 func _process(dt: float) -> void:
 	if not landed:

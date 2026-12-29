@@ -126,7 +126,7 @@ static func short(a: String) -> String:
 	if c < 0:
 		return MICE[-c][1]
 	var k := c
-	if DisplayServer.get_name() != "headless":
+	if not DisplayServer.get_name() in ["headless", "web"]: # a browser does not say what is printed on the keys
 		k = DisplayServer.keyboard_get_keycode_from_physical(c)
 	for q: int in [k, c]: # a letter the lettering does not have is called what an English keyboard calls it
 		var s := OS.get_keycode_string(q).to_upper().replace(" ", "")

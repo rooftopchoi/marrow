@@ -9,6 +9,6 @@ void fragment() {
 	// a flick of the pen: a slim leaf with an ink edge
 	vec2 q = UV * 2.0 - 1.0;
 	float d = abs(q.x) - (1.0 - q.y * q.y) * mix(1.0, 0.2, smoothstep(0.5, 1.0, age));
-	ALBEDO = d > -0.34 ? INK : lin(COLOR.rgb);
+	ALBEDO = scr(d > -0.34 ? INK : lin(COLOR.rgb));
 	ALPHA = step(d, 0.0);
 }

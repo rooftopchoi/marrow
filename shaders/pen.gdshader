@@ -27,7 +27,7 @@ void fragment() {
 	float e = max(smoothstep(0.10, 0.16, far), smoothstep(1.15, 1.70, far / (size * px.y * w)) * 0.95) * step(far, 80.0);
 	vec3 col = INK;
 	if (e > 0.01) {
-		vec4 v = INV_PROJECTION_MATRIX * vec4(u * 2.0 - 1.0, d, 1.0);
+		vec4 v = INV_PROJECTION_MATRIX * vec4(u * 2.0 - 1.0, ndc(d), 1.0);
 		vec3 p = (INV_VIEW_MATRIX * vec4(v.xyz / v.w, 1.0)).xyz;
 		float l = lamplight(p, vec3(0.0, 1.0, 0.0));
 		if (l < 0.07) {                                              // nobody has lit this yet
@@ -38,5 +38,5 @@ void fragment() {
 		}
 	}
 	ALPHA = e;
-	ALBEDO = col;
+	ALBEDO = scr(col);
 }

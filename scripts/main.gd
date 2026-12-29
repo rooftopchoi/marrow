@@ -200,6 +200,8 @@ func _ready() -> void:
 	focus = Room.at(0, 0, 3.35)
 	zoom = 9.0 / VIEW
 	last_us = Time.get_ticks_usec()
+	if OS.has_feature("web"):
+		G.fx.warm()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--room="):
 			first = clampi(a.get_slice("=", 1).to_int(), 0, ROOMS.size() - 1)
@@ -213,7 +215,11 @@ func _ready() -> void:
 			break
 
 ## The 3D world renders at RES lines whatever the window size; the window only decides how sharp the UI is.
+## In a browser the page keeps the whole picture that small, words and all, and stretches it: the engine's own scaling costs half the frames there.
 func _fit() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.get_interface("window").marrow_lines(int(RES[res_i]))
+		return
 	get_viewport().scaling_3d_scale = clampf(RES[res_i] / maxf(get_window().size.y, 1), 0.25, 1.0)
 
 ## If fights keep missing 60 FPS, render the world one step smaller. It never steps back up, so it cannot flicker.
